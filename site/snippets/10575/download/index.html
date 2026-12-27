@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10575</title>
+<pre>from django.core.paginator import (Paginator, EmptyPage, PageNotAnInteger)
+
+class PaginatorMixin(object):
+    def __init__(self, queryset, numb_pages, request_page):
+        self.queryset       = queryset          #egg: models.Post.objects.all()
+        self.numb_pages     = numb_pages        #egg: int 10 `is number per page`
+        self.request_page   = request_page      #egg: request.GET.get(&#x27;page&#x27;)
+
+    def page_numbering(self):
+        paginator = Paginator(self.queryset, self.numb_pages)
+        try:
+            pagination = paginator.page(self.request_page)
+        except PageNotAnInteger:
+            pagination = paginator.page(1)
+        except EmptyPage:
+            pagination = paginator.page(paginator.num_pages)
+
+        index       = pagination.number - 1
+        limit       = 5 #limit for show range left and right of number pages
+        max_index   = len(paginator.page_range)
+        start_index = index - limit if index &gt;= limit else 0
+        end_index   = index + limit if index &lt;= max_index - limit else max_index
+
+        page_range  = list(paginator.page_range)[start_index:end_index]
+        return page_range
+
+    def queryset_paginated(self):
+        paginator = Paginator(self.queryset, self.numb_pages)
+        try:
+            queryset_paginated = paginator.page(self.request_page)
+        except PageNotAnInteger:
+            queryset_paginated = paginator.page(1)
+        except EmptyPage:
+            queryset_paginated = paginator.page(paginator.num_pages)
+
+        return queryset_paginated
+
+
+&quot;&quot;&quot;Example:
+
+# 1. your_app/views.py
+
+def homepage(request):
+    posts      = Post.objects.published().order_by(&#x27;-id&#x27;)
+    get_page   = request.GET.get(&#x27;page&#x27;)
+    NUMB_PAGES = 10
+
+    page_obj   = PaginatorMixin(posts, NUMB_PAGES, get_page).queryset_paginated()
+    page_range = PaginatorMixin(posts, NUMB_PAGES, get_page).page_numbering()
+    posts = page_obj.object_list
+    ctx = {
+        &#x27;posts&#x27;: posts,
+        &#x27;page_obj&#x27;    : page_obj,
+        &#x27;page_range&#x27;  : page_range
+    }
+    return render(request, &#x27;your_app/homepage.html&#x27;, ctx)
+
+
+
+# 2. your_app/templates/your_app/homepage.html
+
+{% if posts %}
+  &lt;ul class=&quot;pagination&quot;&gt;
+    &lt;li {% if not page_obj.has_previous %}class=&quot;disabled&quot;{% endif %}&gt;
+      &lt;a {% if page_obj.has_previous %}href=&quot;?page={{ page_obj.previous_page_number }}&quot; aria-label=&quot;Previous&quot; {% endif %}&gt;&lt;span aria-hidden=&quot;true&quot;&gt;&amp;laquo;&lt;/span&gt;&lt;/a&gt;
+    &lt;/li&gt;
+    &lt;li&gt;&lt;a href=&quot;?page=1&quot;&gt;First&lt;/a&gt;&lt;/li&gt;
+    {% for linkpage in page_range %}
+    {% ifequal linkpage page_obj.number %}
+    &lt;li class=&quot;active&quot;&gt;
+      &lt;a&gt;{{ page_obj.number }}&lt;span class=&quot;sr-only&quot;&gt;(current)&lt;/span&gt;&lt;/a&gt;
+    &lt;/li&gt;
+    {% else %}
+    &lt;li&gt;&lt;a href=&quot;?page={{ linkpage }}&quot;&gt;{{ linkpage }}&lt;/a&gt;&lt;/li&gt;
+    {% endifequal %}
+    {% endfor %}
+    &lt;li&gt;&lt;a href=&quot;?page={{ page_obj.paginator.num_pages }}&quot;&gt;Last&lt;/a&gt;&lt;/li&gt;
+    &lt;li {% if not page_obj.has_next %}class=&quot;disabled&quot;{% endif %}&gt;
+      &lt;a {% if page_obj.has_next %}href=&quot;?page={{ page_obj.next_page_number }}&quot; aria-label=&quot;Next&quot; {% endif %}&gt;&lt;span aria-hidden=&quot;true&quot;&gt;&amp;raquo;&lt;/span&gt;&lt;/a&gt;
+    &lt;/li&gt;
+  &lt;/ul&gt;
+{% endif %}
+&quot;&quot;&quot;</pre>

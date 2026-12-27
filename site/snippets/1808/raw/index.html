@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1808</title>
+<pre>from os import path
+
+from django import template
+from django.conf import settings
+
+register = template.Library()
+
+@register.tag(name=&quot;git_head_revision&quot;)
+def do_git_head_revision(parser, token):
+    return GitHeadRevisionTag()
+
+class GitHeadRevisionTag(template.Node):
+    
+    head = None
+    
+    @staticmethod
+    def _get_head():
+        git_dir = path.normpath(path.join(settings.MEDIA_ROOT, &#x27;..&#x27;, &#x27;.git&#x27;))
+        
+        # Read the HEAD ref
+        fhead = open(path.join(git_dir, &#x27;HEAD&#x27;), &#x27;r&#x27;)
+        ref_name = fhead.readline().split(&quot; &quot;)[1].strip()
+        fhead.close()
+        
+        # Read the commit id
+        fref = open(path.join(git_dir, ref_name), &#x27;r&#x27;)
+        ref = fref.readline().strip()
+        fref.close()
+        
+        return unicode(ref)
+    
+    @staticmethod
+    def get_head_cached():
+        if not GitHeadRevisionTag.head:
+            GitHeadRevisionTag.head = GitHeadRevisionTag._get_head()
+        return GitHeadRevisionTag.head
+
+    def render(self, context):
+        return GitHeadRevisionTag.get_head_cached()
+
+@register.tag(name=&quot;media&quot;)
+def do_media(parser, token):
+    try:
+        tag_name, path = token.split_contents()
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag must one argument&quot; % token.contents.split()[0]
+    return MediaTag(path)
+
+class MediaTag(template.Node):
+    
+    def __init__(self, path):
+        self.path = path
+    
+    def render(self, context):
+        head = GitHeadRevisionTag.get_head_cached()
+        fullpath = settings.MEDIA_URL + self.path + &#x27;?&#x27; + head
+        return fullpath
+</pre>

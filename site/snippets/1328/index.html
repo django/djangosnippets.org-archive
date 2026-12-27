@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Full-Text Searchable Models</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Full-Text Searchable Models</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Full-Text Searchable Models</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/dcwatson/">dcwatson</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 18, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/models/">models</a> <a href="/tags/search/">search</a> <a href="/tags/full-text/">full-text</a> <a href="/tags/tsearch2/">tsearch2</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>8 (after 8 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1328/download.txt" download="1328.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1328/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>A drop-in module to allow for full-text searchable models with very little effort. Tested with PostgreSQL 8.3, but should work on earlier versions with the tsearch2 module installed.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170</pre></div></td><td class="code"><div class="highlight"><pre><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">Support for full-text searchable Django models using tsearch2 in PostgreSQL.</span>
+
+<span class="sd">An example:</span>
+
+<span class="sd">from search import SearchableModel, SearchManager</span>
+<span class="sd">from django.db import models</span>
+
+<span class="sd">class TestModel (SearchableModel):</span>
+<span class="sd">	name = models.CharField( max_length=100 )</span>
+<span class="sd">	description = models.TextField()</span>
+<span class="sd">	</span>
+<span class="sd">	# Defining a SearchManager without fields will use all CharFields and TextFields</span>
+<span class="sd">	# objects = SearchManager()</span>
+<span class="sd">	</span>
+<span class="sd">	# You can pass a list of fields that should be indexed</span>
+<span class="sd">	# objects = SearchManager( fields=(&#39;name&#39;,&#39;description&#39;) )</span>
+<span class="sd">	</span>
+<span class="sd">	# You may also specify fields as a dictionary, mapping each field to a weight for ranking purposes</span>
+<span class="sd">	# see http://www.postgresql.org/docs/8.3/static/textsearch-features.html#TEXTSEARCH-MANIPULATE-TSVECTOR</span>
+<span class="sd">	objects = SearchManager( fields={</span>
+<span class="sd">		&#39;name&#39;: &#39;A&#39;,</span>
+<span class="sd">		&#39;description&#39;: &#39;B&#39;,</span>
+<span class="sd">	} )</span>
+
+<span class="sd"># Create some test data. By default, the index field is automatically updated when save() is called.</span>
+<span class="sd">TestModel.objects.create( name=&#39;Model One&#39;, description=&#39;Hello world, this is a test.&#39; )</span>
+<span class="sd">TestModel.objects.create( name=&#39;Model Two&#39;, description=&#39;Testing, testing, one two three.&#39; )</span>
+
+<span class="sd"># You can force an index update to all or some instances:</span>
+<span class="sd">TestModel.objects.update_index()</span>
+<span class="sd">TestModel.objects.update_index( pk=1 )</span>
+<span class="sd">TestModel.objects.update_index( pk=[1,2] )</span>
+
+<span class="sd"># Perform a search with no ranking</span>
+<span class="sd">TestModel.objects.search( &#39;hello&#39; )</span>
+
+<span class="sd"># Perform a search that ranks the results, orders by the rank, and assigns the ranking</span>
+<span class="sd"># value to the field specified by rank_field</span>
+<span class="sd">TestModel.objects.search( &#39;test&#39;, rank_field=&#39;rank&#39; )</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span>
+
+<span class="k">class</span> <span class="nc">VectorField</span> <span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Field</span><span class="p">):</span>
+	
+	<span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span> <span class="p">):</span>
+		<span class="n">kwargs</span><span class="p">[</span><span class="s">&#39;null&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">True</span>
+		<span class="n">kwargs</span><span class="p">[</span><span class="s">&#39;editable&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">False</span>
+		<span class="n">kwargs</span><span class="p">[</span><span class="s">&#39;serialize&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">False</span>
+		<span class="nb">super</span><span class="p">(</span> <span class="n">VectorField</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span><span class="o">.</span><span class="n">__init__</span><span class="p">(</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span> <span class="p">)</span>
+	
+	<span class="k">def</span> <span class="nf">db_type</span><span class="p">(</span> <span class="bp">self</span> <span class="p">):</span>
+		<span class="k">return</span> <span class="s">&#39;tsvector&#39;</span>
+
+<span class="k">class</span> <span class="nc">SearchableModel</span> <span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">	A convience Model wrapper that provides an update_index method for object instances,</span>
+<span class="sd">	as well as automatic index updating. The index is stored as a tsvector column on the</span>
+<span class="sd">	model&#39;s table. A model may specify a boolean class variable, _auto_reindex, to control</span>
+<span class="sd">	whether the index is automatically updated when save is called.</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	
+	<span class="n">search_index</span> <span class="o">=</span> <span class="n">VectorField</span><span class="p">()</span>
+	
+	<span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
+		<span class="n">abstract</span> <span class="o">=</span> <span class="bp">True</span>
+	
+	<span class="k">def</span> <span class="nf">update_index</span><span class="p">(</span> <span class="bp">self</span> <span class="p">):</span>
+		<span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="s">&#39;_search_manager&#39;</span> <span class="p">):</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">_search_manager</span><span class="o">.</span><span class="n">update_index</span><span class="p">(</span> <span class="n">pk</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">pk</span> <span class="p">)</span>
+	
+	<span class="k">def</span> <span class="nf">save</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span> <span class="p">):</span>
+		<span class="nb">super</span><span class="p">(</span> <span class="n">SearchableModel</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span> <span class="p">)</span>
+		<span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="s">&#39;_auto_reindex&#39;</span> <span class="p">):</span>
+			<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_auto_reindex</span><span class="p">:</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">update_index</span><span class="p">()</span>
+		<span class="k">else</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">update_index</span><span class="p">()</span>
+
+<span class="k">class</span> <span class="nc">SearchManager</span> <span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Manager</span><span class="p">):</span>
+	
+	<span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">fields</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="bp">None</span> <span class="p">):</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">fields</span> <span class="o">=</span> <span class="n">fields</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">default_weight</span> <span class="o">=</span> <span class="s">&#39;A&#39;</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">config</span> <span class="o">=</span> <span class="n">config</span> <span class="ow">and</span> <span class="n">config</span> <span class="ow">or</span> <span class="s">&#39;pg_catalog.english&#39;</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">_vector_field_cache</span> <span class="o">=</span> <span class="bp">None</span>
+		<span class="nb">super</span><span class="p">(</span> <span class="n">SearchManager</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span><span class="o">.</span><span class="n">__init__</span><span class="p">()</span>
+	
+	<span class="k">def</span> <span class="nf">contribute_to_class</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">cls</span><span class="p">,</span> <span class="n">name</span> <span class="p">):</span>
+		<span class="c"># Instances need to get to us to update their indexes.</span>
+		<span class="nb">setattr</span><span class="p">(</span> <span class="n">cls</span><span class="p">,</span> <span class="s">&#39;_search_manager&#39;</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span>
+		<span class="nb">super</span><span class="p">(</span> <span class="n">SearchManager</span><span class="p">,</span> <span class="bp">self</span> <span class="p">)</span><span class="o">.</span><span class="n">contribute_to_class</span><span class="p">(</span> <span class="n">cls</span><span class="p">,</span> <span class="n">name</span> <span class="p">)</span>
+	
+	<span class="k">def</span> <span class="nf">_find_text_fields</span><span class="p">(</span> <span class="bp">self</span> <span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Return the names of all CharField and TextField fields defined for this manager&#39;s model.</span>
+<span class="sd">		&quot;&quot;&quot;</span>
+		<span class="n">fields</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,(</span><span class="n">models</span><span class="o">.</span><span class="n">CharField</span><span class="p">,</span><span class="n">models</span><span class="o">.</span><span class="n">TextField</span><span class="p">))]</span>
+		<span class="k">return</span> <span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">]</span>
+	
+	<span class="k">def</span> <span class="nf">_vector_field</span><span class="p">(</span> <span class="bp">self</span> <span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Returns the VectorField defined for this manager&#39;s model. There must be exactly one VectorField defined.</span>
+<span class="sd">		&quot;&quot;&quot;</span>
+		<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vector_field_cache</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vector_field_cache</span>
+		<span class="n">vectors</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span><span class="n">VectorField</span><span class="p">)]</span>
+		<span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">vectors</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+			<span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span> <span class="s">&quot;There must be exactly 1 VectorField defined for the </span><span class="si">%s</span><span class="s"> model.&quot;</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">object_name</span> <span class="p">)</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">_vector_field_cache</span> <span class="o">=</span> <span class="n">vectors</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+		<span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vector_field_cache</span>
+	<span class="n">vector_field</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span> <span class="n">_vector_field</span> <span class="p">)</span>
+	
+	<span class="k">def</span> <span class="nf">_vector_sql</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">weight</span><span class="o">=</span><span class="bp">None</span> <span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Returns the SQL used to build a tsvector from the given (django) field name.</span>
+<span class="sd">		&quot;&quot;&quot;</span>
+		<span class="k">if</span> <span class="n">weight</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="n">weight</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">default_weight</span>
+		<span class="n">f</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">get_field</span><span class="p">(</span> <span class="n">field</span> <span class="p">)</span>
+		<span class="k">return</span> <span class="s">&quot;setweight( to_tsvector( &#39;</span><span class="si">%s</span><span class="s">&#39;, coalesce(</span><span class="se">\&quot;</span><span class="si">%s</span><span class="se">\&quot;</span><span class="s">,&#39;&#39;) ), &#39;</span><span class="si">%s</span><span class="s">&#39; )&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">weight</span><span class="p">)</span>
+	
+	<span class="k">def</span> <span class="nf">update_index</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">pk</span><span class="o">=</span><span class="bp">None</span> <span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Updates the full-text index for one, many, or all instances of this manager&#39;s model.</span>
+<span class="sd">		&quot;&quot;&quot;</span>
+		<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">connection</span>
+		<span class="c"># Build a list of SQL clauses that generate tsvectors for each specified field.</span>
+		<span class="n">clauses</span> <span class="o">=</span> <span class="p">[]</span>
+		<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">fields</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_text_fields</span><span class="p">()</span>
+		<span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span><span class="nb">tuple</span><span class="p">)</span> <span class="p">):</span>
+			<span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+				<span class="n">clauses</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vector_sql</span><span class="p">(</span><span class="n">field</span><span class="p">)</span> <span class="p">)</span>
+		<span class="k">else</span><span class="p">:</span>
+			<span class="k">for</span> <span class="n">field</span><span class="p">,</span> <span class="n">weight</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+				<span class="n">clauses</span><span class="o">.</span><span class="n">append</span><span class="p">(</span> <span class="bp">self</span><span class="o">.</span><span class="n">_vector_sql</span><span class="p">(</span><span class="n">field</span><span class="p">,</span><span class="n">weight</span><span class="p">)</span> <span class="p">)</span>
+		<span class="n">vector_sql</span> <span class="o">=</span> <span class="s">&#39; || &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span> <span class="n">clauses</span> <span class="p">)</span>
+		<span class="n">where</span> <span class="o">=</span> <span class="s">&#39;&#39;</span>
+		<span class="c"># If one or more pks are specified, tack a WHERE clause onto the SQL.</span>
+		<span class="k">if</span> <span class="n">pk</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span> <span class="n">pk</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span><span class="nb">tuple</span><span class="p">)</span> <span class="p">):</span>
+				<span class="n">ids</span> <span class="o">=</span> <span class="s">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span> <span class="p">[</span><span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">pk</span><span class="p">]</span> <span class="p">)</span>
+				<span class="n">where</span> <span class="o">=</span> <span class="s">&quot; WHERE </span><span class="se">\&quot;</span><span class="si">%s</span><span class="se">\&quot;</span><span class="s"> IN (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">ids</span><span class="p">)</span>
+			<span class="k">else</span><span class="p">:</span>
+				<span class="n">where</span> <span class="o">=</span> <span class="s">&quot; WHERE </span><span class="se">\&quot;</span><span class="si">%s</span><span class="se">\&quot;</span><span class="s"> = </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">pk</span><span class="p">)</span>
+		<span class="n">sql</span> <span class="o">=</span> <span class="s">&quot;UPDATE </span><span class="se">\&quot;</span><span class="si">%s</span><span class="se">\&quot;</span><span class="s"> SET </span><span class="se">\&quot;</span><span class="si">%s</span><span class="se">\&quot;</span><span class="s"> = </span><span class="si">%s%s</span><span class="s">;&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">db_table</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">vector_field</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">vector_sql</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+		<span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+		<span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span> <span class="n">sql</span> <span class="p">)</span>
+		<span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span> <span class="s">&quot;COMMIT;&quot;</span> <span class="p">)</span>
+		<span class="n">cursor</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+	
+	<span class="k">def</span> <span class="nf">search</span><span class="p">(</span> <span class="bp">self</span><span class="p">,</span> <span class="n">query</span><span class="p">,</span> <span class="n">rank_field</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">rank_normalization</span><span class="o">=</span><span class="mi">32</span> <span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Returns a queryset after having applied the full-text search query. If rank_field</span>
+<span class="sd">		is specified, it is the name of the field that will be put on each returned instance.</span>
+<span class="sd">		When specifying a rank_field, the results will automatically be ordered by -rank_field.</span>
+<span class="sd">		</span>
+<span class="sd">		For possible rank_normalization values, refer to:</span>
+<span class="sd">		http://www.postgresql.org/docs/8.3/static/textsearch-controls.html#TEXTSEARCH-RANKING</span>
+<span class="sd">		&quot;&quot;&quot;</span>
+		<span class="n">ts_query</span> <span class="o">=</span> <span class="s">&quot;to_tsquery(&#39;</span><span class="si">%s</span><span class="s">&#39;,&#39;</span><span class="si">%s</span><span class="s">&#39;)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="p">,</span> <span class="nb">unicode</span><span class="p">(</span><span class="n">query</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">&quot;&#39;&quot;</span><span class="p">,</span><span class="s">&quot;&#39;&#39;&quot;</span><span class="p">))</span>
+		<span class="n">where</span> <span class="o">=</span> <span class="s">&quot;</span><span class="se">\&quot;</span><span class="si">%s</span><span class="se">\&quot;</span><span class="s"> @@ </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">vector_field</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">ts_query</span><span class="p">)</span>
+		<span class="n">select</span> <span class="o">=</span> <span class="p">{}</span>
+		<span class="n">order</span> <span class="o">=</span> <span class="p">[]</span>
+		<span class="k">if</span> <span class="n">rank_field</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="n">select</span><span class="p">[</span><span class="n">rank_field</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;ts_rank( &quot;</span><span class="si">%s</span><span class="s">&quot;, </span><span class="si">%s</span><span class="s">, </span><span class="si">%d</span><span class="s"> )&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">vector_field</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">ts_query</span><span class="p">,</span> <span class="n">rank_normalization</span><span class="p">)</span>
+			<span class="n">order</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;-</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">rank_field</span><span class="p">]</span>
+		<span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">all</span><span class="p">()</span><span class="o">.</span><span class="n">extra</span><span class="p">(</span> <span class="n">select</span><span class="o">=</span><span class="n">select</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="p">[</span><span class="n">where</span><span class="p">],</span> <span class="n">order_by</span><span class="o">=</span><span class="n">order</span> <span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2378" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/nab/">nab</a> (on January 12, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Shouldn't "to_tsquery" be replaced with "plainto_tsquery" in the search function?</p>
+          <p class="px-2"><a href="#c2378">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c5981" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/scott2b/">scott2b</a> (on March 24, 2016):</dt>
+          <dd class="px-2 pt-2"><p>I am inclined to agree with @nab on <code>plainto_tsquery</code>. Also, I am thinking the default ordering should specify <code>ts_rank</code></p>
+          <p class="px-2"><a href="#c5981">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

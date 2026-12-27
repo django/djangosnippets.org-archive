@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2894</title>
+<pre>from urllib import urlencode
+from urllib2 import urlopen, HTTPError
+from hashlib import md5
+
+from django.db import models
+from django.conf import settings
+from django.core.files import File
+from django.core.files.temp import NamedTemporaryFile
+
+
+class CustomUser(...):  # however you choose to subclass the user
+    ...
+    email = models.EmailField(max_length=254, unique=True)
+    photo = models.ImageField(upload_to=&#x27;users/photos&#x27;, blank=True)
+    slug = models.SlugField(unique=True, blank=True)
+    ...
+
+    def save(CustomUser, self).save(*args, **kwargs)
+        &quot;&quot;&quot;
+        Overrides CustomUser&#x27;s save() method. Assumes that CustomUser has
+        self.photo, self.email, and self.slug fields. Adjust code as
+        necessary for your model.
+        &quot;&quot;&quot;
+        if not self.photo:
+            base_url = &#x27;http://{0}&#x27;.format(Site.objects.get_current().domain)
+            default_photo = &#x27;users/photos/generic_profile_photo.png&#x27;  # use your own
+            default_photo_url = base_url + settings.MEDIA_URL + default_photo  # alternatively you can just use &#x27;mm&#x27; here
+            gravatar_base = &#x27;http://www.gravatar.com/avatar/&#x27;
+            gravatar_email = md5(self.email.lower()).hexdigest()
+            gravatar_default = urlencode({&#x27;d&#x27;: default_photo_url})
+            gravatar_query = &#x27;{0}{1}?{2}&#x27;.format(gravatar_base, gravatar_email, gravatar_default)
+    
+            try:
+                tmp_photo = NamedTemporaryFile(delete=True)
+                retr_photo = urlopen(gravatar_query)
+                content_type = retr_photo.headers.getheader(&#x27;Content-Type&#x27;, None)
+                file_type = None
+                if content_type:
+                    if content_type == &#x27;image/jpeg&#x27;:
+                        file_type = &#x27;jpg&#x27;
+                    elif content_type == &#x27;image/png&#x27;:
+                        file_type = &#x27;png&#x27;
+                    elif content_type == &#x27;image/bmp&#x27;:
+                        file_type = &#x27;bmp&#x27;
+                    elif content_type == &#x27;image/gif&#x27;:
+                        file_type = &#x27;gif&#x27;
+                    elif content_type == &#x27;image/tiff&#x27;:
+                        file_type = &#x27;tiff&#x27;
+                tmp_photo.write(retr_photo.read())
+                tmp_photo.flush()
+                # I&#x27;m using self.slug here to name the file, but it&#x27;s not necessary
+                self.photo.save(&#x27;users/photos/{0}.{1}&#x27;.format(self.slug, file_type if file_type else &#x27;png&#x27;),
+                                File(tmp_photo), save=True)
+            except HTTPError:  # as little can go wrong with users, so any HTTPError should just default
+                self.photo = default_photo
+        super(DJ, self).save(*args, **kwargs)</pre>

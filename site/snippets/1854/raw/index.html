@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1854</title>
+<pre>#example
+    from django.core.cache import cache
+    cache.set(&#x27;hello_19374&#x27;, &#x27;some value here&#x27;) # will set the key hello_19374 to &#x27;some value here&#x27;
+    cache.set(&#x27;hello_xfhh&#x27;, &#x27;some value here&#x27;) # etc
+    cache.set(&#x27;19374hello&#x27;, &#x27;some value here&#x27;) # etc
+    cache.set(&#x27;alal_hello_19374&#x27;, &#x27;some value here&#x27;) # etc
+    cache.set(&#x27;lalahellohdgf&#x27;, &#x27;some value here&#x27;) # etc
+    print cache.filter(&#x27;hello%&#x27;) # will show all keys beginning with &#x27;hello&#x27;
+    print cache.filter(&#x27;%%&#x27;) # will show all keys
+    print cache.filter(&#x27;%hello&#x27;) # will show all keys ending with &#x27;hello&#x27;
+    print cache.filter(&#x27;%hello%&#x27;) # will show all keys containing &#x27;hello&#x27;
+
+    cache.clean() # will delete any cache entries which have past their expiry
+
+#app/settings.py
+    CACHE_BACKEND = &#x27;app.cache://cache_table_name_goes_here&#x27;
+
+#app/cache.py
+&quot;Database cache backend.&quot;
+    from django.core.cache.backends.db import CacheClass as _CacheClass
+
+    from django.core.cache.backends.base import BaseCache
+    from django.db import connection, transaction, DatabaseError
+    import base64, time
+    from datetime import datetime
+    try:
+        import cPickle as pickle
+    except ImportError:
+        import pickle
+
+    # Import the threading and time
+    import threading
+
+    def RoutineCacheClean():
+        # Import the cache
+        from django.core.cache import cache
+
+        # Loop forever!
+        while True:
+            # Clean it!
+            try:
+                cache.clean()
+
+            except:
+                pass
+
+            # Clean every 3 minutes
+            time.sleep(60*3)
+
+    def StartCacheClean():
+        # Create the new thread
+        t = threading.Thread(
+            target = RoutineCacheClean
+        )
+
+        # Set the thread daemon flag to true
+        t.setDaemon(True)
+
+        # Start the thread
+        t.start()
+
+    class CacheClass ( _CacheClass ):
+        def filter(self, key, default=None):
+            lx={}
+            cursor = connection.cursor()
+            cursor.execute(&quot;SELECT cache_key, value, expires FROM %s WHERE cache_key LIKE %%s&quot; % self._table, [key])
+
+            for row in cursor.fetchall():
+                if row is not None:
+                    now = datetime.now()
+                    if row[2] &lt; now:
+                        cursor.execute(&quot;DELETE FROM %s WHERE cache_key = %%s&quot; % self._table, [row[0]])
+                        transaction.commit_unless_managed()
+                    else:
+                        value = connection.ops.process_clob(row[1])
+                        lx[row[0]]=pickle.loads(base64.decodestring(value))
+
+            return lx
+
+        def clean(self):
+            cursor = connection.cursor()
+            now = datetime.now().replace(microsecond=0)
+            cursor.execute(&quot;DELETE FROM %s WHERE expires &lt; %%s&quot; % self._table, [str(now)])
+            transaction.commit_unless_managed()
+
+    StartCacheClean()</pre>

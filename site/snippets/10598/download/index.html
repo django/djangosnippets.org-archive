@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10598</title>
+<pre>import os
+import json
+
+from django.conf import settings
+from django.http import HttpResponse
+from django.utils.translation import ugettext_lazy as _
+from django.contrib.auth.decorators import login_required
+from django.core.files.storage import default_storage
+from django.core.files.base import ContentFile
+
+
+@login_required
+def markdown_uploader(request):
+    &quot;&quot;&quot;
+    Makdown image upload for locale storage
+    and represent as json to markdown editor.
+    &quot;&quot;&quot;
+    if request.method == &#x27;POST&#x27; and request.is_ajax():
+        if &#x27;markdown-image-upload&#x27; in request.FILES:
+            image = request.FILES[&#x27;image&#x27;]
+            image_types = [
+                &#x27;image/png&#x27;, &#x27;image/jpg&#x27;,
+                &#x27;image/jpeg&#x27;, &#x27;image/pjpeg&#x27;, &#x27;image/gif&#x27;
+            ]
+            if image.content_type not in image_types:
+                data = json.dumps({
+                    &#x27;status&#x27;: 405,
+                    &#x27;error&#x27;: _(&#x27;Bad image format.&#x27;)
+                })
+                return HttpResponse(
+                    data, content_type=&quot;application/json&quot;, status=405)
+
+            tmp_file = os.path.join(settings.UPLOAD_PATH, image.name)
+            path = default_storage.save(tmp_file, ContentFile(image.read()))
+            img_url = os.path.join(settings.MEDIA_URL, path)
+
+            data = json.dumps({
+                &#x27;status&#x27;: 200,
+                &#x27;link&#x27;: img_url,
+                &#x27;name&#x27;: image.name
+            })
+            return HttpResponse(data, content_type=&#x27;application/json&#x27;)
+        return HttpResponse(_(&#x27;Invalid request!&#x27;))
+    return HttpResponse(_(&#x27;Invalid request!&#x27;))
+
+
+# settings.py
+import time
+UPLOAD_PATH = &#x27;images/uploads/&#x27; + time.strftime(&quot;%Y/%m/%d/&quot;)
+MEDIA_URL = &#x27;/media/&#x27;
+
+
+# urls.py
+url(
+    r&#x27;^api/uploader/$&#x27;,
+    markdown_uploader, name=&#x27;markdown_uploader_page&#x27;
+),
+
+
+# uploader.js
+var draceditor   = $(&#x27;.form-uploader&#x27;);
+var UploadImage = function() {
+    var form = new FormData(draceditor.closest(&#x27;form&#x27;).get(0));
+  
+    // getCookie: https://docs.djangoproject.com/en/dev/ref/csrf/#acquiring-the-token-if-csrf-use-sessions-is-false
+    form.append(&#x27;csrfmiddlewaretoken&#x27;, getCookie(&#x27;csrftoken&#x27;));
+
+    $.ajax({
+        url: &#x27;api/uploader/&#x27;,
+        type: &#x27;POST&#x27;,
+        data: form,
+        async: true,
+        cache: false,
+        contentType: false,
+        enctype: &#x27;multipart/form-data&#x27;,
+        processData: false,
+        beforeSend: function() {
+            console.log(&#x27;Uploading...&#x27;);
+            $(&#x27;.upload-progress&#x27;).show();
+        },
+        success: function (response) {
+            $(&#x27;.upload-progress&#x27;).hide();
+            if (response.status == 200) {
+                console.log(response);
+            }else {
+                try {
+                    var error = JSON.parse(response.error);
+                    alert(&#x27;Vailed to upload! &#x27; + error[&#x27;data&#x27;][&#x27;error&#x27;] + &#x27;, error_code: &#x27; + error[&#x27;status&#x27;]);
+                }catch(error){
+                    alert(&#x27;Vailed to upload! &#x27; + response.error + &#x27;, error_code :&#x27; + response.status);
+                }
+                console.log(response);
+            }
+        },
+        error: function(response) {
+            console.log(&quot;error&quot;, response);
+            $(&#x27;.upload-progress&#x27;).hide();
+        }
+    });
+    return false;
+}
+
+</pre>

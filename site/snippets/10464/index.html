@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Deferrable function cache decorator</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Deferrable function cache decorator</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Deferrable function cache decorator</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/bradbeattie/">bradbeattie</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 10, 2015</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.7</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/cache/">cache</a> <a href="/tags/memoize/">memoize</a> <a href="/tags/django-rq/">django-rq</a> <a href="/tags/redis/">redis</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/10464/download.txt" download="10464.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/10464/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>A variant of https://djangosnippets.org/snippets/2850/ that allows expensive calls to be deferred to an asynchronous process.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">datetime</span> <span class="kn">import</span> <span class="n">timedelta</span>
+<span class="kn">from</span> <span class="nn">django.core.cache</span> <span class="kn">import</span> <span class="n">cache</span>
+<span class="kn">from</span> <span class="nn">hashlib</span> <span class="kn">import</span> <span class="n">md5</span>
+<span class="kn">from</span> <span class="nn">importlib</span> <span class="kn">import</span> <span class="n">import_module</span>
+<span class="kn">from</span> <span class="nn">random</span> <span class="kn">import</span> <span class="n">randint</span>
+<span class="kn">from</span> <span class="nn">redis</span> <span class="kn">import</span> <span class="n">Redis</span>
+<span class="kn">from</span> <span class="nn">rq</span> <span class="kn">import</span> <span class="n">Queue</span>
+
+
+<span class="n">EXPIRY_VARIANCE</span> <span class="o">=</span> <span class="mf">0.2</span>
+
+
+<span class="n">redis_conn</span> <span class="o">=</span> <span class="n">Redis</span><span class="p">()</span>
+<span class="n">redis_queue</span> <span class="o">=</span> <span class="n">Queue</span><span class="p">(</span><span class="n">connection</span><span class="o">=</span><span class="n">redis_conn</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">CacheWarmingUp</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="c"># Based on http://djangosnippets.org/snippets/564/</span>
+<span class="c"># Modified to stagger cache results (+/- 20% to cache durations)</span>
+<span class="c"># Modified to prevent cache stampeding (on cache miss, inserts a placeholder while regenerating a hit)</span>
+<span class="c"># Modified to allow correct storage of None results without triggering cache expiry</span>
+<span class="c"># Modified to provide asynchronous cache regeneration through python-rq</span>
+<span class="c"># Cached objects should customize their __repr__ response to include updated timestamps and primary keys</span>
+<span class="k">def</span> <span class="nf">cache_result</span><span class="p">(</span><span class="o">*</span><span class="n">decorator_args</span><span class="p">,</span> <span class="o">**</span><span class="n">decorator_kwargs</span><span class="p">):</span>
+
+    <span class="c"># Extract the static parameters for this decorator</span>
+    <span class="n">decorator_cache_key</span> <span class="o">=</span> <span class="n">decorator_kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s">&quot;cache_key_override&quot;</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span>
+    <span class="n">duration</span> <span class="o">=</span> <span class="n">timedelta</span><span class="p">(</span><span class="o">*</span><span class="n">decorator_args</span><span class="p">,</span> <span class="o">**</span><span class="n">decorator_kwargs</span><span class="p">)</span>
+    <span class="n">seconds</span> <span class="o">=</span> <span class="nb">int</span><span class="p">((</span><span class="n">duration</span><span class="o">.</span><span class="n">microseconds</span> <span class="o">+</span> <span class="p">(</span><span class="n">duration</span><span class="o">.</span><span class="n">seconds</span> <span class="o">+</span> <span class="n">duration</span><span class="o">.</span><span class="n">days</span> <span class="o">*</span> <span class="mi">24</span> <span class="o">*</span> <span class="mi">3600</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e6</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span><span class="p">)</span>
+    <span class="n">prevent_asynchronous_deferral</span> <span class="o">=</span> <span class="n">decorator_kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s">&quot;cache_prevent_async&quot;</span><span class="p">,</span> <span class="n">seconds</span> <span class="o">&lt;</span> <span class="mi">600</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">doCache</span><span class="p">(</span><span class="n">original_function</span><span class="p">):</span>
+
+        <span class="c"># If caching for 0 seconds, don&#39;t even bother</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">seconds</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">original_function</span>
+
+        <span class="k">def</span> <span class="nf">wrapped_function</span><span class="p">(</span><span class="o">*</span><span class="n">function_args</span><span class="p">,</span> <span class="o">**</span><span class="n">function_kwargs</span><span class="p">):</span>
+
+            <span class="c"># Generate the key from the function name and given arguments</span>
+            <span class="n">skip_cache_read</span> <span class="o">=</span> <span class="n">function_kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s">&quot;skip_cache_read&quot;</span><span class="p">,</span> <span class="bp">False</span><span class="p">)</span>
+            <span class="n">function_cache_key</span> <span class="o">=</span> <span class="n">function_kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s">&quot;cache_key_override&quot;</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">function_cache_key</span> <span class="ow">or</span> <span class="n">decorator_cache_key</span><span class="p">:</span>
+                <span class="n">unhashed_key</span> <span class="o">=</span> <span class="n">function_cache_key</span> <span class="ow">or</span> <span class="n">decorator_cache_key</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="n">unhashed_key</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">unhashed_key</span> <span class="o">=</span> <span class="nb">unicode</span><span class="p">([</span>
+                    <span class="n">original_function</span><span class="o">.</span><span class="n">__module__</span><span class="p">,</span>
+                    <span class="n">original_function</span><span class="o">.</span><span class="n">func_name</span><span class="p">,</span>
+                    <span class="n">function_args</span><span class="p">,</span>
+                    <span class="n">function_kwargs</span><span class="p">,</span>
+                <span class="p">])</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="n">md5</span><span class="p">(</span><span class="n">unhashed_key</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+            <span class="n">flag</span> <span class="o">=</span> <span class="n">key</span> <span class="o">+</span> <span class="s">&quot;flag&quot;</span>
+
+            <span class="c"># Determine what&#39;s already stored in cache</span>
+            <span class="n">cached_flag</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">flag</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">skip_cache_read</span> <span class="k">else</span> <span class="bp">None</span>
+            <span class="n">cached_result</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">skip_cache_read</span> <span class="k">else</span> <span class="bp">None</span>
+
+            <span class="k">if</span> <span class="n">cached_flag</span><span class="p">:</span>
+
+                <span class="c"># If a result exists, return it.</span>
+                <span class="k">if</span> <span class="n">cached_result</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">cached_result</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+                <span class="c"># If the flag is set but we have no result then the cache is warming up</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">CacheWarmingUp</span><span class="p">(</span><span class="n">unhashed_key</span><span class="p">)</span>
+
+            <span class="k">else</span><span class="p">:</span>
+                <span class="c"># Protect against cache stampeding</span>
+                <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">flag</span><span class="p">,</span> <span class="bp">True</span><span class="p">,</span> <span class="mi">10</span> <span class="o">+</span> <span class="nb">pow</span><span class="p">(</span><span class="n">seconds</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>
+
+                <span class="c"># Enqueue a task to regenerate the result, returning a stale result in the interim</span>
+                <span class="k">if</span> <span class="n">cached_result</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">prevent_asynchronous_deferral</span><span class="p">:</span>
+                    <span class="n">redis_queue</span><span class="o">.</span><span class="n">enqueue</span><span class="p">(</span>
+                        <span class="n">refresh_cache</span><span class="p">,</span>
+                        <span class="n">key</span><span class="p">,</span>
+                        <span class="n">flag</span><span class="p">,</span>
+                        <span class="n">seconds</span><span class="p">,</span>
+                        <span class="n">original_function</span><span class="o">.</span><span class="n">__module__</span><span class="p">,</span>
+                        <span class="n">original_function</span><span class="o">.</span><span class="n">func_name</span><span class="p">,</span>
+                        <span class="n">function_args</span><span class="p">,</span>
+                        <span class="n">function_kwargs</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="k">return</span> <span class="n">cached_result</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+                <span class="c"># If we have no flag and no result, generate it right now (aka warm the cache)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">result</span> <span class="o">=</span> <span class="n">original_function</span><span class="p">(</span><span class="o">*</span><span class="n">function_args</span><span class="p">,</span> <span class="o">**</span><span class="n">function_kwargs</span><span class="p">)</span>
+                    <span class="n">store_cache_result</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">flag</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">result</span><span class="p">)</span>
+                    <span class="k">return</span> <span class="n">result</span>
+
+        <span class="k">return</span> <span class="n">wrapped_function</span>
+
+    <span class="k">return</span> <span class="n">doCache</span>
+
+
+<span class="c"># A common way of storing both a result and a flag into the cache</span>
+<span class="k">def</span> <span class="nf">store_cache_result</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">flag</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">result</span><span class="p">):</span>
+    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">flag</span><span class="p">,</span> <span class="bp">True</span><span class="p">,</span> <span class="n">seconds</span> <span class="o">+</span> <span class="n">randint</span><span class="p">(</span>
+        <span class="o">-</span><span class="nb">int</span><span class="p">(</span><span class="n">seconds</span> <span class="o">*</span> <span class="n">EXPIRY_VARIANCE</span><span class="p">),</span>
+        <span class="o">+</span><span class="nb">int</span><span class="p">(</span><span class="n">seconds</span> <span class="o">*</span> <span class="n">EXPIRY_VARIANCE</span><span class="p">),</span>
+    <span class="p">))</span>
+    <span class="n">cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="p">),</span> <span class="n">seconds</span> <span class="o">*</span> <span class="mi">100</span><span class="p">)</span>
+
+
+<span class="c"># The function by which our job queue will process deferred calls</span>
+<span class="k">def</span> <span class="nf">refresh_cache</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">flag</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">function_module</span><span class="p">,</span> <span class="n">function_name</span><span class="p">,</span> <span class="n">function_args</span><span class="p">,</span> <span class="n">function_kwargs</span><span class="p">):</span>
+    <span class="n">function_kwargs</span><span class="p">[</span><span class="s">&quot;skip_cache_read&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">True</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">function</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">import_module</span><span class="p">(</span><span class="n">function_module</span><span class="p">),</span> <span class="n">function_name</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
+        <span class="n">function</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">function_args</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">function_name</span><span class="p">)</span>
+        <span class="n">function_args</span> <span class="o">=</span> <span class="n">function_args</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+        <span class="n">function_kwargs</span><span class="p">[</span><span class="s">&quot;cache_key_override&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">key</span>
+    <span class="n">function</span><span class="p">(</span><span class="o">*</span><span class="n">function_args</span><span class="p">,</span> <span class="o">**</span><span class="n">function_kwargs</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

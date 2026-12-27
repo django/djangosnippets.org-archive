@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1048</title>
+<pre>#!/usr/bin/python
+from translate.storage import po
+from django.utils import simplejson
+import sys, os, re, urllib
+from htmlentitydefs import name2codepoint
+ 
+def htmldecode(text):
+        &quot;&quot;&quot;Decode HTML entities in the given text.&quot;&quot;&quot;
+        if type(text) is unicode:
+                uchr = unichr
+        else:
+                uchr = lambda value: value &gt; 255 and unichr(value) or chr(value)
+        def entitydecode(match, uchr=uchr):
+                entity = match.group(1)
+                if entity.startswith(&#x27;#x&#x27;):
+                        return uchr(int(entity[2:], 16))
+                elif entity.startswith(&#x27;#&#x27;):
+                        return uchr(int(entity[1:]))
+                elif entity in name2codepoint:
+                        return uchr(name2codepoint[entity])
+                else:
+                        return match.group(0)
+        charrefpat = re.compile(r&#x27;&amp;(#(\d+|x[\da-fA-F]+)|[\w.:-]+);?&#x27;)
+        return charrefpat.sub(entitydecode, text)
+
+def get_translation(sl, tl, text):
+    &quot;&quot;&quot;
+    Response is in the format
+   &#x27;{&quot;responseData&quot;: {&quot;translatedText&quot;:&quot;Ciao mondo&quot;}, &quot;responseDetails&quot;: null, &quot;responseStatus&quot;: 200}&#x27;&#x27;&#x27; 
+    &quot;&quot;&quot;
+    if text.startswith(&#x27;&quot;&#x27;): text = text[1:-1]
+    params = {&#x27;v&#x27;:&#x27;1.0&#x27;, &#x27;q&#x27;: text.encode(&#x27;utf-8&#x27;)}
+    try:
+        result = simplejson.load(urllib.urlopen(&#x27;http://ajax.googleapis.com/ajax/services/language/translate?%s&amp;langpair=%s%%7C%s&#x27; % (urllib.urlencode(params), sl, tl)))
+    except IOError, e:
+        print e
+        return &quot;&quot;
+    else:
+        try:
+            status = result[&#x27;responseStatus&#x27;]
+        except KeyError:
+            status = -1
+        if status == 200:
+            return result[&#x27;responseData&#x27;][&#x27;translatedText&#x27;]
+        else:
+            print &quot;Error %s: Translating string %s&quot; % (status, text)
+            return &quot;&quot;
+
+def translate_po(file, sl, tl):
+    openfile = po.pofile(open(file))
+    nb_elem = len(openfile.units)
+    moves = 1
+    cur_elem = 0
+    for unit in  openfile.units:
+        # report progress
+        cur_elem += 1
+        s = &quot;\r%f %% - (%d msg processed out of %d) &quot; \
+            % (100 * float(cur_elem) / float(nb_elem), cur_elem, nb_elem)
+        sys.stderr.write(s)
+        if not unit.isheader():
+            if len(unit.msgid):
+                if unit.msgstr==[u&#x27;&quot;&quot;&#x27;]:
+                    moves += 1
+                    unit.msgstr = [&#x27;&quot;%s&quot;&#x27; % htmldecode(get_translation(sl, tl, x)) for x in unit.msgid ]
+        if not bool(moves % 50):
+            print &quot;Saving file...&quot;
+            openfile.save()
+    openfile.save()
+
+if __name__ == &quot;__main__&quot;:
+
+    if len(sys.argv) &lt; 4 or \
+       not os.path.exists(sys.argv[1]):
+        sys.stderr.write(&quot;&quot;&quot;
+usage example: python autotranslate.py &lt;lang.po&gt; en fr
+&quot;&quot;&quot;)
+        sys.exit(1)
+    else:
+        in_pofile = os.path.abspath(sys.argv[1])
+        from_lang = sys.argv[2]
+        to_lang = sys.argv[3]
+        print(&#x27;Translating %s to %s&#x27; %(from_lang,  to_lang))
+        translate_po(in_pofile, from_lang, to_lang)
+        print(&#x27;Translation done&#x27;)
+</pre>

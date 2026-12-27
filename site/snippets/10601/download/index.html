@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10601</title>
+<pre>__author__ = &quot;Théo Carranza theocarranza@gmail.com&quot;
+__copyright__ = &quot;Copyright (C) 2017 Théo Carranza&quot;
+__license__ = &quot;Public Domain&quot;
+__version__ = &quot;1.0&quot;
+
+&quot;&quot;&quot; This is a slight modification from the class created by author dudus
+ (https://djangosnippets.org/users/dudus/) for use on the model layer.
+ It is optimized for Python 3.5  and PEP8 compliant. &quot;&quot;&quot;
+
+import re
+
+from django.core.validators import EMPTY_VALUES
+from django.forms import ValidationError
+from django.utils.translation import ugettext_lazy as _
+
+error_messages = {
+    &#x27;invalid&#x27;: _(&quot;Invalid CPF number.&quot;),
+    &#x27;digits_only&#x27;: _(&quot;This field requires only numbers.&quot;),
+    &#x27;max_digits&#x27;: _(&quot;This field requires exactly 11 digits.&quot;),
+}
+
+
+def DV_maker(v):
+    if v &gt;= 2:
+        return 11 - v
+    return 0
+
+
+def validate_CPF(value):
+    &quot;&quot;&quot;
+    Value can be either a string in the format XXX.XXX.XXX-XX or an
+    11-digit number.
+    &quot;&quot;&quot;
+
+    if value in EMPTY_VALUES:
+        return u&#x27;&#x27;
+    if not value.isdigit():
+        value = re.sub(&quot;[-\.]&quot;, &quot;&quot;, value)
+    orig_value = value[:]
+    try:
+        int(value)
+    except ValueError:
+        raise ValidationError(error_messages[&#x27;digits_only&#x27;])
+    if len(value) != 11:
+        raise ValidationError(error_messages[&#x27;max_digits&#x27;])
+    orig_dv = value[-2:]
+
+    new_1dv = sum([i * int(value[idx]) for idx, i in enumerate(range(10, 1, -1))])
+    new_1dv = DV_maker(new_1dv % 11)
+    value = value[:-2] + str(new_1dv) + value[-1]
+    new_2dv = sum([i * int(value[idx]) for idx, i in enumerate(range(11, 1, -1))])
+    new_2dv = DV_maker(new_2dv % 11)
+    value = value[:-1] + str(new_2dv)
+    if value[-2:] != orig_dv:
+        raise ValidationError(error_messages[&#x27;invalid&#x27;])
+
+    return orig_value
+
+
+def validate_CNPJ(value):
+    &quot;&quot;&quot;
+    Value can be either a string in the format XX.XXX.XXX/XXXX-XX or a
+    group of 14 characters.
+    :type value: object
+    &quot;&quot;&quot;
+    value = str(value)
+    if value in EMPTY_VALUES:
+        return u&#x27;&#x27;
+    if not value.isdigit():
+        value = re.sub(&quot;[-/\.]&quot;, &quot;&quot;, value)
+    orig_value = value[:]
+    try:
+        int(value)
+    except ValueError:
+        raise ValidationError(error_messages[&#x27;digits_only&#x27;])
+    if len(value) &gt; 14:
+        raise ValidationError(error_messages[&#x27;max_digits&#x27;])
+    orig_dv = value[-2:]
+
+    new_1dv = sum([i * int(value[idx]) for idx, i in enumerate(list(range(5, 1, -1)) + list(range(9, 1, -1)))])
+    new_1dv = DV_maker(new_1dv % 11)
+    value = value[:-2] + str(new_1dv) + value[-1]
+    new_2dv = sum([i * int(value[idx]) for idx, i in enumerate(list(range(6, 1, -1)) + list(range(9, 1, -1)))])
+    new_2dv = DV_maker(new_2dv % 11)
+    value = value[:-1] + str(new_2dv)
+    if value[-2:] != orig_dv:
+        raise ValidationError(error_messages[&#x27;invalid&#x27;])
+
+    return orig_value
+</pre>

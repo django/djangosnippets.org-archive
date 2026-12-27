@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1788</title>
+<pre>class AjaxAutoSelect(forms.Select):
+    &quot;&quot;&quot;
+    May not work for all possible widget types for the related field
+    (simple html form widgets should be okay, we listen to jQuery &#x27;change&#x27; event)
+    &quot;&quot;&quot;
+    related_field = &#x27;&#x27;
+    def render(self, name, value, attrs=None, choices=()):
+        self._element_id = attrs[&#x27;id&#x27;]
+        
+        # normal widget output from the ancestor
+        # create a field with a dummy name, the real value
+        # will be retrieved from a hidden field
+        parent_output = super(AjaxAutoSelect, self).render(&quot;dummy-%s&quot; % name, value, attrs, choices)
+        
+        # output
+        if value is None:
+            value = &#x27;&#x27;
+        mapping = {
+            &quot;related_field&quot;: self.related_field,
+            &quot;parent_output&quot;: parent_output,
+            &quot;name&quot;: name,
+            &quot;element_id&quot;: self._element_id, 
+            &quot;value&quot;: value,
+            &#x27;app_label&#x27;: self.model._meta.app_label,
+            &#x27;object_name&#x27;: self.model._meta.object_name,
+            &#x27;select_related&#x27;: self.select_related,
+        }
+        
+        # TO DO:
+        # we shouldn&#x27;t SelectBox.empty() if we&#x27;re editing an existing record that has a value in the related field
+        output = u&quot;&quot;&quot;
+            &lt;input type=&quot;hidden&quot; name=&quot;%(name)s&quot; id=&quot;hidden-%(element_id)s&quot; value=&quot;%(value)s&quot; /&gt;
+            
+            %(parent_output)s
+            
+            &lt;script type=&quot;text/javascript&quot; charset=&quot;utf-8&quot;&gt;
+        		$(document).ready(function(){
+                    SelectBox.init(&#x27;%(element_id)s&#x27;);
+                    if (!$(&#x27;#id_%(related_field)s&#x27;).val()) {
+                        SelectBox.empty(&#x27;%(element_id)s&#x27;);
+                    }
+                    
+                    ajax_filtered_fields.bindForeignKeyOptions(&quot;%(element_id)s&quot;);
+                    
+                    $(&#x27;#id_%(related_field)s&#x27;).change(function(evt){
+                        ajax_filtered_fields.getForeignKeyJSON(&#x27;%(element_id)s&#x27;, &#x27;%(app_label)s&#x27;, &#x27;%(object_name)s&#x27;, &#x27;%(related_field)s__pk=&#x27;+$(evt.target).val(), &#x27;%(select_related)s&#x27;);
+                    });
+        		});
+        	&lt;/script&gt;
+            &quot;&quot;&quot; % mapping
+            
+        return mark_safe(output)
+
+
+class AjaxFilteredForeignKeyField(forms.ModelChoiceField):
+    def __init__(self, model, field_name, widget=AjaxAutoSelect, *args, **kwargs):
+        queryset = model.objects.none()
+        super(AjaxFilteredForeignKeyField, self).__init__(queryset, widget=widget, *args, **kwargs)
+        
+        self.isFilteredForeignKeyField = True
+        self.widget.model = self.model = model
+        self.widget.related_field = self.related_field = field_name
+        self.widget.select_related = None
+
+
+class AjaxFilteredFKFieldsForm(forms.ModelForm):
+    def __init__(self, initial=None, *args, **kwargs):
+        super(AjaxFilteredFKFieldsForm, self).__init__(initial=initial, *args, **kwargs)
+        for field_name in self.fields:
+            field = self.fields[field_name]
+            if getattr(field, &#x27;isFilteredForeignKeyField&#x27;, False):
+                if field.related_field in self.initial:
+                    # sometimes it&#x27;s a list with one member, sometimes it&#x27;s just a number (awesome!)
+                    try:
+                        fk_val = self.initial.get(field.related_field, self.fields[field.related_field].initial)[0]
+                    except TypeError:
+                        fk_val = self.initial.get(field.related_field, self.fields[field.related_field].initial)
+                    fargs = {&#x27;%s__pk&#x27;%field.related_field: fk_val}
+                    field.queryset = field.model.objects.filter(**fargs)</pre>

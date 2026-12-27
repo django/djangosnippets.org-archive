@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1856</title>
+<pre>import time
+from django import forms
+from django.forms.util import ErrorDict
+from django.conf import settings
+from django.utils.hashcompat import sha_constructor
+
+class AntiSpamModelForm(forms.ModelForm):
+    timestamp     = forms.IntegerField(widget=forms.HiddenInput)
+    security_hash = forms.CharField(min_length=40, max_length=40, widget=forms.HiddenInput)
+    honeypot      = forms.CharField(required=False,
+                                    widget=forms.TextInput(attrs={&#x27;style&#x27;:&#x27;display:none;&#x27;}),
+                                    label=&#x27;&#x27;)
+    
+    def __init__(self, data=None, initial=None, instance=None):
+        if initial is None:
+            initial = {}
+        initial.update(self.generate_security_data())
+        super(AntiSpamModelForm, self).__init__(data=data, initial=initial, instance=instance)
+
+    def security_errors(self):
+        &quot;&quot;&quot;Return just those errors associated with security&quot;&quot;&quot;
+        errors = ErrorDict()
+        for f in [&quot;honeypot&quot;, &quot;timestamp&quot;, &quot;security_hash&quot;]:
+            if f in self.errors:
+                errors[f] = self.errors[f]
+        return errors
+
+    def clean_security_hash(self):
+        &quot;&quot;&quot;Check the security hash.&quot;&quot;&quot;
+        security_hash_dict = {
+            &#x27;timestamp&#x27; : self.data.get(&quot;timestamp&quot;, &quot;&quot;),
+        }
+        expected_hash = self.generate_security_hash(**security_hash_dict)
+        actual_hash = self.cleaned_data[&quot;security_hash&quot;]
+        if expected_hash != actual_hash:
+            raise forms.ValidationError(&quot;Security hash check failed.&quot;)
+        return actual_hash
+
+    def clean_timestamp(self):
+        &quot;&quot;&quot;Make sure the timestamp isn&#x27;t too far (&gt; 2 hours) in the past or too close (&lt; 5 seg).&quot;&quot;&quot;
+        ts = self.cleaned_data[&quot;timestamp&quot;]
+        difference = time.time() - ts
+        if difference &gt; (2 * 60 * 60) or difference &lt; 5:
+            raise forms.ValidationError(&quot;Timestamp check failed&quot;)
+        return ts
+
+    def generate_security_data(self):
+        &quot;&quot;&quot;Generate a dict of security data for &quot;initial&quot; data.&quot;&quot;&quot;
+        timestamp = int(time.time())
+        security_dict =   {
+            &#x27;timestamp&#x27;     : str(timestamp),
+            &#x27;security_hash&#x27; : self.initial_security_hash(timestamp),
+        }
+        return security_dict
+
+    def initial_security_hash(self, timestamp):
+        &quot;&quot;&quot;
+        Generate the initial security hash from a (unix) timestamp.
+        &quot;&quot;&quot;
+
+        initial_security_dict = {
+            &#x27;timestamp&#x27; : str(timestamp),
+          }
+        return self.generate_security_hash(**initial_security_dict)
+
+    def generate_security_hash(self, timestamp):
+        &quot;&quot;&quot;Generate a (SHA1) security hash from the provided info.&quot;&quot;&quot;
+        info = (timestamp, settings.SECRET_KEY)
+        return sha_constructor(&quot;&quot;.join(info)).hexdigest()
+
+    def clean_honeypot(self):
+        &quot;&quot;&quot;Check that nothing&#x27;s been entered into the honeypot.&quot;&quot;&quot;
+        value = self.cleaned_data[&quot;honeypot&quot;]
+        if value:
+            raise forms.ValidationError(self.fields[&quot;honeypot&quot;].label)
+        return value</pre>

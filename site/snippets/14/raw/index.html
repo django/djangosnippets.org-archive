@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 14</title>
+<pre># Author: limodou (limodou@gmail.com)
+#
+# This tool is used for dump and reload data from and into database
+# You can see the help info through:
+#
+#     python db_dump.py -h
+#
+# For now, it only support .py format, so the output result will 
+# be saved as python source code, and you can import it.
+#
+# Version 2.2 2007-11-01
+#    * improve postgresql sequence field process, thanks oyvind.saltvik@gmail.com and Matthew Wensing
+#    * add errorquit option in command line
+#
+# Version 2.1 2007-09-18
+#    * add Time type support
+#
+# Version 2.0 2007-09-11
+#    * refact, and add aoto reset postgres sequence, thanks Eric SIMORRE
+#
+# Version 1.9 2007-09-02 (Merge from RichardH)
+#    * Adds try-except to catch the changes in db.backend refactoring in
+#      svn version. So db_dump.py can support old version except trunk.
+#
+# Version 1.8 2007-08-30
+#    * Fix backend.quote_name to backend.DatabaseOperations().quote_name
+#      Thanks to richardh
+#
+# Version 1.7 2007-05-28
+#    * keep up with the change of GenericRel, so you can use db_dump.py
+#      in trunk and version before 0.97
+#
+# Version 1.6 2007-04-09
+#    * Add float support
+#
+# Version 1.5 2007-02-08
+#    * If the filename is not exists, then skip it
+#
+# Version 1.4 2007-01-21
+#    * support mysql
+#
+# Version 1.3 2007-01-20
+#    * change the output format of data file, and improve the process
+#      effective of dumpping and loading
+#
+# Version 1.2 2007-01-20
+#    * change dumpdb to use model info but not cursor.description,
+#      because some database backend does not support cursor.description
+#
+# Version 1.1 2007-01-19
+#    * if no arguments after db_dump.py, then it&#x27;ll show help infomation
+#
+# Version 1.0 2007-01-18
+#
+
+import os, sys
+import datetime
+import decimal
+from optparse import OptionParser
+
+quote_flag = None
+
+def _get_table_order(app_labels):
+    from django.db.models import get_app, get_apps, get_models
+    from django.db.models import ForeignKey, OneToOneField
+
+    if not app_labels:
+        app_list = get_apps()
+    else: 
+        app_list = [get_app(app_label) for app_label in app_labels] 
+    
+    models = {}
+    for app in app_list: 
+        for model in get_models(app): 
+            models[model._meta.db_table] = model
+    s = []      
+    rules = [] 
+    
+    def order(s, rule):
+        a, b = rule
+        try:
+            i = s.index(a)
+            try:
+                j = s.index(b)
+                if j&lt;i:
+                    del s[i]
+                    s.insert(j, a)
+            except:
+                s.append(b)
+        except:
+            s.append(a)
+            try:
+                j = s.index(b)
+                del s[j]
+                s.append(b)
+            except:
+                s.append(b)
+            
+    for i, table in enumerate(models.keys()[:]):
+        for field in models[table]._meta.fields:
+            if isinstance(field, (ForeignKey, OneToOneField)):
+                tname = field.rel.to._meta.db_table
+                if not models.has_key(tname) or tname == table:
+                    continue
+                rules.append((tname, table))
+                order(s, (tname, table))
+
+    n = []
+    for k, v in models.items():
+        if s.count(k) == 0:
+            n.append(k)
+            
+    return [models[k] for k in s+n]
+
+def _find_key(d, key):
+    if not d:
+        return None
+    for k, v in d.items()[:]:
+        if k == key:
+            return d
+        else:
+            result = _find_key(v, key)
+            if result is not None:
+                return result
+
+def loaddb(app_labels, format, options):
+    from django.db import connection, transaction
+
+    if options.verbose: 
+        print &quot;Begin to load data for %s format...\n&quot; % format 
+    
+    models = _get_table_order(app_labels)
+
+    cursor = connection.cursor()
+
+    errornum = 0
+
+    if not options.remain and not options.stdout:
+        m = models[:]
+        m.reverse()
+        for model in m:
+            cursor.execute(&#x27;DELETE FROM %s WHERE 1=1;&#x27; % quote_name(model._meta.db_table))
+            for table, fields in get_model_many2many_stru(model):
+                cursor.execute(&#x27;DELETE FROM %s WHERE 1=1;&#x27; % quote_name(table))
+    
+    success = True
+    for model in models: 
+        try:
+            load_model(cursor, model, format, options)
+            setSequence(cursor, model)
+            for table, fields in get_model_many2many_stru(model):
+                load_model(cursor, (table, fields), format, options)
+                setSequence(cursor, model)
+        except Exception, e: 
+            import traceback
+            traceback.print_exc()
+            sys.stderr.write(&quot;Problem loading %s format &#x27;%s&#x27; : %s\n&quot; % (format, model, str(e)))
+            success = False
+            errornum += 1
+            if options.errorquit:
+                transaction.rollback_unless_managed()
+                print &quot;Error found! The database has been rollbacked!&quot;
+                raise
+            
+    if success:
+        transaction.commit_unless_managed() 
+    else:
+        transaction.rollback_unless_managed()
+    
+    if errornum:
+        print &quot;There are %d errors found! The database has been rollbacked!&quot; % errornum
+    else:
+        print &quot;Successful!&quot;
+    
+def load_model(cursor, model, format, options): 
+    datadir, verbose, stdout = options.datadir, options.verbose, options.stdout
+    sql = &#x27;INSERT INTO %s (%s) VALUES (%s);&#x27;
+
+    if isinstance(model, (tuple, list)):
+        filename = os.path.join(datadir, model[0] + &#x27;.%s&#x27; % format)
+        fields, default = model[1], {}
+    else:
+        opts = model._meta
+        filename = os.path.join(datadir, opts.db_table + &#x27;.%s&#x27; % format)
+        fields, default = get_model_stru(model)
+        
+    if verbose:
+        print &#x27;..Dealing %s for %s format...\n&#x27; % (filename, format)
+    if not os.path.exists(filename):
+        if verbose:
+            print &#x27;..%s does not exists, so Skip it..\n&#x27; % filename
+        return
+    try:
+        objs = {}
+        if format == &#x27;py&#x27;:
+            s = []
+            f = file(filename, &#x27;rb&#x27;)
+            for line in f:
+                varname = line.split(&#x27;=&#x27;)[0]
+                if varname.strip() != &#x27;records&#x27;:
+                    s.append(line)
+                else:
+                    d = {}
+                    exec &#x27;&#x27;.join(s) in d
+                    objs[&#x27;table&#x27;] = d.get(&#x27;table&#x27;, &#x27;&#x27;)
+                    objs[&#x27;fields&#x27;] = d.get(&#x27;fields&#x27;, [])
+                    objs[&#x27;default&#x27;] = d.get(&#x27;default&#x27;, {})
+                    objs[&#x27;records&#x27;] = f
+                    break
+        else:
+#            f = file(filename, &#x27;rb&#x27;) 
+#            objs = f.read()
+#            records = objs[&#x27;records&#x27;]
+#            f.close()
+            raise &#x27;Not support this format %s&#x27; % format
+            
+        fs = objs[&#x27;fields&#x27;]
+        table = objs[&#x27;table&#x27;]
+        
+        default.update(objs.get(&#x27;default&#x27;, {}))
+        count = 0
+        for row in objs[&quot;records&quot;]:
+            if row.strip() == &#x27;]&#x27;:
+                break
+            row = eval(row)
+            d = dict(zip(fs, row))
+            sql_fields = []
+            sql_values = []
+            for fd in fields:
+                v = None
+                if d.has_key(fd):
+                    v = d[fd]
+                else:
+                    if default.get(fd, None) is not None:
+                        kind, value = default[fd]
+                        if not kind or kind == &#x27;value&#x27;:
+                            v = value
+                        elif kind == &#x27;reference&#x27;:
+                            try:
+                                v = d[value]
+                            except KeyError:
+                                sys.stderr.write(&quot;Referenced field [%s] does not exist\n&quot; % value) 
+                                raise
+                                
+                        elif kind == &#x27;date&#x27;:
+                            if not value or value == &#x27;now&#x27;:
+                                v = datetime.date.today().strftime(&#x27;%Y-%m-%d&#x27;)
+                            else:
+                                v = value
+                        #add time support
+                        elif kind == &#x27;time&#x27;:
+                            if not value or value == &#x27;now&#x27;:
+                                v = datetime.datetime.now().strftime(&#x27;%H:%M:%S&#x27;)
+                            else:
+                                v = value
+                        elif kind == &#x27;datetime&#x27;:
+                            if not value or value == &#x27;now&#x27;:
+                                v = datetime.datetime.now().strftime(&#x27;%Y-%m-%d %H:%M:%S&#x27;)
+                            else:
+                                v = value
+                        else:
+                            raise Exception, &quot;Cann&#x27;t support this default type [%s]\n&quot; % kind
+                if v is not None:
+                    sql_fields.append(fd)
+                    sql_values.append(v)
+            e_sql = sql % (quote_name(table), 
+                &#x27;,&#x27;.join(map(quote_name, sql_fields)), &#x27;,&#x27;.join([&#x27;%s&#x27;] * len(sql_fields)))
+            if stdout:
+                print e_sql, sql_values, &#x27;\n&#x27;
+            else:
+                try:
+                    cursor.execute(e_sql, sql_values)
+                    count += 1
+                except:
+                    sys.stderr.write(&quot;Error sql: %s %s\n&quot; % (e_sql, sql_values))
+                    raise
+        if verbose:
+            print &#x27;(Total %d records)\n&#x27; % count
+    except Exception, e:
+        import traceback
+        traceback.print_exc() 
+        sys.stderr.write(&quot;Problem loading %s format &#x27;%s&#x27; : %s\n&quot; %  
+                 (format, filename, str(e))) 
+        raise
+
+def get_model_stru(model):
+    from django.db.models.fields import DateField, DateTimeField, TimeField, IntegerField
+    
+    fields = []
+    default = {}
+    for f in model._meta.fields:
+        fields.append(f.column)
+        v = f.get_default()
+        if v is not None:
+            default[f.column] = (&#x27;value&#x27;, v)
+        if isinstance(f, (DateTimeField, DateField, TimeField)):
+            if f.auto_now or f.auto_now_add:
+                v = datetime.datetime.now()
+                default[f.column] = (&#x27;value&#x27;, f.get_db_prep_save(v))
+        # Need to fix sqlite defaulting None values to &#x27;&#x27;
+        if isinstance(f, IntegerField):
+            default[f.column] = (&#x27;value&#x27;, None)
+    return fields, default
+
+def get_model_many2many_stru(model):
+    try:
+        from django.db.models import GenericRel
+    except:
+        from django.contrib.contenttypes.generic import GenericRel
+    
+    opts = model._meta
+    for f in opts.many_to_many:
+        fields = []
+        if not isinstance(f.rel, GenericRel):
+            fields.append(&#x27;id&#x27;)
+            fields.append(f.m2m_column_name())
+            fields.append(f.m2m_reverse_name())
+            yield f.m2m_db_table(), fields
+    
+    
+def dumpdb(app_labels, format, options): 
+    from django.db.models import get_app, get_apps, get_models
+
+    datadir, verbose, stdout = options.datadir, options.verbose, options.stdout
+    
+    if verbose: 
+        print &quot;Begin to dump data for %s format...\n&quot; % format 
+  
+    if len(app_labels) == 0: 
+        app_list = get_apps() 
+    else: 
+        app_list = [get_app(app_label) for app_label in app_labels] 
+  
+    if not os.path.exists(datadir):
+        os.makedirs(datadir)
+      
+    errornum = 0
+    for app in app_list: 
+        for model in get_models(app): 
+            try:
+                write_result(dump_model(model), format, options)
+
+                for result in dump_many2many(model):
+                    write_result(result, format, options)
+            except Exception, e: 
+                import traceback
+                traceback.print_exc()
+                sys.stderr.write(&quot;Unable to dump database: %s\n&quot; % e) 
+                errornum += 1
+                if options.errorquit:
+                    raise
+                
+    if errornum:
+        print &quot;There are %d errors found!&quot; % errornum
+    else:
+        print &quot;Successful!&quot;
+
+def dump_model(model):
+    from django.db import connection
+
+    opts = model._meta
+    cursor = connection.cursor()
+    fields, default = get_model_stru(model)
+    cursor.execute(&#x27;select %s from %s&#x27; % 
+        (&#x27;,&#x27;.join(map(quote_name, fields)), quote_name(opts.db_table)))        
+    return call_cursor(opts.db_table, fields, cursor)
+
+def call_cursor(table, fields, cursor):
+    yield table
+    yield fields
+    while 1:
+        rows = cursor.fetchmany(100)
+        if rows:
+            for row in rows:
+                yield _pre_data(row)
+        else:
+            break
+
+def _pre_data(row):
+    row = list(row)
+    for i, fd in enumerate(row):
+        if isinstance(fd, datetime.datetime):
+            row[i] = row[i].strftime(&#x27;%Y-%m-%d %H:%M:%S&#x27;) # + &#x27;.&#x27; + str(row[i].microsecond).rstrip(&#x27;0&#x27;)
+        elif isinstance(fd, datetime.date):
+            row[i] = row[i].strftime(&#x27;%Y-%m-%d&#x27;)
+        elif isinstance(fd, datetime.time):
+            row[i] = row[i].strftime(&#x27;%H:%M:%S&#x27;)
+        elif isinstance(fd, decimal.Decimal):
+            row[i] = row[i].__float__()
+        
+    return row
+
+def dump_many2many(model):
+    from django.db import connection
+    
+    cursor = connection.cursor()
+
+    for table, fields in get_model_many2many_stru(model):
+        cursor.execute(&#x27;select %s from %s&#x27; % 
+            (&#x27;,&#x27;.join(map(quote_name, fields)), quote_name(table)))
+        yield call_cursor(table, fields, cursor)
+
+def write_result(result, format, options):
+    table = result.next()
+    fields = result.next()
+    filename = os.path.join(options.datadir, table + &#x27;.%s&#x27; % format)
+    if options.verbose:
+        print &#x27;..Dumping %s ...\n&#x27; % filename
+    if not options.stdout:
+        f = file(filename, &#x27;wb&#x27;)
+    else:
+        f = sys.stdout
+    print &gt;&gt;f, &#x27;table = %r&#x27; % table
+    print &gt;&gt;f, &#x27;fields = %r&#x27; % fields
+    print &gt;&gt;f, &#x27;#default item format: &quot;fieldname&quot;:(&quot;type&quot;, &quot;value&quot;)&#x27;
+    print &gt;&gt;f, &#x27;default = {}&#x27;
+    print &gt;&gt;f, &#x27;records = [&#x27;
+    i = 0
+    for t in result:
+        print &gt;&gt;f, repr(t)
+        i += 1
+    print &gt;&gt;f, &#x27;]&#x27;
+    if options.verbose:
+        print &#x27;(Total %d records)\n&#x27; % i
+    if not options.stdout:
+        f.close()
+
+def quote_name(s):
+    from django.db import backend
+    if quote_flag == &#x27;old&#x27;:
+        return backend.quote_name(s)
+    else:
+        return backend.DatabaseOperations().quote_name(s)
+
+#thanks for Matthew Wensin        
+def setSequence(cursor, model):
+    from django.conf import settings
+    from django.db.models import AutoField
+
+    # postgresql: reset sequence
+    if settings.DATABASE_ENGINE in (&#x27;postgresql_psycopg2&#x27;, &#x27;postgresql&#x27;):
+
+        autofields = [field for field in model._meta.fields if isinstance(field, AutoField)]
+
+        for f in autofields:
+
+            seq = quote_name(&#x27;%s_%s_seq&#x27; % (model._meta.db_table, f.name))
+            cursor.execute(&quot;SELECT nextval(&#x27;%s&#x27;);&quot; % seq)
+            nb = cursor.fetchall()[0][0]
+            if nb:
+                cursor.execute(&#x27;ALTER SEQUENCE %s RESTART WITH %d;&#x27; % (seq, nb))
+
+def get_usage():
+    usage = &quot;&quot;&quot;
+  %prog [options] action [applist]:
+      action: dump load
+&quot;&quot;&quot;
+    return usage
+
+def execute_from_command_line(argv=None):
+    # Use sys.argv if we&#x27;ve not passed in a custom argv
+    if argv is None:
+        argv = sys.argv
+
+    # Parse the command-line arguments. optparse handles the dirty work.
+    parser = OptionParser(usage=get_usage())
+    parser.add_option(&#x27;--settings&#x27;,
+        help=&#x27;Python path to settings module, e.g. &quot;myproject.settings.main&quot;. If this isn\&#x27;t provided, the DJANGO_SETTINGS_MODULE environment variable will be used.&#x27;)
+    parser.add_option(&#x27;-d&#x27;, &#x27;--dir&#x27;, help=&#x27;Output/Input directory.&#x27;, default=&quot;datadir&quot;, dest=&quot;datadir&quot;)
+#    parser.add_option(&#x27;-f&#x27;, &#x27;--format&#x27;, help=&#x27;Data format(json, xml, python).&#x27;, type=&quot;choice&quot;,
+#        choices=[&#x27;json&#x27;, &#x27;xml&#x27;, &#x27;python&#x27;], default=&#x27;json&#x27;)
+    parser.add_option(&#x27;-v&#x27;, &#x27;--verbose&#x27;, help=&#x27;Verbose mode&#x27;, action=&#x27;store_true&#x27;)
+    parser.add_option(&#x27;-s&#x27;, &#x27;--stdout&#x27;, help=&#x27;Output the data to stdout&#x27;, action=&#x27;store_true&#x27;)
+    parser.add_option(&#x27;-r&#x27;, &#x27;--remain&#x27;, help=&#x27;Remain the records of the tables, default will delete all the records. Only used for loading.&#x27;, action=&#x27;store_true&#x27;)
+    parser.add_option(&#x27;-e&#x27;, &#x27;--errorquit&#x27;, help=&#x27;If there are errors occured, then exit the program.&#x27;, action=&#x27;store_true&#x27;)
+
+    options, args = parser.parse_args(argv[1:])
+    
+    if len(args) == 0:
+        parser.print_help()
+        sys.exit(0)
+        
+    action = args[0]
+    apps = args[1:]
+    if options.settings:
+        os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = options.settings
+    else:
+        from django.core.management import setup_environ
+        try:
+            import settings
+        except ImportError:
+            print &quot;You don&#x27;t appear to have a settings file in this directory!&quot;
+            print &quot;Please run this from inside a project directory&quot;
+            sys.exit()
+            
+        setup_environ(settings)
+    
+    global quote_flag
+    import django.db
+    try:
+        # Earlier Django versions.
+        django.db.backend.quote_name
+        quote_flag = &#x27;old&#x27;
+    except AttributeError:
+        # Django after backend refactoring.
+        quote_flag = &#x27;new&#x27;
+    
+    if action == &#x27;dump&#x27;:
+        dumpdb(apps, &#x27;py&#x27;, options)
+    elif action == &#x27;load&#x27;:
+        loaddb(apps, &#x27;py&#x27;, options)
+    else:
+        parser.print_help()
+
+if __name__ == &#x27;__main__&#x27;:
+    execute_from_command_line()
+</pre>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2286</title>
+<pre>// to generate uuid
+function genUUID() {
+    var uuid = &quot;&quot;
+    for (var i=0; i &lt; 32; i++) {
+        uuid += Math.floor(Math.random() * 16).toString(16);
+    }
+    return uuid;
+};
+
+// to update progress info
+function updateProgressInfo() {
+    var progress_url = &quot;/upload/upload_progress/&quot;; // ajax view serving progress info
+    var uuid = $(&#x27;#X-Progress-ID&#x27;).val();
+    $.getJSON(progress_url, {&#x27;X-Progress-ID&#x27;: uuid}, function(data, status){
+        if (data) {
+            // uncomment to check in firebug
+            //console.log(&quot;uploaded: &quot; + data.uploaded);
+            var progress = parseInt(data.uploaded) * 100 / parseInt(data.length);
+            $(&quot;#upload-progress-bar&quot;).progressBar(progress);
+            // trigger the next one after 1s
+            $(&quot;#upload-progress-bar&quot;).oneTime(1000, function() {
+                updateProgressInfo();
+            });
+        }
+    });
+};
+
+// pre-submit callback
+function beforeSubmitHandler(formData, jqForm, options) {
+    $(&quot;#upload-progress-bar&quot;).fadeIn();
+    $(&quot;#upload-progress-bar&quot;).progressBar({
+        boxImage: &#x27;{{ STATIC_URL }}img/progressbar/progressbar.gif&#x27;,
+        barImage: &#x27;{{ STATIC_URL }}img/progressbar/progressbg_orange.gif&#x27;
+    });
+    // trigger the 1st one
+    $(&quot;#upload-progress-bar&quot;).oneTime(1000, function(){
+        updateProgressInfo();
+    });
+
+    return true;
+};
+
+// post-submit callback
+function successHandler(responseText, statusText, xhr, $form) {
+    // delay and redirect the page to somewhere else
+    $(&quot;#upload-file-form&quot;).oneTime(1000, function() {
+        {% url tracefiles-root as tracefiles_root_url %}
+        window.location.replace(&quot;{{ tracefiles_root_url }}process/&quot;);
+    });
+
+    return true;
+};
+
+// on page load
+$(function() {
+    var uuid = genUUID(); // id for this upload so we can fetch progress info.
+    // save the uuid with the element
+    $(&#x27;#X-Progress-ID&#x27;).val(uuid);
+    var options = {
+        dataType: &quot;xml&quot;,
+        url: &quot;/upload/?X-Progress-ID=&quot;+$(&#x27;#X-Progress-ID&#x27;).val(),
+        beforeSubmit: beforeSubmitHandler,
+        success: successHandler
+    };
+    $(&quot;#upload-file-form&quot;).ajaxForm(options);
+});
+
+
+// template code
+&lt;form action=&quot;&quot; method=&quot;post&quot; id=&quot;upload-file-form&quot; enctype=&quot;multipart/form-data&quot;&gt;{% csrf_token %}
+    &lt;fieldset&gt;
+        &lt;legend&gt;{% trans &#x27;Upload File&#x27; %}&lt;/legend&gt;
+        &lt;input type=&quot;hidden&quot; id=&quot;X-Progress-ID&quot; name=&quot;X-Progress-ID&quot; value=&quot;&quot;/&gt;
+        &lt;div&gt;
+            &lt;div&gt;
+                {{ form.as_p }}
+            &lt;/div&gt;
+            &lt;div&gt;&lt;span id=&quot;upload-progress-bar&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+            &lt;div class=&quot;submit-row&quot;&gt;
+                &lt;input type=&quot;submit&quot; value=&quot;{% trans &#x27;Upload the file&#x27; %}&quot; class=&quot;default&quot;/&gt;
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/fieldset&gt;
+&lt;/form&gt;</pre>

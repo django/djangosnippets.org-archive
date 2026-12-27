@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 721</title>
+<pre># Almost all of this code is from ifequal in django/template/defaulttags.py
+# Common code should be factored out into a &quot;if &lt;function&gt;&quot; tag creator, and patch and posted on trac?
+
+# Put this in your templatetags directory, of course
+
+from django.template import Library, TemplateSyntaxError, Node, NodeList, Variable, VariableDoesNotExist
+
+register = Library()
+
+class IfInNode(Node):
+    def __init__(self, var1, var2, nodelist_true, nodelist_false, negate):
+        self.var1, self.var2 = Variable(var1), Variable(var2)
+        self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+        self.negate = negate
+
+    def __repr__(self):
+        return &quot;&lt;IfInNode&gt;&quot;
+
+    def render(self, context):
+        try:
+            val1 = self.var1.resolve(context)
+        except VariableDoesNotExist:
+            val1 = None
+        try:
+            val2 = self.var2.resolve(context)
+        except VariableDoesNotExist:
+            val2 = None
+        try:
+            if (self.negate and val1 not in val2) or (not self.negate and val1 in val2):
+                return self.nodelist_true.render(context)
+            return self.nodelist_false.render(context)
+        except TypeError:
+            raise ValueError, &quot;Second arg to ifin or ifnotin must be iterable&quot;
+
+def do_ifin(parser, token, negate):
+    bits = list(token.split_contents())
+    if len(bits) != 3:
+        raise TemplateSyntaxError, &quot;%r takes two arguments&quot; % bits[0]
+    end_tag = &#x27;end&#x27; + bits[0]
+    nodelist_true = parser.parse((&#x27;else&#x27;, end_tag))
+    token = parser.next_token()
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((end_tag,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = NodeList()
+    return IfInNode(bits[1], bits[2], nodelist_true, nodelist_false, negate)
+
+def ifin(parser, token):
+   return do_ifin(parser, token, False)
+register.tag(&#x27;ifin&#x27;, ifin)
+
+def ifnotin(parser, token):
+    return do_ifin(parser, token, True)
+register.tag(&#x27;ifnotin&#x27;, ifnotin)
+
+</pre>

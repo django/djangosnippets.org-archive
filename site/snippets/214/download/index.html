@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 214</title>
+<pre>&#x27;&#x27;&#x27;
+WTForm (What The Form)
+======================
+
+WTForm is an extension to the django newforms library allowing
+the developer, in a very flexible way, to layout the form
+fields using &lt;fieldset&gt;s and columns
+
+WTForm was built with the well-documented YUI Grid CSS[1] in
+mind when rendering the columns and fields. This should make
+it easy to implement WTForm in your own applications.
+
+Revision history
+----------------
+
+0.1 (May 2007) - Initial release
+
+0.2 (August 2007) - Bugfix release
+
+  WTForm now works with form_for_model and form_for_instance
+  (see &quot;Using forms_for_model and form_for_instance&quot; for details)
+
+Specifying the form layout
+--------------------------
+
+WTForm will look for a subclass of your form called &quot;Meta&quot;. This
+class should have a tuple variable called layout . The layout
+variable will hold a tree structure of fields, field sets and
+columns.
+
+Here is a simple example:
+
+  class MyForm(WTForm):
+
+      name = forms.CharField(label=&quot;Name&quot;)
+      email = forms.EmailField(label=&quot;E-mail address&quot;)
+
+      class Meta:
+
+          layout = (Columns((&quot;name&quot;,), (&quot;email&quot;,)),)
+
+This will result in the form layout of:
+
+  +--------------------------+--------------------------+
+  | Name                     | E-mail address           |
+  | [______________________] | [______________________] |
+  +--------------------------+--------------------------+
+
+WTForm currently uses four types of nodes (fields):
+
+  - Fieldset(legend, field[, field])
+
+    Represents a HTML &lt;fieldset&gt; with the fields specified
+    by the arguments as contents. The first argument will
+    be the content of the &lt;legend&gt; HTML node. If the legend
+    argument is the empty string, the &lt;legend&gt; HTML node
+    will not be rendered.
+  
+  - Columns(column[, column] [, css_class=&quot;foobar&quot;])
+
+    Represents a column grid. The columns are specified as
+    tuples of fields. In order to obtain different grid
+    sizes, the Columns function takes an optional keyword
+    argument called css_class which will be rendered as the
+    class of the outer-most &lt;div&gt; of the grid layout.
+
+    See the YUI Grid CSS specification[1] for details on
+    possible values for css_class. Also, see the
+    &quot;Columns CSS styling&quot; part of this documentation.
+
+    Even if you only have one field per column, remember
+    to pass a tuple to the Columns function:
+
+      Columns((&quot;field1&quot;,), (&quot;field2&quot;,))
+  
+  - HTML(content)
+
+    Represents HTML content. This is useful for embedding
+    HTML pieces in between fields for documentation. This
+    type of node has no children.
+
+  - &quot;name&quot;
+
+    A string represents a single field. The field must be
+    defined in your form. If the field could not be
+    resolved, the NoSuchFormField exception will be raised.
+
+Columns and Fieldset nodes can be nested as deep as you
+want (just as long as you dont get in a fight with your web
+designer).
+
+More examples:
+--------------
+
+If you need to add two individuals in your form, you could put
+them in field sets:
+
+  class MyForm(WTForm):
+
+      name1 = forms.CharField(label=&quot;Name (1)&quot;)
+      email1 = forms.EmailField(label=&quot;E-mail address (1)&quot;)
+
+      name2 = forms.CharField(label=&quot;Name (2)&quot;)
+      email2 = forms.EmailField(label=&quot;E-mail address (2)&quot;)
+
+      class Meta:
+
+          layout = (Fieldset(&quot;Person 1&quot;,
+                             Columns((&quot;name1&quot;,), (&quot;email1&quot;,))),
+                    Fieldset(&quot;Person 2&quot;,
+                             Columns((&quot;name2&quot;,), (&quot;email2&quot;,))))
+
+This will result in the form layout of:
+
+  +-[ Person 1 ]----------------------------------------+
+  |+-------------------------+-------------------------+|
+  || Name (1)                | E-mail address (1)      ||
+  || [_____________________] | [_____________________] ||
+  |+-------------------------+-------------------------+|
+  +-----------------------------------------------------+
+
+  +-[ Person 2 ]----------------------------------------+
+  |+-------------------------+-------------------------+|
+  || Name (2)                | E-mail address (2)      ||
+  || [_____________________] | [_____________________] ||
+  |+-------------------------+-------------------------+|
+  +-----------------------------------------------------+
+
+Say you would like one big field set with the charfields in
+two columns:
+
+  class MyForm(WTForm):
+
+      name1 = forms.CharField(label=&quot;Name (1)&quot;)
+      email1 = forms.EmailField(label=&quot;E-mail address (1)&quot;)
+
+      name2 = forms.CharField(label=&quot;Name (2)&quot;)
+      email2 = forms.EmailField(label=&quot;E-mail address (2)&quot;)
+
+      class Meta:
+
+          layout = (Fieldset(&quot;Person details&quot;,
+                             Columns((&quot;name1&quot;, &quot;name2&quot;),
+                                     (&quot;email1&quot;, &quot;email2&quot;))),)
+
+This will result in the form layout of:
+
+  +-[ Person details ]----------------------------------+
+  |+-------------------------+-------------------------+|
+  || Name (1)                | E-mail address (1)      ||
+  || [_____________________] | [_____________________] ||
+  ||                         |                         ||
+  || Name (2)                | E-mail address (2)      ||
+  || [_____________________] | [_____________________] ||
+  |+-------------------------+-------------------------+|
+  +-----------------------------------------------------+
+
+Columns CSS styling:
+--------------------
+
+The Column HTML is written with the intent of working with
+the YUI CSS for grids. When using Columns you can specify
+the CSS class of the outer &lt;div&gt; by supplying the keyword
+argument css_class:
+
+  Columns(field1, field2, field3, css_class=&quot;yui-gc&quot;)
+
+This will create a 2/3 - 1/3 grid with two columns. Read
+more about YUI Grids CSS:
+
+  http://developer.yahoo.com/yui/grids/
+
+Differences from newforms / HTML structure of fields:
+-----------------------------------------------------
+
+In order to make CSS styling a lot easier, WTForm til raise
+NotImplemented on as_table, as_p and as_ul. When rendering
+WTForm forms you must use as_div, as we believe that this
+is the way to structure your forms.
+
+A field will be rendered as:
+
+  &lt;div class=&quot;CharField TextInput&quot;&gt;
+    &lt;label for=&quot;id_name&quot;&gt;Name&lt;/label&gt;
+    &lt;span class=&quot;help_text&quot;&gt;Very helpful text&lt;/span&gt;
+    &lt;ul class=&quot;errors&quot;&gt;
+      &lt;li&gt;Error 1&lt;/li&gt;
+      &lt;li&gt;Error 2&lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;div class=&quot;field&quot;&gt;
+      &lt;input type=&quot;text&quot; name=&quot;name&quot; value=&quot;&quot; id=&quot;id_name&quot; /&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;    
+    
+The CSS classes in the outer &lt;div&gt; is fetched from the field
+type as well as the widget type. If the field is marked as
+required - it will also get a Required.
+
+Data handling / newforms compability:
+-------------------------------------
+
+WTForm descends from newforms.BaseForm, thus data handling is
+done the same way: is_valid(), clean_data...
+
+Refer to the newforms documentation[2] for details.
+
+Using forms_for_model and form_for_instance
+-------------------------------------------
+
+When using form_for_model, you only need to define the layout
+of the form. Here is an example from our Intranet application:
+
+  from django import newforms as forms
+  from intranet.timesheet.models import TimeEntry
+  from wtform import WTForm, Fieldset
+
+  class TimeEntryFormBase(WTForm):
+    
+      class Meta:
+          
+          layout = (Fieldset(&#x27;Elements&#x27;,
+                             &#x27;employee&#x27;, &#x27;date&#x27;, &#x27;project&#x27;,
+                             &#x27;description&#x27;, &#x27;tickets&#x27;),)
+
+  TimeEntryForm = forms.form_for_model(TimeEntry,
+                                       form=TimeEntryFormBase)
+
+As well as:
+
+  TimeEntryForm = forms.form_for_instance(entry,
+                                          form=TimeEntryFormBase)
+
+Again, for details about form_for_model and form_for_instance,
+you should refer to the newforms documentation[2] at the django
+website.
+
+Credits:
+--------
+
+Christian Joergensen &lt;christian.joergensen [at] gmta.info&gt;
+Oscar Eg Gensmann &lt;oscar.gensmann [at] gmta.info&gt;
+
+Founded in 2003, GMTA ApS is the partnership between three
+danish computer enthusiasts with a strong interest in the
+web-phenomenon.
+
+Visit our website: http://www.gmta.info
+
+License:
+--------
+
+Creative Commons Attribution-Share Alike 3.0 License
+http://creativecommons.org/licenses/by-sa/3.0/
+
+When attributing this work, you must maintain the Credits
+paragraph above.
+
+References:
+-----------
+
+ [1] http://developer.yahoo.com/yui/grids/
+ [2] http://www.djangoproject.com/documentation/newforms/
+
+&#x27;&#x27;&#x27;
+
+from django.newforms.forms import BoundField
+from django.utils.html import escape
+from django.newforms import BaseForm
+
+class NoSuchFormField(Exception):
+    &quot;The form field couldn&#x27;t be resolved.&quot;
+    pass
+
+def error_list(errors):
+    return &#x27;&lt;ul class=&quot;errors&quot;&gt;&lt;li&gt;&#x27; + \
+           &#x27;&lt;/li&gt;&lt;li&gt;&#x27;.join(errors) + \
+           &#x27;&lt;/li&gt;&lt;/ul&gt;&#x27;
+
+class WTForm(BaseForm):
+
+    def __init__(self, data=None, auto_id=&#x27;id_%s&#x27;, prefix=None, initial=None):
+
+        super(WTForm, self).__init__(data, auto_id, prefix, initial)
+
+        # do we have an explicit layout?
+        
+        if hasattr(self, &#x27;Meta&#x27;) and hasattr(self.Meta, &#x27;layout&#x27;):
+            self.layout = self.Meta.layout
+        else:
+            # Construct a simple layout using the keys from the fields
+            self.layout = self.fields.keys()
+
+        self.prefix = []
+        self.top_errors = []
+
+    def as_table(self):
+        raise NotImplementedError(&quot;WTForm does not support &lt;table&gt; output.&quot;)
+
+    def as_ul(self):
+        raise NotImplementedError(&quot;WTForm does not support &lt;ul&gt; output.&quot;)
+    
+    def as_p(self):
+        raise NotImplementedError(&quot;WTForm does not support &lt;p&gt; output.&quot;)
+
+    def as_div(self):
+
+        &#x27;&#x27;&#x27; Render the form as a set of &lt;div&gt;s. &#x27;&#x27;&#x27;
+
+        output = self.render_fields(self.layout)
+        prefix = u&#x27;&#x27;.join(self.prefix)
+
+        if self.top_errors:
+            errors = error_list(self.top_errors)
+        else:
+            errors = u&#x27;&#x27;
+
+        self.prefix = []
+        self.top_errors = []
+
+        return prefix + errors + output
+
+    # Default output is now as &lt;div&gt; tags.
+    
+    __str__ = as_div
+
+    def render_fields(self, fields, separator=u&quot;&quot;):
+
+        &#x27;&#x27;&#x27; Render a list of fields and join the fields by
+            the value in separator. &#x27;&#x27;&#x27;
+
+        output = []
+        
+        for field in fields:
+
+            if isinstance(field, (Columns, Fieldset, HTML)):
+                output.append(field.as_html(self))
+            else:
+                output.append(self.render_field(field))
+
+        return separator.join(output)
+
+    def render_field(self, field):
+
+        &#x27;&#x27;&#x27; Render a named field to HTML. &#x27;&#x27;&#x27;
+
+        try:
+            field_instance = self.fields[field]
+        except KeyError:
+            raise NoSuchFormField(&quot;Could not resolve form field &#x27;%s&#x27;.&quot; % field)
+
+        bf = BoundField(self, field_instance, field)
+
+        output = &#x27;&#x27;
+
+        if bf.errors:
+
+            # If the field contains errors, render the errors to a &lt;ul&gt;
+            # using the error_list helper function.
+            bf_errors = error_list([escape(error) for error in bf.errors])
+
+        else:
+            bf_errors = &#x27;&#x27;
+
+        if bf.is_hidden:
+
+            # If the field is hidden, add it at the top of the form
+
+            self.prefix.append(unicode(bf))
+
+            # If the hidden field has errors, append them to the top_errors
+            # list which will be printed out at the top of form
+            
+            if bf_errors:
+                self.top_errors.extend(bf.errors)
+
+        else:
+
+            # Find field + widget type css classes
+            css_class = type(field_instance).__name__ + &quot; &quot; + \
+                        type(field_instance.widget).__name__
+
+            # Add an extra class, Required, if applicable
+            if field_instance.required:
+                css_class += &quot; Required&quot;
+
+            if bf.label:
+
+                # The field has a label, construct &lt;label&gt; tag
+                label = escape(bf.label)
+                label = bf.label_tag(label) or &#x27;&#x27;
+
+            else:
+                label = &#x27;&#x27;
+
+            if field_instance.help_text:
+
+                # The field has a help_text, construct &lt;span&gt; tag
+                help_text = escape(field_instance.help_text)
+                help_text = &#x27;&lt;span class=&quot;help_text&quot;&gt;%s&lt;/span&gt;&#x27; % help_text
+
+            else:
+                help_text = u&#x27;&#x27;
+
+            # Finally render the field
+            output = &#x27;&lt;div class=&quot;field %(class)s&quot;&gt;%(label)s%(help_text)s%(errors)s&lt;div class=&quot;input&quot;&gt;%(field)s&lt;/div&gt;&lt;/div&gt;\n&#x27; % \
+                     {&#x27;class&#x27;: css_class, &#x27;label&#x27;: label, &#x27;help_text&#x27;: help_text, &#x27;errors&#x27;: bf_errors, &#x27;field&#x27;: unicode(bf)}
+
+        return output
+
+class Fieldset(object):
+
+    &#x27;&#x27;&#x27; Fieldset container. Renders to a &lt;fieldset&gt;. &#x27;&#x27;&#x27;
+
+    def __init__(self, legend, *fields):
+        self.legend_html = legend and (&#x27;&lt;legend&gt;%s&lt;/legend&gt;&#x27; % legend) or &#x27;&#x27;
+        self.fields = fields
+    
+    def as_html(self, form):
+        return u&#x27;&lt;fieldset&gt;%s%s&lt;/fieldset&gt;&#x27; % \
+               (self.legend_html, form.render_fields(self.fields))
+            
+class Columns(object):
+
+    &#x27;&#x27;&#x27; Columns container. Renders to a set og &lt;div&gt;s named
+        with classes as used by YUI (Yahoo UI)  &#x27;&#x27;&#x27;
+
+    def __init__(self, *columns, **kwargs):
+        self.columns = columns
+        self.css_class = kwargs.has_key(&#x27;css_class&#x27;) and kwargs[&#x27;css_class&#x27;] or &#x27;yui-g&#x27;
+
+    def as_html(self, form):
+        output = []
+        first = &quot; first&quot;
+
+        output.append(&#x27;&lt;div class=&quot;%s&quot;&gt;&#x27; % self.css_class)
+
+        for fields in self.columns:
+            output.append(&#x27;&lt;div class=&quot;yui-u%s&quot;&gt;%s&lt;/div&gt;&#x27; % \
+                          (first, form.render_fields(fields)))
+            first = &#x27;&#x27;
+
+        output.append(&#x27;&lt;/div&gt;&#x27;)
+
+        return u&#x27;&#x27;.join(output)
+
+class HTML(object):
+
+    &#x27;&#x27;&#x27; HTML container &#x27;&#x27;&#x27;
+
+    def __init__(self, html):
+        self.html = html
+
+    def as_html(self, form):
+        return self.html
+</pre>

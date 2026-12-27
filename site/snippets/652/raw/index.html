@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 652</title>
+<pre>##################
+# models.py
+##################
+
+from search import SearchQuerySet
+from django.db import models
+from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes import generic
+
+# Make sure to create this fulltext index!
+# create fulltext index searchable_media on searchable_searchablemedia (search_text);
+#
+class SearchableMediaManager(models.Manager):
+    def search(self,query):
+        return SearchQuerySet(self.model,[&#x27;search_text&#x27;]).search(query)
+
+class SearchableMedia(models.Model):
+    objects=SearchableMediaManager()
+    content_type = models.ForeignKey(ContentType)
+    object_id = models.PositiveIntegerField()
+    content_object = generic.GenericForeignKey(&#x27;content_type&#x27;,&#x27;object_id&#x27;)
+    search_text = models.TextField()
+
+    def __str__(self):
+        return &quot;Searchable Content for %s-%s&quot;%(self.content_type.name,self.get_content_object())
+
+    def get_content_object(self):
+        return self.content_object
+
+    # for debug for now
+    class Admin:
+        pass
+
+
+def update_terms(object,terms):
+    sm=None
+    try:
+        sm=SearchableMedia.objects.get(content_type=ContentType.objects.get_for_model(object),object_id=object.id)
+    except SearchableMedia.DoesNotExist:
+        sm=SearchableMedia(content_type=ContentType.objects.get_for_model(object),object_id=object.id)
+    if sm:
+        sm.search_text=terms
+        sm.save()
+
+##################
+# views.py
+##################
+
+from django.http import HttpResponseRedirect
+from django.shortcuts import render_to_response
+from django.template import RequestContext
+from models import SearchableMedia
+
+# Create your views here.
+
+def search(request,template=&quot;search.html&quot;):
+    if &quot;keyword&quot; not in request.REQUEST:
+        return HttpResponseRedirect(&quot;/&quot;)
+    results=SearchableMedia.objects.search(request.REQUEST[&quot;keyword&quot;])
+    return render_to_response(template,{&quot;results&quot;:results},context_instance=RequestContext(request))
+
+##################
+# search.py
+##################
+
+from django.db import models, backend
+
+class SearchQuerySet(models.query.QuerySet):
+    &quot;&quot;&quot; Search Query Set courtesy of http://www.mercurytide.com/whitepapers/django-full-text-search/
+    &quot;&quot;&quot;
+    def __init__(self, model=None, fields=None):
+        super(SearchQuerySet, self).__init__(model)
+        self._search_fields = fields
+
+    def search(self, query):
+        meta = self.model._meta
+        db_operations = backend.DatabaseOperations()
+
+        # Get the table name and column names from the model
+        # in `table_name`.`column_name` style
+        columns = [meta.get_field(name,
+                                  many_to_many=False).column
+            for name in self._search_fields]
+        full_names = [&quot;%s.%s&quot; %
+                (db_operations.quote_name(meta.db_table),
+                 db_operations.quote_name(column))
+            for column in columns]
+
+        # Create the MATCH AGAINST expressions        
+        fulltext_columns = &quot;, &quot;.join(full_names)
+        match_expr = (&quot;MATCH(%s) AGAINST (%%s)&quot; %
+                      fulltext_columns)
+
+        # Add the extra SELECT and WHERE options
+        return self.extra(select={&#x27;relevance&#x27;: match_expr},
+                          where=[match_expr],
+                          params=[query, query])
+
+##################
+# models.py of objects you want included in search
+##################
+
+def post_blogentry_save(sender,instance):
+    update_terms(instance,&quot; &quot;.join([instance.title,instance.body]))
+dispatcher.connect(post_blogentry_save, sender=BlogEntry, signal=models.signals.post_save)
+
+def post_video_save(sender,instance):
+    update_terms(instance,&quot; &quot;.join([instance.title,instance.body]))
+dispatcher.connect(post_video_save, sender=Video, signal=models.signals.post_save)
+
+##################
+# Template
+##################
+
+{% extends &quot;base.html&quot; %}
+
+{% block content %}
+&lt;div id=&quot;searchresults&quot;&gt;
+   {% for o in results %}
+     &lt;div class=&quot;searchresult&quot;&gt;
+
+        {% ifequal o.content_type.name &quot;video&quot; %}
+        {% with o.content_object as video %}
+        &lt;!-- Video search result here --&gt;
+        {% endwith %}
+        {% endifequal %}
+
+        {% ifequal o.content_type.name &quot;blogentry&quot; %}
+        {% with o.content_object as blogentry %}
+        &lt;!-- BlogEntry search result here --&gt;
+        {% endwith %}
+        {% endifequal %}
+
+     &lt;/div&gt;
+  {% endfor %}
+
+&lt;/div&gt;
+{% endblock %}</pre>

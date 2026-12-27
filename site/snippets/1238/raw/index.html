@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1238</title>
+<pre>import os
+import Image
+from django.template import Library
+
+register = Library()
+
+SCALE_WIDTH = &#x27;w&#x27;
+SCALE_HEIGHT = &#x27;h&#x27;
+SCALE_BOTH = &#x27;both&#x27;
+
+def scale(max_x, pair):
+    x, y = pair
+    new_y = (float(max_x) / x) * y
+    return (int(max_x), int(new_y))
+
+@register.filter
+def thumbnail(file, size=&#x27;200w&#x27;):
+    # defining the size
+    if (size.lower().endswith(&#x27;h&#x27;)):
+        mode = &#x27;h&#x27;
+        size = size[:-1]
+        max_size = int(size.strip())
+    elif (size.lower().endswith(&#x27;w&#x27;)):
+        mode = &#x27;w&#x27;
+        size = size[:-1]
+        max_size = int(size.strip())
+    else:
+        mode = &#x27;both&#x27;
+        
+    # defining the filename and the miniature filename
+    filehead, filetail = os.path.split(file.path)
+    basename, format = os.path.splitext(filetail)
+    miniature = basename + &#x27;_&#x27; + size + format
+    filename = file.path
+    miniature_filename = os.path.join(filehead, miniature)
+    filehead, filetail = os.path.split(file.url)
+    miniature_url = filehead + &#x27;/&#x27; + miniature
+    if os.path.exists(miniature_filename) and os.path.getmtime(filename)&gt;os.path.getmtime(miniature_filename):
+        os.unlink(miniature_filename)
+    # if the image wasn&#x27;t already resized, resize it
+    if not os.path.exists(miniature_filename):
+        image = Image.open(filename)
+        image_x, image_y = image.size  
+        
+        if mode == SCALE_HEIGHT:
+            image_y, image_x = scale(max_size, (image_y, image_x))
+        elif mode == SCALE_WIDTH:
+            image_x, image_y = scale(max_size, (image_x, image_y))
+        elif mode == SCALE_BOTH:
+            image_x, image_y = [int(x) for x in size.split(&#x27;x&#x27;)]
+        else:
+            raise Exception(&quot;Thumbnail size must be in ##w, ##h, or ##x## format.&quot;)
+            
+        image.thumbnail([image_x, image_y], Image.ANTIALIAS)
+        try:
+            image.save(miniature_filename, image.format, quality=90, optimize=1)
+        except:
+            image.save(miniature_filename, image.format, quality=90)
+
+    return miniature_url</pre>

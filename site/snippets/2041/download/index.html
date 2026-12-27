@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2041</title>
+<pre>from django.http import HttpResponse, HttpRequest, HttpResponseNotAllowed
+
+
+class CallableClass(type):
+    def __new__(cls, name, bases, dct):
+        if &#x27;HEAD&#x27; not in dct and &#x27;GET&#x27; in dct:
+            # XXX: this function could possibly be moved out
+            # to the global namespace to save memory.
+            def HEAD(self, request, *args, **kwargs):
+                response = self.GET(request, *args, **kwargs)
+                response.content = u&#x27;&#x27;
+                return response
+            dct[&#x27;HEAD&#x27;] = HEAD
+
+        dct[&#x27;permitted_methods&#x27;] = []
+        for method in (&#x27;GET&#x27;, &#x27;POST&#x27;, &#x27;PUT&#x27;, &#x27;DELETE&#x27;, &#x27;HEAD&#x27;, &#x27;OPTIONS&#x27;, &#x27;CONNECT&#x27;, &#x27;TRACE&#x27;):
+            if hasattr(dct.get(method, None), &#x27;__call__&#x27;):
+                dct[&#x27;permitted_methods&#x27;].append(method)
+
+        return type.__new__(cls, name, bases, dct)
+
+    def __call__(cls, *args, **kwargs):
+        if args and isinstance(args[0], HttpRequest):
+            instance = super(CallableClass, cls).__call__()
+            return instance.__call__(*args, **kwargs)
+        else:
+            instance = super(CallableClass, cls).__call__(*args, **kwargs)
+            return instance
+
+
+class View(object):
+    __metaclass__ = CallableViewClass
+
+    def __call__(self, request, *args, **kwargs):
+        if request.method in self.permitted_methods:
+            handler = getattr(self, request.method)
+            # XXX: Could possibly check if &#x27;before&#x27; returns a response
+            # and return that instead.
+            self.before(request, args, kwargs)
+            return handler(request, *args, **kwargs)
+
+        return HttpResponseNotAllowed(self.permitted_methods)
+
+    def before(self, request, args, kwargs):
+        &quot;&quot;&quot;Override this method to add common functionality to all HTTP method handlers.
+
+        args and kwargs are passed as regular arguments so you can add/remove arguments:
+            def before(self, request, args, kwargs):
+                kwargs[&#x27;article&#x27;] = get_object_or_404(Article, id=kwargs.pop(&#x27;article_id&#x27;)
+            def GET(self, request, article): # &lt;== &#x27;article&#x27; instead of &#x27;article_id&#x27;
+                ...
+            def POST(delf, request, article): # &lt;== &#x27;article&#x27; instead of &#x27;article_id&#x27;
+                ...
+        &quot;&quot;&quot;
+        pass
+
+
+class MyView(View):
+    def __init__(self, arg=None):
+        self.arg = arg
+    def GET(request):
+        return HttpResponse(self.arg or &#x27;No args passed&#x27;)
+
+@login_required
+class MyOtherView(View):
+    def POST(request):
+        return HttpResponse()
+
+# in urls.py
+# And all the following work as expected.
+urlpatterns = patterns(&#x27;&#x27;
+    url(r&#x27;^myview1$&#x27;, &#x27;myapp.views.MyView&#x27;, name=&#x27;myview1&#x27;),
+    url(r&#x27;^myview2$&#x27;, myapp.views.MyView, name=&#x27;myview2&#x27;),
+    url(r&#x27;^myview3$&#x27;, myapp.views.MyView(&#x27;foobar&#x27;), name=&#x27;myview3&#x27;),
+    url(r&#x27;^myotherview$&#x27;, &#x27;myapp.views.MyOtherView&#x27;, name=&#x27;otherview&#x27;),
+)
+</pre>

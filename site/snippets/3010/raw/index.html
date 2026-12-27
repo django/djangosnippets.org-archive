@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3010</title>
+<pre>from functools import wraps
+from django.core.cache import cache
+
+def execute_once_in(seconds):
+    &quot;&quot;&quot;
+    This decorator wraps a normal function
+    so that it can be executed only once in the next few seconds.
+
+    Useful to make Celery email sending tasks idempotent and safeguard
+    against SQS messages delivered twice (in rare cases).
+
+    Usage:
+
+    @task
+    @execute_once_in(3600)
+    def myfunction():
+        pass
+
+    If called multiple times, the above method will be executed only one
+    time during the next hour following its first execution.
+    &quot;&quot;&quot;
+
+    def decorator(func):
+        def inner_decorator(*args, **kwargs):
+            key = &quot;%s.%s&quot; % (func.__module__, func.__name__)
+            key = key.replace(&#x27; &#x27;,&#x27;_&#x27;) # memcache doesn&#x27;t like spaces
+
+            # NB: there&#x27;s no way to tell if
+            # func() didn&#x27;t execute or returned nothing
+            if cache.get(key):
+                return
+
+            cache.set(key, True, seconds)
+            return func(*args, **kwargs)
+
+
+        return wraps(func)(inner_decorator)
+
+    return decorator
+</pre>

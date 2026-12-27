@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2297</title>
+<pre>import re
+from tagging.models import Tag, TaggedItem
+from django.db.models import Q, get_model
+
+def tag_view(request, 
+             tag_expression, 
+             app_name = &#x27;pubman&#x27;,
+             model_name=&#x27;article&#x27;, 
+             view=article_list_view,
+             html_template=&#x27;pubman/tag.html&#x27;):
+
+
+    model_filter = TaggedItem.objects.all().filter(content_type__model=model_name)
+    
+    search_string = &#x27;\&#x27;[\w\s]+\&#x27;|\&quot;[\w\s]+\&quot;|[\w\s]+|&amp;|\||\(|\)|-&#x27;    
+    parse_string = re.findall(search_string, tag_expression)
+    
+    print parse_string
+    
+    querystring = &quot;&quot;
+     
+    for token in parse_string:
+        if token in [&#x27;&amp;&#x27;, &#x27;|&#x27;,&#x27;-&#x27;, &#x27;(&#x27;,&#x27;)&#x27;]:
+            querystring +=  &#x27; &#x27; + token + &#x27; &#x27;
+        elif token == &#x27;ALL&#x27;:
+            querystring += &#x27; set([i.id for i in get_model(&quot;&#x27; +\
+                app_name + &#x27;&quot;, &quot;&#x27; +\
+                model_name + &#x27;&quot;)&#x27;+ &#x27;.objects.all()])&#x27;            
+        else:
+            token = token.replace(&#x27;&quot;&#x27;,&#x27;&#x27;)
+            token = token.replace(&quot;&#x27;&quot;,&quot;&quot;)            
+            querystring += &#x27; set([i.object_id for i in &#x27;+\
+                &#x27;model_filter.filter(tag__name=&quot;&#x27; + token + &#x27;&quot;)])&#x27;
+
+    print &#x27;Query: &#x27;, querystring
+
+    try:                
+        instances = eval(querystring)
+    except:
+        # This is the fallback when there&#x27;s an error in the expression.
+        # A better way might be to raise Http404.
+        instances = model_filter.filter(tag__name=tag_expression)
+
+    object_list = get_model(app_name, model_name).\
+        objects.all().filter(id__in=instances)
+        
+    return view(request, object_list, html_template)
+</pre>

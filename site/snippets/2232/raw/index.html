@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2232</title>
+<pre>in osmgeo_inline.py:
+
+from django.forms.models import ModelForm
+from django.contrib.admin.options import TabularInline
+from django.contrib import admin
+from django.contrib.gis.forms.fields import GeometryField
+
+class OSMGeoInlineForm(ModelForm):
+    &quot;&quot;&quot;
+    A form to go along with the OSMGeoTabularInline to set GeometryField&#x27;s widgets to the correct map widget
+    
+    A subclass can set a params option, a dict that will override the map widget&#x27;s params. The keys of the dict are the names of the map options to override.
+    eg. params = {&#x27;map_width&#x27;: 300, &#x27;map_height&#x27;: 300, &#x27;default_zoom&#x27;: 10}
+    see GeoModelAdmin for the available options.
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        super(OSMGeoInlineForm, self).__init__(*args, **kwargs)
+        model_admin_instance = admin.sites.site._registry[self.parent_model]
+        
+        for field in self.fields:
+            if isinstance(self.fields[field], GeometryField):
+                model_field = self._meta.model._meta.get_field(field)
+                self.fields[field].widget = model_admin_instance.get_map_widget(model_field)()
+                if hasattr(self, &#x27;params&#x27;):
+                    for param in self.params:
+                        self.fields[field].widget.params[param] = self.params[param]
+        
+    class Media:
+        js = (&#x27;admin-media/js/jquery.rule-1.0.1.1-min.js&#x27;,) # Change this if you store the jquery rule file elsewhere
+
+class OSMGeoTabularInline(TabularInline):
+    &quot;&quot;&quot;
+    A subclass of TabularInline that allows OSMGeoAdmin map widgets to be used for GeometryFields
+    
+    You must subclass this just the same as TabularInline and provide the model option
+    You can also set a params option, a dict that will be passed to OSMGeoInlineForm to override the map widgets params. See OSMGeoInlineForm for details.
+    &quot;&quot;&quot;
+    template = &#x27;admin/osmgeo_tabular_inline.html&#x27;
+    form = OSMGeoInlineForm
+    
+    def __init__(self, parent_model, admin_site):
+        self.form.parent_model = parent_model
+        if hasattr(self, &#x27;params&#x27;):
+            self.form.params = self.params
+        super(OSMGeoTabularInline, self).__init__(parent_model, admin_site)
+
+-----------------------
+
+in template/admin/osmgeo_tabular_inline.html:
+
+{% load i18n adminmedia %}
+&lt;div class=&quot;inline-group&quot; id=&quot;{{ inline_admin_formset.formset.prefix }}-group&quot;&gt;
+  &lt;div class=&quot;tabular inline-related {% if forloop.last %}last-related{% endif %}&quot;&gt;
+{{ inline_admin_formset.formset.management_form }}
+&lt;fieldset class=&quot;module&quot;&gt;
+   &lt;h2&gt;{{ inline_admin_formset.opts.verbose_name_plural|capfirst }}&lt;/h2&gt;
+   {{ inline_admin_formset.formset.non_form_errors }}
+   &lt;table&gt;
+     &lt;thead&gt;&lt;tr&gt;
+     {% for field in inline_admin_formset.fields %}
+       {% if not field.widget.is_hidden %}
+         &lt;th{% if forloop.first %} colspan=&quot;2&quot;{% endif %}{% if field.required %} class=&quot;required&quot;{% endif %}&gt;{{ field.label|capfirst }}&lt;/th&gt;
+       {% endif %}
+     {% endfor %}
+     {% if inline_admin_formset.formset.can_delete %}&lt;th&gt;{% trans &quot;Delete?&quot; %}&lt;/th&gt;{% endif %}
+     &lt;/tr&gt;&lt;/thead&gt;
+
+     &lt;tbody&gt;
+     {% for inline_admin_form in inline_admin_formset %}
+        {% if inline_admin_form.form.non_field_errors %}
+        &lt;tr&gt;&lt;td colspan=&quot;{{ inline_admin_form.field_count }}&quot;&gt;{{ inline_admin_form.form.non_field_errors }}&lt;/td&gt;&lt;/tr&gt;
+        {% endif %}
+        &lt;tr class=&quot;{% cycle &quot;row1&quot; &quot;row2&quot; %} {% if inline_admin_form.original or inline_admin_form.show_url %}has_original{% endif %}{% if forloop.last %} empty-form{% endif %}&quot;
+             id=&quot;{{ inline_admin_formset.formset.prefix }}-{% if not forloop.last %}{{ forloop.counter0 }}{% else %}empty{% endif %}&quot;&gt;
+        &lt;td class=&quot;original&quot;&gt;
+          {% if inline_admin_form.original or inline_admin_form.show_url %}&lt;p&gt;
+          {% if inline_admin_form.original %} {{ inline_admin_form.original }}{% endif %}
+          {% if inline_admin_form.show_url %}&lt;a href=&quot;../../../r/{{ inline_admin_form.original_content_type_id }}/{{ inline_admin_form.original.id }}/&quot;&gt;{% trans &quot;View on site&quot; %}&lt;/a&gt;{% endif %}
+            &lt;/p&gt;{% endif %}
+          {% if inline_admin_form.has_auto_field %}{{ inline_admin_form.pk_field.field }}{% endif %}
+          {{ inline_admin_form.fk_field.field }}
+          {% spaceless %}
+          {% for fieldset in inline_admin_form %}
+            {% for line in fieldset %}
+              {% for field in line %}
+                {% if field.is_hidden %} {{ field.field }} {% endif %}
+              {% endfor %}
+            {% endfor %}
+          {% endfor %}
+          {% endspaceless %}
+        &lt;/td&gt;
+        {% for fieldset in inline_admin_form %}
+          {% for line in fieldset %}
+            {% for field in line %}
+              &lt;td class=&quot;{{ field.field.name }}&quot;&gt;
+              {% if field.is_readonly %}
+                  &lt;p&gt;{{ field.contents }}&lt;/p&gt;
+              {% else %}
+                  {{ field.field.errors.as_ul }}
+                  {{ field.field }}
+              {% endif %}
+              &lt;/td&gt;
+            {% endfor %}
+          {% endfor %}
+        {% endfor %}
+        {% if inline_admin_formset.formset.can_delete %}
+          &lt;td class=&quot;delete&quot;&gt;{% if inline_admin_form.original %}{{ inline_admin_form.deletion_field.field }}{% endif %}&lt;/td&gt;
+        {% endif %}
+        &lt;/tr&gt;
+     {% endfor %}
+     &lt;/tbody&gt;
+   &lt;/table&gt;
+&lt;/fieldset&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script type=&quot;text/javascript&quot;&gt;
+(function($) {
+    $(document).ready(function($) {
+        var rows = &quot;#{{ inline_admin_formset.formset.prefix }}-group .tabular.inline-related tbody tr&quot;;
+        var alternatingRows = function(row) {
+            $(rows).not(&quot;.add-row&quot;).removeClass(&quot;row1 row2&quot;)
+                .filter(&quot;:even&quot;).addClass(&quot;row1&quot;).end()
+                .filter(rows + &quot;:odd&quot;).addClass(&quot;row2&quot;);
+        }
+        var reinitDateTimeShortCuts = function() {
+            // Reinitialize the calendar and clock widgets by force
+            if (typeof DateTimeShortcuts != &quot;undefined&quot;) {
+                $(&quot;.datetimeshortcuts&quot;).remove();
+                DateTimeShortcuts.init();
+            }
+        }
+        var updateSelectFilter = function() {
+            // If any SelectFilter widgets are a part of the new form,
+            // instantiate a new SelectFilter instance for it.
+            if (typeof SelectFilter != &quot;undefined&quot;){
+                $(&quot;.selectfilter&quot;).each(function(index, value){
+                  var namearr = value.name.split(&#x27;-&#x27;);
+                  SelectFilter.init(value.id, namearr[namearr.length-1], false, &quot;{% admin_media_prefix %}&quot;);
+                })
+                $(&quot;.selectfilterstacked&quot;).each(function(index, value){
+                  var namearr = value.name.split(&#x27;-&#x27;);
+                  SelectFilter.init(value.id, namearr[namearr.length-1], true, &quot;{% admin_media_prefix %}&quot;);
+                })
+            }
+        }
+        var initPrepopulatedFields = function(row) {
+            row.find(&#x27;.prepopulated_field&#x27;).each(function() {
+                var field = $(this);
+                var input = field.find(&#x27;input, select, textarea&#x27;);
+                var dependency_list = input.data(&#x27;dependency_list&#x27;) || [];
+                var dependencies = row.find(dependency_list.join(&#x27;,&#x27;)).find(&#x27;input, select, textarea&#x27;);
+                if (dependencies.length) {
+                    input.prepopulate(dependencies, input.attr(&#x27;maxlength&#x27;));
+                }
+            });
+        }
+        var initMap = function(row) {
+            var id = row.attr(&#x27;id&#x27;);
+            var number = id.substr(id.lastIndexOf(&#x27;-&#x27;) + 1);
+            var emptyRow = row.parent().children(&#x27;.empty-form&#x27;);
+            var map_tds = [];
+            row.find(&#x27;.olMap&#x27;).each(function() {
+            	map_tds.push($(this).closest(&#x27;td&#x27;));
+            });
+            var empty_map_tds = [];
+            emptyRow.find(&#x27;.olMap&#x27;).each(function() {
+                empty_map_tds.push($(this).closest(&#x27;td&#x27;));
+            });
+            row.find(&#x27;.olMapViewport&#x27;).each(function() {
+                $(this).remove();
+            });
+            var num_maps = map_tds.length;
+            for(var i = 0; i &lt; num_maps; i++) {
+                var map_td = map_tds[i];
+                var empty_map_td = empty_map_tds[i];
+                map_td.children(&#x27;span&#x27;).children(&#x27;a&#x27;).each(function() {
+                    $(this).attr(&#x27;href&#x27;, $(this).attr(&#x27;href&#x27;).replace(&#x27;__prefix__&#x27;, number));
+                });
+                map_td.children(&#x27;style&#x27;).each(function() {
+                    var styles = this.innerHTML.replace(/__prefix__/g, number).replace(/\n\s*/g,&#x27;&#x27;).split(&#x27;}&#x27;);
+                    var length = styles.length;
+                    for(var i = 0; i &lt; length; i++) {
+                        var styletext = styles[i];
+                        if(styletext) {
+                            $.rule(styletext + &#x27;}&#x27;).appendTo(&#x27;link&#x27;);
+                        }
+                    }
+                }).remove();
+                empty_map_td.find(&#x27;script&#x27;).each(function() {
+                    var script = document.createElement(&quot;script&quot;);
+                    script.type = &quot;text/javascript&quot;;
+                    script.text = this.innerHTML.replace(/__prefix__/g, number);
+                    $(&quot;head&quot;).append(script);
+                });
+            }
+        }
+        $(rows).formset({
+            prefix: &quot;{{ inline_admin_formset.formset.prefix }}&quot;,
+            addText: &quot;{% blocktrans with inline_admin_formset.opts.verbose_name|title as verbose_name %}Add another {{ verbose_name }}{% endblocktrans %}&quot;,
+            formCssClass: &quot;dynamic-{{ inline_admin_formset.formset.prefix }}&quot;,
+            deleteCssClass: &quot;inline-deletelink&quot;,
+            deleteText: &quot;{% trans &quot;Remove&quot; %}&quot;,
+            emptyCssClass: &quot;empty-form&quot;,
+            removed: alternatingRows,
+            added: (function(row) {
+                initPrepopulatedFields(row);
+                reinitDateTimeShortCuts();
+                updateSelectFilter();
+                alternatingRows(row);
+                initMap(row);
+            })
+        });
+    });
+})(django.jQuery);
+&lt;/script&gt;
+
+
+-----------------------
+
+in media/admin-media/js/jquery.rule-1.0.1.1-min.js:
+
+/*
+
+ jQuery.Rule - Css Rules manipulation, the jQuery way.
+ Copyright (c) 2007-2008 Ariel Flesler - aflesler(at)gmail(dot)com | http://flesler.blogspot.com
+ Dual licensed under MIT and GPL.
+ Date: 02/27/2008
+ Compatible with jQuery 1.2.x, tested on FF 2, Opera 9, Safari 3, and IE 6, on Windows.
+ (version 1.0.1.1 adds support for jQuery 1.4.2 to version 1.0.1)
+
+*/
+(function(c){var i=c(&#x27;&lt;style rel=&quot;alternate stylesheet&quot; type=&quot;text/css&quot; /&gt;&#x27;).appendTo(&quot;head&quot;)[0],j=i.sheet?&quot;sheet&quot;:&quot;styleSheet&quot;,f=i[j],g=f.rules?&quot;rules&quot;:&quot;cssRules&quot;,m=f.deleteRule?&quot;deleteRule&quot;:&quot;removeRule&quot;;i=f.ownerNode?&quot;ownerNode&quot;:&quot;owningElement&quot;;var l=/^([^{]+)\{([^}]*)\}/m,n=/([^:]+):([^;}]+)/;f.disabled=true;var d=c.rule=function(a,b){if(!(this instanceof d))return new d(a,b);this.sheets=d.sheets(b);if(a&amp;&amp;l.test(a))a=d.clean(a);if(typeof a==&quot;object&quot;&amp;&amp;!a.exec)return this.setArray(a.get?a.get():
+a.splice?a:[a]);this.setArray(this.sheets.cssRules().get());return a?this.filter(a):this};c.extend(d,{sheets:function(a){var b=a;if(typeof b!=&quot;object&quot;)b=c.makeArray(document.styleSheets);b=c(b).not(f);if(typeof a==&quot;string&quot;)b=b.ownerNode().filter(a).sheet();return b},rule:function(a){if(a.selectorText)return[&quot;&quot;,a.selectorText,a.style.cssText];return l.exec(a)},appendTo:function(a,b,e){switch(typeof b){case &quot;string&quot;:b=this.sheets(b);case &quot;object&quot;:if(b[0])b=b[0];if(b[j])b=b[j];if(b[g])break;default:if(typeof a==
+&quot;object&quot;)return a;b=f}var h;if(!e&amp;&amp;(h=this.parent(a)))a=this.remove(a,h);a=this.rule(a);if(b.addRule)b.addRule(a[1],a[2]||&quot;;&quot;);else b.insertRule&amp;&amp;b.insertRule(a[1]+&quot;{&quot;+a[2]+&quot;}&quot;,b[g].length);return b[g][b[g].length-1]},remove:function(a,b){b=b||this.parent(a);if(b!=f){var e=b?c.inArray(a,b[g]):-1;if(e!=-1){a=this.appendTo(a,0,true);b[m](e)}}return a},clean:function(a){return c.map(a.split(&quot;}&quot;),function(b){if(b)return d.appendTo(b+&quot;}&quot;)})},parent:function(a){if(typeof a==&quot;string&quot;||!c.browser.msie)return a.parentStyleSheet;
+var b;this.sheets().each(function(){if(c.inArray(a,this[g])!=-1){b=this;return false}});return b},outerText:function(a){return!a?&quot;&quot;:[a.selectorText+&quot;{&quot;,&quot;\t&quot;+a.style.cssText,&quot;}&quot;].join(&quot;\n&quot;).toLowerCase()},text:function(a,b){if(b!==undefined)a.style.cssText=b;return!a?&quot;&quot;:a.style.cssText.toLowerCase()}});d.fn=d.prototype={pushStack:function(a,b){a=d(a,b||this.sheets);a.prevObject=this;return a},end:function(){return this.prevObject||d(0,[])},filter:function(a){var b;a||(a=/./);if(a.split){b=c.trim(a).toLowerCase().split(/\s*,\s*/);
+a=function(){return!!c.grep(this.selectorText.toLowerCase().split(/\s*,\s*/),function(e){return c.inArray(e,b)!=-1}).length}}else if(a.exec){b=a;a=function(){return b.test(this.selectorText)}}return this.pushStack(c.grep(this,function(e,h){return a.call(e,h)}))},add:function(a,b){return this.pushStack(c.merge(this.get(),d(a,b)))},is:function(a){return!!(a&amp;&amp;this.filter(a).length)},not:function(a,b){a=d(a,b);return this.filter(function(){return c.inArray(this,a)==-1})},append:function(a){var b=this,
+e;c.each(a.split(/\s*;\s*/),function(h,k){if(e=n.exec(k))b.css(e[1],e[2])});return this},text:function(a){return!arguments.length?d.text(this[0]):this.each(function(){d.text(this,a)})},outerText:function(){return d.outerText(this[0])}};c.each({ownerNode:i,sheet:j,cssRules:g},function(a,b){var e=b==g;c.fn[a]=function(){return this.map(function(){return e?c.makeArray(this[b]):this[b]})}});c.fn.cssText=function(){return this.filter(&quot;link,style&quot;).eq(0).sheet().cssRules().map(function(){return d.outerText(this)}).get().join(&quot;\n&quot;)};
+c.each(&quot;remove,appendTo,parent&quot;.split(&quot;,&quot;),function(a,b){d.fn[b]=function(){var e=c.makeArray(arguments),h=this;e.unshift(0);return this.each(function(k){e[0]=this;h[k]=d[b].apply(d,e)||h[k]})}});c.each(&quot;each,index,get,size,eq,slice,map,attr,andSelf,css,show,hide,toggle,queue,dequeue,stop,animate,fadeIn,fadeOut,fadeTo&quot;.split(&quot;,&quot;),function(a,b){d.fn[b]=c.fn[b]});d.fn.setArray=function(a){this.length=0;Array.prototype.push.apply(this,a);return this};var o=c.curCSS;c.curCSS=function(a,b){return&quot;selectorText&quot;in
+a?a.style[b]||c.prop(a,b==&quot;opacity&quot;?1:0,&quot;curCSS&quot;,0,b):o.apply(this,arguments)};d.cache={};i=function(a){return function(b){var e=b.selectorText;if(e)arguments[0]=d.cache[e]=d.cache[e]||{};return a.apply(c,arguments)}};c.data=i(c.data);c.removeData=i(c.removeData);c(window).unload(function(){c(f).cssRules().remove()})})(django.jQuery);
+</pre>

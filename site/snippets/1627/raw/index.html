@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1627</title>
+<pre>from django import template
+
+register = template.Library()
+
+&quot;&quot;&quot;
+Decorator to facilitate template tag creation
+&quot;&quot;&quot;
+def easy_tag(func):
+    &quot;&quot;&quot;deal with the repetitive parts of parsing template tags&quot;&quot;&quot;
+    def inner(parser, token):
+        #print token
+        try:
+            return func(*token.split_contents())
+        except TypeError:
+            raise template.TemplateSyntaxError(&#x27;Bad arguments for tag &quot;%s&quot;&#x27; % token.split_contents()[0])
+    inner.__name__ = func.__name__
+    inner.__doc__ = inner.__doc__
+    return inner
+
+
+
+class AppendGetNode(template.Node):
+    def __init__(self, dict):
+        self.dict_pairs = {}
+        for pair in dict.split(&#x27;,&#x27;):
+            pair = pair.split(&#x27;=&#x27;)
+            self.dict_pairs[pair[0]] = template.Variable(pair[1])
+            
+    def render(self, context):
+        get = context[&#x27;request&#x27;].GET.copy()
+
+        for key in self.dict_pairs:
+            get[key] = self.dict_pairs[key].resolve(context)
+        
+        path = context[&#x27;request&#x27;].META[&#x27;PATH_INFO&#x27;]
+        
+        #print &quot;&amp;&quot;.join([&quot;%s=%s&quot; % (key, value) for (key, value) in get.items() if value])
+        
+        if len(get):
+            path += &quot;?%s&quot; % &quot;&amp;&quot;.join([&quot;%s=%s&quot; % (key, value) for (key, value) in get.items() if value])
+        
+        
+        return path
+
+@register.tag()
+@easy_tag
+def append_to_get(_tag_name, dict):
+    return AppendGetNode(dict)
+</pre>

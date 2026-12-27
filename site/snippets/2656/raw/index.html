@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2656</title>
+<pre>//javascript
+
+// Django CSRF framework
+$(document).ajaxSend(function(event, xhr, settings) {
+    function getCookie(name) {
+        var cookieValue = null;
+        if (document.cookie &amp;&amp; document.cookie != &#x27;&#x27;) {
+            var cookies = document.cookie.split(&#x27;;&#x27;);
+            for (var i = 0; i &lt; cookies.length; i++) {
+                var cookie = jQuery.trim(cookies[i]);
+                // Does this cookie string begin with the name we want?
+                if (cookie.substring(0, name.length + 1) == (name + &#x27;=&#x27;)) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    function sameOrigin(url) {
+        // url could be relative or scheme relative or absolute
+        var host = document.location.host; // host + port
+        var protocol = document.location.protocol;
+        var sr_origin = &#x27;//&#x27; + host;
+        var origin = protocol + sr_origin;
+        // Allow absolute or scheme relative URLs to same origin
+        return (url == origin || url.slice(0, origin.length + 1) == origin + &#x27;/&#x27;) ||
+            (url == sr_origin || url.slice(0, sr_origin.length + 1) == sr_origin + &#x27;/&#x27;) ||
+            // or any other URL that isn&#x27;t scheme relative or absolute i.e relative.
+            !(/^(\/\/|http:|https:).*/.test(url));
+    }
+    function safeMethod(method) {
+        return (/^(GET|HEAD|OPTIONS|TRACE)$/.test(method));
+    }
+
+    if (!safeMethod(settings.type) &amp;&amp; sameOrigin(settings.url)) {
+        xhr.setRequestHeader(&quot;X-CSRFToken&quot;, getCookie(&#x27;csrftoken&#x27;));
+    }
+});
+
+
+		function lookup()
+		{
+			var cust_id = $(&#x27;#customer_id&#x27;).val();
+			
+			$.ajax(&#x27;/json/?act=lookup&#x27;, {type: &#x27;POST&#x27;, data: {
+				customer_id: cust_id
+			}, dataType: &#x27;json&#x27;})
+			.done(function(data) {
+				//alert(data);
+				if (data.success) {
+					$(&#x27;input[name=customer_name]&#x27;).val(data.customer_name);
+					$(&#x27;input[name=customer_address]&#x27;).val(data.address);
+					$(&#x27;input[name=customer_city]&#x27;).val(data.city);
+					$(&#x27;input[name=customer_state]&#x27;).val(data.state);
+					$(&#x27;input[name=customer_zip]&#x27;).val(data.zip);
+					$(&#x27;input[name=customer_contact_name]&#x27;).val(data.contact_name);
+				}
+			})
+			.fail(function() { console.log(&quot;lookup error&quot;); });
+		}
+		
+//template	
+//When the user leaves the field containing a lookup value it is looked up in database and fills other form fields automatically
+
+&lt;div class=&quot;customer_information&quot;&gt;
+    &lt;span&gt;Customer Information&lt;/span&gt;
+    &lt;div class=&quot;formrow&quot;&gt; 
+        &lt;div class=&quot;formbox&quot;&gt; 
+            &lt;label&gt;Customer Name&lt;/label&gt; 
+            &lt;input type=&quot;text&quot; name=&quot;customer_name&quot; maxlength=&quot;255&quot; /&gt;
+        &lt;/div&gt; 
+    &lt;/div&gt; 
+    &lt;div class=&quot;formrow&quot;&gt; 
+        &lt;div class=&quot;formbox&quot;&gt; 
+            &lt;label&gt;Address&lt;/label&gt; 
+            &lt;input type=&quot;text&quot; name=&quot;customer_address&quot; maxlength=&quot;255&quot; /&gt; 
+        &lt;/div&gt; 
+    &lt;/div&gt; 
+    &lt;div class=&quot;formrow&quot;&gt; 
+        &lt;div class=&quot;formbox formboxcity&quot;&gt; 
+            &lt;label&gt;City&lt;/label&gt; 
+            &lt;input type=&quot;text&quot; name=&quot;customer_city&quot; maxlength=&quot;255&quot; /&gt; 
+        &lt;/div&gt; 
+        &lt;div class=&quot;formbox formboxstate&quot;&gt; 
+            &lt;label&gt;State&lt;/label&gt; 
+            &lt;input type=&quot;text&quot; name=&quot;customer_state&quot; maxlength=&quot;255&quot; /&gt;
+        &lt;/div&gt; 
+        &lt;div class=&quot;formbox formboxzip&quot;&gt; 
+            &lt;label&gt;ZIP&lt;/label&gt; 
+            &lt;input type=&quot;text&quot; name=&quot;customer_zip&quot; maxlength=&quot;255&quot; /&gt; 
+        &lt;/div&gt;
+    &lt;/div&gt; 
+    &lt;div class=&quot;formrow&quot;&gt;
+        &lt;div class=&quot;formbox formboxhalf&quot;&gt;
+            &lt;label&gt;Customer ID#&lt;/label&gt;
+            &lt;input onblur=&quot;Lookup()&quot; type=&quot;text&quot; id=&quot;customer_id&quot; name=&quot;customer_id&quot; maxlength=&quot;255&quot; /&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;formbox formboxhalf&quot;&gt;
+            &lt;label&gt;Contact Name&lt;/label&gt;
+            &lt;input type=&quot;text&quot; name=&quot;customer_contact_name&quot; maxlength=&quot;255&quot; /&gt;
+        &lt;/div&gt;
+    &lt;/div&gt;
+&lt;/div&gt;
+
+//urls.py
+
+(r&#x27;^json/$&#x27;, json)
+
+//views.py
+
+from django.http import HttpResponse
+from django.shortcuts import render_to_response
+from django.template.context import RequestContext
+
+from myapp.models import customer
+
+from django.core.serializers import serialize
+from django.utils.simplejson import dumps, loads, JSONEncoder
+from django.db.models.query import QuerySet
+
+#extend simplejson to allow serializing django queryset objects directly
+class DjangoJSONEncoder(JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, QuerySet):
+            return loads(serialize(&#x27;json&#x27;, obj))
+        return JSONEncoder.default(self, obj)
+
+def json(request):
+
+    if &#x27;act&#x27; in request.GET:
+        act = request.GET[&#x27;act&#x27;]
+
+        if act == &#x27;lookup&#x27;:
+
+            if &#x27;customer_id&#x27; in request.POST:
+
+                customer_id = request.POST[&#x27;customer_id&#x27;]
+                customer_id = int(customer_id)
+                
+                try:
+                    BP = customer.objects.get(cust_id_number=customer_id)
+                    
+                    success = &#x27;record found&#x27;
+            
+                    cust_id_number = BP.cust_id_number
+                    cust_customer_name = BP.cust_customer_name
+                    cust_address = BP.cust_address
+                    cust_city = BP.cust_city
+                    cust_state = BP.cust_state
+                    cust_zip = BP.cust_zip
+                    cust_contact_name = BP.cust_contact_name
+        
+                    json_dict = {
+                                 &#x27;success&#x27;: success,
+                                 &#x27;id_number&#x27;: cust_id_number,
+                                 &#x27;customer_name&#x27;: cust_customer_name,
+                                 &#x27;address&#x27;: cust_address,
+                                 &#x27;city&#x27;: cust_city,
+                                 &#x27;state&#x27;: cust_state,
+                                 &#x27;zip&#x27;: cust_zip,
+                                 &#x27;contact_name&#x27;: cust_contact_name
+                                 }
+                    
+                    json = dumps(json_dict, cls=DjangoJSONEncoder) #cls = helper
+        
+                    return HttpResponse(json)</pre>

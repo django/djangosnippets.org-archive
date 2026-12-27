@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1557</title>
+<pre>import sys
+import os
+from mod_python import Cookie, apache
+
+os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = &#x27;YOURAPP.settings&#x27;
+
+this=os.path.dirname(__file__)
+project=os.path.join(this, &quot;../PATH/TO/YOURAPP&quot;)
+app=os.path.dirname(project)
+
+sys.path.append(project)
+sys.path.append(app)
+
+from mxwnet import settings
+from django.contrib.sessions.models import Session
+
+def send_to_login(req):
+        # Maybe better use Django settings !?
+        req.headers_out[&#x27;Location&#x27;] = &quot;/accounts/login/?next=%s&quot; % req.uri
+        return apache.HTTP_MOVED_PERMANENTLY
+
+def fixuphandler(req):
+        try:
+                raw_cookie = req.headers_in[&quot;Cookie&quot;]
+        except:
+                req.log_error(&quot;No cookie within this request\n&quot;)
+                return send_to_login(req)
+
+        cookies = Cookie.get_cookies(req)
+        if cookies.has_key(&#x27;sessionid&#x27;):
+                sessionid = cookies[&#x27;sessionid&#x27;].value
+                try:
+                        s = Session.objects.get(pk=sessionid)
+                except:
+                        return send_to_login(req)
+                try:
+                        obj = s.get_decoded()
+                except:
+                        return send_to_login(req)
+
+                if obj.has_key(&#x27;_auth_user_id&#x27;):
+                        return apache.OK
+                else:
+                        return send_to_login(req)
+
+        else:
+                # If the cookie (if any) has no sessionid, return the user to the login box.
+                req.log_error(&quot;No sessionid within this cookie\n&quot;)
+                return send_to_login(req)
+
+        # This should never happen. Log it, in case
+        req.log_error(&quot;ERROR!!!!! We should not reach this point!!!&quot;)
+</pre>

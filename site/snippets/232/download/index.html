@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 232</title>
+<pre>from emmetcms.pages.models import Page
+from django import newforms as forms
+from django.shortcuts import render_to_response
+from django.template import RequestContext
+from django.template.defaultfilters import slugify
+
+def as_dl(self):
+    &quot;Returns this form renderd as HTML &lt;dt&gt;/&lt;dd&gt; pairs -- excluding the &lt;dl&gt;&lt;/dl&gt;.&quot;
+    return self._html_output(u&#x27;&lt;dt&gt;%(label)s&lt;/dt&gt;\n&lt;dd&gt;%(errors)s&lt;/dd&gt;\n&lt;dd&gt;%(field)s%(help_text)s&lt;/dd&gt;&#x27;, u&#x27;&lt;dd&gt;%s&lt;/dd&gt;&#x27;, &#x27;&lt;/dd&gt;&#x27;, u&#x27; %s&#x27;, False)
+
+def form_for_model(model, form=forms.BaseForm, **kwargs):
+    realform = forms.form_for_model(model, form=form, **kwargs)
+    return type(realform.__class__.__name__, (realform,),
+        {&#x27;_instance&#x27;: model(), &#x27;save&#x27;: form.save, &#x27;as_dl&#x27;: as_dl})
+
+def form_for_instance(instance, form=forms.BaseForm, **kwargs):
+    realform = forms.form_for_instance(instance, form=form, **kwargs)
+    return type(realform.__class__.__name__, (realform,), 
+        {&#x27;_instance&#x27;: instance, &#x27;save&#x27;: form.save, &#x27;as_dl&#x27;: as_dl})
+
+
+def formfield_callback(f, **kwargs):
+    if f.name not in (&#x27;slug&#x27;,&#x27;created_by&#x27;,&#x27;last_edited_by&#x27;):
+        return f.formfield(**kwargs)
+
+class PageBaseForm(forms.BaseForm):
+
+    def clean_title(self):
+        self.clean_data[&#x27;slug&#x27;] = slugify(self.clean_data[&#x27;title&#x27;])
+        return self.clean_data[&#x27;title&#x27;]
+
+    def save(self, user):
+        
+        if self._instance._get_pk_val():
+            mode = &#x27;changed&#x27;
+        else:
+            mode = &#x27;created&#x27;
+
+        if mode == &#x27;created&#x27;:
+            self._instance.created_by = user
+
+        self._instance.last_edited_by = user
+
+        return forms.save_instance(self, self._instance, True)
+
+def newpage(request):
+    NewPageForm = form_for_model(Page, form=PageBaseForm, formfield_callback=formfield_callback)
+
+    if request.method == &#x27;POST&#x27;:
+        form = NewPageForm(request.POST.copy())
+        if form.is_valid():
+            form.save(request.user)
+    else:
+        form = NewPageForm()
+
+    return render_to_response(&#x27;pages/newpage.html&#x27;, {&#x27;form&#x27;: form}, context_instance=RequestContext(request))
+</pre>

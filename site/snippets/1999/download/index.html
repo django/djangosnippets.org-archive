@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1999</title>
+<pre>from django.core.urlresolvers import resolve
+from django.conf import settings
+from django.http import HttpResponsePermanentRedirect
+from django.contrib.sites.models import Site
+import re
+
+CURRENT_DOMAIN = Site.objects.get(id=settings.SITE_ID).domain
+HREF_PATTERN = re.compile(r&quot;&quot;&quot;href\s*=\s*[&quot;&#x27;]([^&quot;&#x27;]+)[&quot;&#x27;]&quot;&quot;&quot;, re.IGNORECASE)
+
+def secure(func):
+    &quot;&quot;&quot; Decorator for secure views. &quot;&quot;&quot;
+    def _secure(*args, **kwargs):
+        return func(*args, **kwargs)
+    _secure.is_secure = True
+    _secure.__name__ = func.__name__
+    return _secure
+
+class SSLMiddleware(object):
+    &quot;&quot;&quot; Redirects requests and rewrites URLs to correct HTTP/HTTPS protocol.
+
+    Based on use of @secure decorator above to specify HTTPS views.
+
+    The process_request method also intercepts insecure requests for secure
+    methods and vice-versa and returns a permanent HTTP redirect to the
+    correct URL.
+
+    The process_response method prepends the correct protocol and domain as
+    required to href attributes within HTML responses:
+    
+    - If request is secure, all absolute URLs which resolve to non-@secure
+      views (or begin with MEDIA_URL) will be prepended with
+      http://&lt;CURRENT_DOMAIN&gt;
+    - If request is not secure, all URLs which resolve to @secure views will
+      be prepended with https://&lt;CURRENT_DOMAIN&gt;
+    - Relative URLs and fully-qualified URLs (anything that doesn&#x27;t begin with
+      a forward slash) is left untouched.
+
+    &quot;&quot;&quot;
+
+    def _add_protocol(self, protocol, url):
+        return &#x27;%s://%s%s&#x27; % (protocol, CURRENT_DOMAIN, url)
+
+    def _resolves_to_secure_view(self, url):
+        try:
+            view_func, args, kwargs = resolve(url)
+        except:
+            return None
+        else:
+            return getattr(view_func, &#x27;is_secure&#x27;, False)
+
+    def _correct_protocol(self, request, url):
+        if request.is_secure():
+            if url.startswith(settings.MEDIA_URL):
+                if url.startswith(&#x27;/&#x27;):
+                    url = self._add_protocol(&#x27;http&#x27;, url)
+            elif url.startswith(&#x27;/&#x27;):
+                if not self._resolves_to_secure_view(url):
+                    url = self._add_protocol(&#x27;http&#x27;, url)
+        else:
+            if url.startswith(&#x27;/&#x27;):
+                if self._resolves_to_secure_view(url):
+                    url = self._add_protocol(&#x27;https&#x27;, url)
+        return url
+                    
+    def process_request(self, request):
+        &quot;&quot;&quot; Redirect request if protocol incorrect &quot;&quot;&quot;
+        url = self._correct_protocol(request, request.path)
+        if url != request.path:
+            if request.method == &#x27;GET&#x27;:
+                return HttpResponsePermanentRedirect(url)
+            elif settings.DEBUG:
+                raise RuntimeError, &#x27;Cannot redirect with POSTed data&#x27;
+
+    def process_response(self, request, response):
+        &quot;&quot;&quot; Correct protocols for all href attributes within HTML responses &quot;&quot;&quot;
+        if response[&#x27;Content-Type&#x27;].find(&#x27;html&#x27;) &gt;= 0:
+            def rewrite_url(match):
+                url = match.groups()[0]
+                return &#x27;href=&quot;%s&quot;&#x27; % self._correct_protocol(request, url)
+            try:
+                decoded_content = response.content.decode(&#x27;utf-8&#x27;)
+            except UnicodeDecodeError:
+                decoded_content = response.content
+            response.content = \
+                HREF_PATTERN.sub(rewrite_url, decoded_content).encode(&#x27;utf-8&#x27;)
+        return response
+
+</pre>

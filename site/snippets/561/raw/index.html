@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 561</title>
+<pre>import os
+from optparse import make_option
+from django.core.management.base import BaseCommand, CommandError
+
+class Command(BaseCommand):
+    option_list = BaseCommand.option_list + (
+        make_option(&#x27;-m&#x27;,&#x27;--method&#x27;, action=&#x27;store&#x27;, dest=&#x27;method&#x27;, 
+            type=&#x27;choice&#x27;, choices=[&#x27;jsmin&#x27;, &#x27;jspacker&#x27;],
+            help=&#x27;Packing or minimization method (jsmin/jspacker)&#x27;),
+        make_option(&#x27;-f&#x27;,&#x27;--file&#x27;, action=&#x27;append&#x27;, dest=&#x27;build_file&#x27;, default=[],
+            help=&#x27;Build only this output file&#x27;),
+    )
+    help = &quot;Builds minimized/compacted javascript files&quot;
+    
+    def handle(self, *args, **options):
+        from django.conf import settings
+        
+        try:
+            method = getattr(settings, &#x27;JSC_METHOD&#x27;)
+        except AttributeError:
+            method = None
+        method = options.get(&#x27;method&#x27;) or method or &#x27;jsmin&#x27;
+        build_files = options.get(&#x27;build_file&#x27;, [])
+        try:
+            path = getattr(settings, &#x27;JSC_PATH&#x27;)
+        except AttributeError:
+            raise CommandError(&quot;Missing JSC_PATH in settings&quot;)
+        try:
+            filesdef = getattr(settings, &#x27;JSC_FILES&#x27;)
+        except AttributeError:
+            raise CommandError(&quot;Missing JSC_FILES in settings&quot;)
+        
+        all_outfiles = [ outfilename for (outfilename, other) in filesdef ]
+        for build_file in build_files:
+            if not build_file in all_outfiles:
+                raise CommandError(&quot;Output file %s not included in JSC_FILES settings&quot; % build_file)
+                
+        #by default build all files
+        if build_files == []:
+             build_files = all_outfiles
+        
+        for outfilename, inputfilenames in filesdef:
+            if outfilename in build_files:
+                print &quot;Building minimized %s&quot; % outfilename
+                build_minimized_file(path, outfilename, inputfilenames, method)
+
+# Minimizes javascript using jsmin.py from http://javascript.crockford.com/jsmin.py.txt
+# Packs using http://www.crowproductions.de/repos/main/public/packer/jspacker.py
+def build_minimized_file(path, outfilename, inputfilenames, method):
+    import jsmin
+    import jspacker
+    from StringIO import StringIO
+    
+    data = StringIO()
+    for name in inputfilenames:
+        try:
+            f = file(os.path.join(path,name))
+        except IOError:
+            raise CommandError(&quot;Error reading %s&quot; % os.path.join(path,name))
+        data.write(f.read())
+        data.write(&#x27;\n&#x27;)
+    outfile = file(os.path.join(path,outfilename),&#x27;w&#x27;)
+    if method == &#x27;jsmin&#x27;:
+        outfile.write(jsmin.jsmin(data.getvalue()))
+    else:
+        p = jspacker.JavaScriptPacker()
+        outfile.write(p.pack(data.getvalue(), compaction=False, encoding=62, fastDecode=True))
+    outfile.close()</pre>

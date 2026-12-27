@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 349</title>
+<pre>import re
+
+def autop(text):
+    &#x27;&#x27;&#x27;
+    Convert line breaks into &lt;p&gt; and &lt;br&gt; in an intelligent fashion.
+    Adapted from Drupal.
+    &#x27;&#x27;&#x27;
+    # All block level tags
+    block = &#x27;(?:table|thead|tfoot|caption|colgroup|tbody|tr|td|th|div|dl|dd|dt|ul|ol|li|pre|select|form|blockquote|address|p|h[1-6])&#x27;
+
+    # Split at &lt;pre&gt;, &lt;script&gt;, &lt;style&gt; and &lt;/pre&gt;, &lt;/script&gt;, &lt;/style&gt; tags.
+    # We don&#x27;t apply any processing to the contents of these tags to avoid messing
+    # up code. We look for matched pairs and allow basic nesting. For example:
+    # &quot;processed &lt;pre&gt; ignored &lt;script&gt; ignored &lt;/script&gt; ignored &lt;/pre&gt; processed&quot;
+    chunks = re.split(r&#x27;(?i)(&lt;/?(?:pre|script|style)[^&gt;]*&gt;)&#x27;, text)
+    # Note: PHP ensures the array consists of alternating delimiters and literals
+    # and begins and ends with a literal (inserting NULL as required).
+    # Also true for Python, which will insert empty strings as required.
+    ignore = False
+    ignoretag = &#x27;&#x27;
+    output = &#x27;&#x27;
+    for i, chunk in enumerate(chunks):
+        if i % 2:
+            # Opening or closing tag?
+            open = (chunk[1] != &#x27;/&#x27;)
+            tag = chunk[2 - open:].split(&#x27;[ &gt;]&#x27;, 2)
+            if not ignore:
+                if open:
+                    ignore = True
+                    ignoretag = tag
+            # Only allow a matching tag to close it.
+            elif not open and ignoretag == tag:
+                ignore = False
+                ignoretag = &#x27;&#x27;
+        elif not ignore:
+            chunk = re.sub(r&#x27;\n*$&#x27;, &#x27;&#x27;, chunk) + &quot;\n\n&quot; # just to make things a little easier, pad the end
+            chunk = re.sub(r&#x27;&lt;br /&gt;\s*&lt;br /&gt;&#x27;, r&quot;\n\n&quot;, chunk)
+            chunk = re.sub(r&#x27;(&lt;&#x27; + block + &#x27;[^&gt;]*&gt;)&#x27;, r&quot;\n\1&quot;, chunk) # Space things out a little
+            chunk = re.sub(r&#x27;(&lt;/&#x27; + block + &#x27;&gt;)&#x27;, r&quot;\1\n\n&quot;, chunk) # Space things out a little
+            chunk = re.sub(r&quot;\n\n+&quot;, r&quot;\n\n&quot;, chunk) # take care of duplicates
+            chunk = re.sub(r&#x27;(?s)\n?(.+?)(?:\n\s*\n|\Z)&#x27;, r&quot;&lt;p&gt;\1&lt;/p&gt;\n&quot;, chunk) # make paragraphs, including one at the end
+            chunk = re.sub(r&#x27;&lt;p&gt;\s*&lt;/p&gt;\n&#x27;, r&#x27;&#x27;, chunk) # under certain strange conditions it could create a P of entirely whitespace
+            chunk = re.sub(r&quot;&lt;p&gt;(&lt;li.+?)&lt;/p&gt;&quot;, r&quot;\1&quot;, chunk) # problem with nested lists
+            chunk = re.sub(r&#x27;(?i)&lt;p&gt;&lt;blockquote([^&gt;]*)&gt;&#x27;, r&quot;&lt;blockquote\1&gt;&lt;p&gt;&quot;, chunk)
+            chunk = chunk.replace(&#x27;&lt;/blockquote&gt;&lt;/p&gt;&#x27;, r&#x27;&lt;/p&gt;&lt;/blockquote&gt;&#x27;)
+            chunk = re.sub(r&#x27;&lt;p&gt;\s*(&lt;/?&#x27; + block + &#x27;[^&gt;]*&gt;)&#x27;, r&quot;\1&quot;, chunk)
+            chunk = re.sub(r&#x27;(&lt;/?&#x27; + block + &#x27;[^&gt;]*&gt;)\s*&lt;/p&gt;&#x27;, r&quot;\1&quot;, chunk)
+            chunk = re.sub(r&#x27;(?&lt;!&lt;br /&gt;)\s*\n&#x27;, r&quot;&lt;br /&gt;\n&quot;, chunk) # make line breaks
+            chunk = re.sub(r&#x27;(&lt;/?&#x27; + block + &#x27;[^&gt;]*&gt;)\s*&lt;br /&gt;&#x27;, r&quot;\1&quot;, chunk)
+            chunk = re.sub(r&#x27;&lt;br /&gt;(\s*&lt;/?(?:p|li|div|th|pre|td|ul|ol)&gt;)&#x27;, r&#x27;\1&#x27;, chunk)
+            chunk = re.sub(r&#x27;&amp;([^#])(?![A-Za-z0-9]{1,8};)&#x27;, r&#x27;&amp;amp;\1&#x27;, chunk)
+        output += chunk
+    return output</pre>

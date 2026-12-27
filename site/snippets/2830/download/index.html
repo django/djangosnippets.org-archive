@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2830</title>
+<pre>from bson import ObjectId
+from pymongo import Connection
+
+from django.core.exceptions import ImproperlyConfigured
+from django.core.urlresolvers import reverse
+from django.conf import settings
+
+from tastypie.bundle import Bundle
+from tastypie.resources import Resource
+
+
+db = Connection(
+    host=getattr(settings, &quot;MONGODB_HOST&quot;, None),
+    port=getattr(settings, &quot;MONGODB_PORT&quot;, None)
+)[settings.MONGODB_DATABASE]
+
+
+class Document(dict):
+    # dictionary-like object for mongodb documents.
+    __getattr__ = dict.get
+
+class MongoDBResource(Resource):
+    &quot;&quot;&quot;
+    A base resource that allows to make CRUD operations for mongodb.
+    &quot;&quot;&quot;
+    def get_collection(self):
+        &quot;&quot;&quot;
+        Encapsulates collection name.
+        &quot;&quot;&quot;
+        try:
+            return db[self._meta.collection]
+        except AttributeError:
+            raise ImproperlyConfigured(&quot;Define a collection in your resource.&quot;)
+
+    def obj_get_list(self, request=None, **kwargs):
+        &quot;&quot;&quot;
+        Maps mongodb documents to Document class.
+        &quot;&quot;&quot;
+        return map(Document, self.get_collection().find())
+
+    def obj_get(self, request=None, **kwargs):
+        &quot;&quot;&quot;
+        Returns mongodb document from provided id.
+        &quot;&quot;&quot;
+        return Document(self.get_collection().find_one({
+            &quot;_id&quot;: ObjectId(kwargs.get(&quot;pk&quot;))
+        }))
+
+    def obj_create(self, bundle, **kwargs):
+        &quot;&quot;&quot;
+        Creates mongodb document from POST data.
+        &quot;&quot;&quot;
+        self.get_collection().insert(bundle.data)
+        return bundle
+
+    def obj_update(self, bundle, request=None, **kwargs):
+        &quot;&quot;&quot;
+        Updates mongodb document.
+        &quot;&quot;&quot;
+        self.get_collection().update({
+            &quot;_id&quot;: ObjectId(kwargs.get(&quot;pk&quot;))
+        }, {
+            &quot;$set&quot;: bundle.data
+        })
+        return bundle
+
+    def obj_delete(self, request=None, **kwargs):
+        &quot;&quot;&quot;
+        Removes single document from collection
+        &quot;&quot;&quot;
+        self.get_collection().remove({ &quot;_id&quot;: ObjectId(kwargs.get(&quot;pk&quot;)) })
+
+    def obj_delete_list(self, request=None, **kwargs):
+        &quot;&quot;&quot;
+        Removes all documents from collection
+        &quot;&quot;&quot;
+        self.get_collection().remove()
+
+    def get_resource_uri(self, item):
+        &quot;&quot;&quot;
+        Returns resource URI for bundle or object.
+        &quot;&quot;&quot;
+        if isinstance(item, Bundle):
+            pk = item.obj._id
+        else:
+            pk = item._id
+        return reverse(&quot;api_dispatch_detail&quot;, kwargs={
+            &quot;resource_name&quot;: self._meta.resource_name,
+            &quot;pk&quot;: pk
+        })</pre>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3009</title>
+<pre>from django.contrib import admin
+from django.contrib.admin.models import LogEntry, ADDITION, CHANGE, DELETION
+from django.utils.html import escape
+from django.core.urlresolvers import reverse, NoReverseMatch
+from django.contrib.auth.models import User
+
+action_names = {
+    ADDITION: &#x27;Addition&#x27;,
+    CHANGE:   &#x27;Change&#x27;,
+    DELETION: &#x27;Deletion&#x27;,
+}
+
+class FilterBase(admin.SimpleListFilter):
+    def queryset(self, request, queryset):
+        if self.value():
+            dictionary = dict(((self.parameter_name, self.value()),))
+            return queryset.filter(**dictionary)
+
+class ActionFilter(FilterBase):
+    title = &#x27;action&#x27;
+    parameter_name = &#x27;action_flag&#x27;
+    def lookups(self, request, model_admin):
+        return action_names.items()
+
+
+class UserFilter(FilterBase):
+    &quot;&quot;&quot;Use this filter to only show current users, who appear in the log.&quot;&quot;&quot;
+    title = &#x27;user&#x27;
+    parameter_name = &#x27;user_id&#x27;
+    def lookups(self, request, model_admin):
+        return tuple((u.id, u.username)
+            for u in User.objects.filter(pk__in =
+                LogEntry.objects.values_list(&#x27;user_id&#x27;).distinct())
+        )
+
+class AdminFilter(UserFilter):
+    &quot;&quot;&quot;Use this filter to only show current Superusers.&quot;&quot;&quot;
+    title = &#x27;admin&#x27;
+    def lookups(self, request, model_admin):
+        return tuple((u.id, u.username) for u in User.objects.filter(is_superuser=True))
+
+class StaffFilter(UserFilter):
+    &quot;&quot;&quot;Use this filter to only show current Staff members.&quot;&quot;&quot;
+    title = &#x27;staff&#x27;
+    def lookups(self, request, model_admin):
+        return tuple((u.id, u.username) for u in User.objects.filter(is_staff=True))
+
+
+class LogEntryAdmin(admin.ModelAdmin):
+
+    date_hierarchy = &#x27;action_time&#x27;
+
+    readonly_fields = LogEntry._meta.get_all_field_names()
+
+    list_filter = [
+        UserFilter,
+        ActionFilter,
+        &#x27;content_type&#x27;,
+        # &#x27;user&#x27;,
+    ]
+
+    search_fields = [
+        &#x27;object_repr&#x27;,
+        &#x27;change_message&#x27;
+    ]
+
+
+    list_display = [
+        &#x27;action_time&#x27;,
+        &#x27;user&#x27;,
+        &#x27;content_type&#x27;,
+        &#x27;object_link&#x27;,
+        &#x27;action_flag&#x27;,
+        &#x27;action_description&#x27;,
+        &#x27;change_message&#x27;,
+    ]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser and request.method != &#x27;POST&#x27;
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def object_link(self, obj):
+        ct = obj.content_type
+        repr_ = escape(obj.object_repr)
+        try:
+            href = reverse(&#x27;admin:%s_%s_change&#x27; % (ct.app_label, ct.model), args=[obj.object_id])
+            link = u&#x27;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&#x27; % (href, repr_)
+        except NoReverseMatch:
+            link = repr_
+        return link if obj.action_flag != DELETION else repr_
+    object_link.allow_tags = True
+    object_link.admin_order_field = &#x27;object_repr&#x27;
+    object_link.short_description = u&#x27;object&#x27;
+
+    def queryset(self, request):
+        return super(LogEntryAdmin, self).queryset(request) \
+            .prefetch_related(&#x27;content_type&#x27;)
+
+    def action_description(self, obj):
+        return action_names[obj.action_flag]
+    action_description.short_description = &#x27;Action&#x27;
+
+
+admin.site.register(LogEntry, LogEntryAdmin)
+</pre>

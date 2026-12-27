@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: invoke pyflakes via manage.py</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>invoke pyflakes via manage.py</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">invoke pyflakes via manage.py</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/mpasternacki/">mpasternacki</a></dd>
+    <dt>Posted:</dt>
+    <dd>October 16, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/management/">management</a> <a href="/tags/pyflakes/">pyflakes</a> <a href="/tags/flakes/">flakes</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1762/download.txt" download="1762.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1762/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Invokes <a href="http://divmod.org/trac/wiki/DivmodPyflakes">pyflakes</a> diagnostic tool as a <code>manage.py</code> command.  Save as <code>flakes.py</code>, since <code>pyflakes.py</code> will collide with <code>pyflakes</code> module.</p>
+<p>I needed to invoke pyflakes as management command, because I alter <code>sys.path</code> in my <code>manage.py</code>, so system-wide pyflakes would not see project-local modules.</p>
+<p>Provides possibility of ignoring warnings by adding text <code>pyflakes:ignore</code> in a comment at end of offending line.  Returns non-zero status to system when non-ignored warnings are found.</p>
+<p>Accepts list of directories or files as arguments.  When no arguments are given, <code>PYFLAKES_DEFAULT_ARGS</code> setting is used (list of strings, by default <code>['.']</code>).</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.core.management.base</span> <span class="kn">import</span> <span class="n">BaseCommand</span>
+
+<span class="c">#### pyflakes.scripts.pyflakes, modified:</span>
+<span class="c">## - return array of warnings instead of printing them</span>
+<span class="c">## - honour pyflakes:ignore comments</span>
+<span class="kn">import</span> <span class="nn">compiler</span><span class="o">,</span> <span class="nn">sys</span>
+<span class="kn">import</span> <span class="nn">os</span>
+
+<span class="kn">import</span> <span class="nn">pyflakes.checker</span>
+
+<span class="k">def</span> <span class="nf">check</span><span class="p">(</span><span class="n">codeString</span><span class="p">,</span> <span class="n">filename</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Check the Python source given by C{codeString} for flakes.</span>
+
+<span class="sd">    @param codeString: The Python source to check.</span>
+<span class="sd">    @type codeString: C{str}</span>
+
+<span class="sd">    @param filename: The name of the file the source came from, used to report</span>
+<span class="sd">        errors.</span>
+<span class="sd">    @type filename: C{str}</span>
+
+<span class="sd">    @return: The number of warnings emitted.</span>
+<span class="sd">    @rtype: C{int}</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="c"># Since compiler.parse does not reliably report syntax errors, use the</span>
+    <span class="c"># built in compiler first to detect those.</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="nb">compile</span><span class="p">(</span><span class="n">codeString</span><span class="p">,</span> <span class="n">filename</span><span class="p">,</span> <span class="s">&quot;exec&quot;</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">MemoryError</span><span class="p">:</span>
+            <span class="c"># Python 2.4 will raise MemoryError if the source can&#39;t be</span>
+            <span class="c"># decoded.</span>
+            <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">version_info</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">==</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">SyntaxError</span><span class="p">(</span><span class="bp">None</span><span class="p">)</span>
+            <span class="k">raise</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">SyntaxError</span><span class="p">,</span> <span class="ne">IndentationError</span><span class="p">),</span> <span class="n">value</span><span class="p">:</span>
+        <span class="n">msg</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">args</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+        <span class="p">(</span><span class="n">lineno</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">lineno</span><span class="p">,</span> <span class="n">value</span><span class="o">.</span><span class="n">offset</span><span class="p">,</span> <span class="n">value</span><span class="o">.</span><span class="n">text</span>
+
+        <span class="c"># If there&#39;s an encoding problem with the file, the text is None.</span>
+        <span class="k">if</span> <span class="n">text</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="c"># Avoid using msg, since for the only known case, it contains a</span>
+            <span class="c"># bogus message that claims the encoding the file declared was</span>
+            <span class="c"># unknown.</span>
+            <span class="k">return</span> <span class="p">[</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">: problem decoding source&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="p">)]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">line</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+
+            <span class="k">if</span> <span class="n">offset</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+                <span class="n">offset</span> <span class="o">=</span> <span class="n">offset</span> <span class="o">-</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">))</span>
+
+            <span class="k">return</span> <span class="p">[</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">:</span><span class="si">%d</span><span class="s">: </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="n">lineno</span><span class="p">,</span> <span class="n">msg</span><span class="p">)]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c"># Okay, it&#39;s syntactically valid.  Now parse it into an ast and check</span>
+        <span class="c"># it.</span>
+        <span class="n">tree</span> <span class="o">=</span> <span class="n">compiler</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">codeString</span><span class="p">)</span>
+        <span class="n">w</span> <span class="o">=</span> <span class="n">pyflakes</span><span class="o">.</span><span class="n">checker</span><span class="o">.</span><span class="n">Checker</span><span class="p">(</span><span class="n">tree</span><span class="p">,</span> <span class="n">filename</span><span class="p">)</span>
+
+        <span class="n">lines</span> <span class="o">=</span> <span class="n">codeString</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">)</span>
+        <span class="n">messages</span> <span class="o">=</span> <span class="p">[</span><span class="n">message</span> <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">w</span><span class="o">.</span><span class="n">messages</span>
+                    <span class="k">if</span> <span class="n">lines</span><span class="p">[</span><span class="n">message</span><span class="o">.</span><span class="n">lineno</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s">&#39;pyflakes:ignore&#39;</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+        <span class="n">messages</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="k">lambda</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="nb">cmp</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">lineno</span><span class="p">,</span> <span class="n">b</span><span class="o">.</span><span class="n">lineno</span><span class="p">))</span>
+
+        <span class="k">return</span> <span class="n">messages</span>
+
+
+<span class="k">def</span> <span class="nf">checkPath</span><span class="p">(</span><span class="n">filename</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Check the given path, printing out any warnings detected.</span>
+
+<span class="sd">    @return: the number of warnings printed</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">check</span><span class="p">(</span><span class="nb">file</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="s">&#39;U&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span> <span class="o">+</span> <span class="s">&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">,</span> <span class="n">filename</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">IOError</span><span class="p">,</span> <span class="n">msg</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">: </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="n">msg</span><span class="o">.</span><span class="n">args</span><span class="p">[</span><span class="mi">1</span><span class="p">])]</span>
+
+
+<span class="k">def</span> <span class="nf">checkPaths</span><span class="p">(</span><span class="n">filenames</span><span class="p">):</span>
+    <span class="n">warnings</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">arg</span> <span class="ow">in</span> <span class="n">filenames</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">arg</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">dirpath</span><span class="p">,</span> <span class="n">dirnames</span><span class="p">,</span> <span class="n">filenames</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">arg</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">filename</span> <span class="ow">in</span> <span class="n">filenames</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">filename</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s">&#39;.py&#39;</span><span class="p">):</span>
+                        <span class="n">warnings</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">checkPath</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">dirpath</span><span class="p">,</span> <span class="n">filename</span><span class="p">)))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">checkPath</span><span class="p">(</span><span class="n">arg</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">warnings</span>
+<span class="c">#### pyflakes.scripts.pyflakes ends.</span>
+
+<span class="k">class</span> <span class="nc">Command</span><span class="p">(</span><span class="n">BaseCommand</span><span class="p">):</span>
+    <span class="n">help</span> <span class="o">=</span> <span class="s">&quot;Run pyflakes syntax checks.&quot;</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="s">&#39;[filename [filename [...]]]&#39;</span>
+
+    <span class="k">def</span> <span class="nf">handle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">filenames</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">filenames</span><span class="p">:</span>
+            <span class="n">filenames</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="s">&#39;PYFLAKES_DEFAULT_ARGS&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s">&#39;.&#39;</span><span class="p">])</span>
+        <span class="n">warnings</span> <span class="o">=</span> <span class="n">checkPaths</span><span class="p">(</span><span class="n">filenames</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">warning</span> <span class="ow">in</span> <span class="n">warnings</span><span class="p">:</span>
+            <span class="k">print</span> <span class="n">warning</span>
+
+        <span class="k">if</span> <span class="n">warnings</span><span class="p">:</span>
+            <span class="k">print</span> <span class="s">&#39;Total warnings: </span><span class="si">%d</span><span class="s">&#39;</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">warnings</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

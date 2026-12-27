@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10820</title>
+<pre>Found a django middleware snippet while looking at reducing db calls.
+# -*- coding: utf-8 -*-
+
+from __future__ import print_function
+try:
+    from django.utils.deprecation import MiddlewareMixin as Parent
+except ImportError:
+    Parent = object
+
+import textwrap
+
+from django.conf import settings
+from pygments import highlight, lexers, formatters
+from pygments_pprint_sql import SqlFilter
+
+
+class SqlPrintMiddleware(Parent):
+    &quot;&quot;&quot;Output the sql used in the view.
+    &quot;&quot;&quot;
+    def process_response(self, request, response):
+        &quot;&quot;&quot;Output all the sql queries for the Django orm.
+        &quot;&quot;&quot;
+        from django.db import connection
+        should_run = getattr(settings, &#x27;SQLPRINT_MIDDLEWARE&#x27;, True)
+        if not should_run:
+            return response
+        x_db_hits = getattr(settings, &#x27;X_DB_HITS&#x27;, True)
+        runnable = settings.DEBUG
+        max_queries = getattr(settings, &#x27;SQLPRINT_MAX_QUERIES&#x27;, 1200)
+        min_queries = getattr(settings, &#x27;SQLPRINT_MIN_QUERIES&#x27;, 0)
+
+        queries = connection.queries
+        dbhits = len(queries)
+        if runnable and x_db_hits:
+            response[&#x27;X-DB-hits&#x27;] = str(dbhits)
+
+        if runnable:
+            if dbhits &gt; min_queries:
+                self.print_queries(request, queries)
+
+            if max_queries and dbhits &gt; max_queries:
+                raise RuntimeError(textwrap.dedent(&quot;&quot;&quot;\
+                    A single request caused {dbhits} db hits, which is more than
+                    settings.SQLPRINT_MAX_QUERIES
+                    &quot;&quot;&quot;.format(dbhits=dbhits)))
+
+        return response
+
+    def print_queries(self, request, queries):
+        &quot;&quot;&quot;Output all the queries.
+        &quot;&quot;&quot;
+        lexer = lexers.MySqlLexer()
+        lexer.add_filter(SqlFilter())
+
+        totsecs = 0.0
+        for query in queries:
+            print(query[&#x27;time&#x27;], &#x27;used on:&#x27;)
+            totsecs += float(query[&#x27;time&#x27;])
+            print(highlight(query[&#x27;sql&#x27;], lexer, formatters.TerminalFormatter()))
+
+        print(&#x27;Number of queries:&#x27;, len(queries))
+        print(&#x27;Total time:&#x27;, totsecs)</pre>

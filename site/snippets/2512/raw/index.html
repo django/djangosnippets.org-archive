@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2512</title>
+<pre>class ReturnAdmin(admin.ModelAdmin):
+    &quot;&quot;&quot;
+    Redirects user back to filtered list after changing an object and
+    clicking Save.  Simply add:
+    {% if HTTP_REFERER %}&lt;input type=&quot;hidden&quot; name=&quot;HTTP_REFERER&quot; value=&quot;{{ HTTP_REFERER }}&quot;/&gt;{% endif %}
+    to your change_form.html and use this instead of admin.ModelAdmin in your admin.py
+    &quot;&quot;&quot;&quot;
+
+    def change_view(self, request, object_id, extra_context={}, *args, **kwargs):
+        if &#x27;HTTP_REFERER&#x27; in request.META:
+            extra_context[&#x27;HTTP_REFERER&#x27;] = str(request.META[&#x27;HTTP_REFERER&#x27;])
+        
+        return super(ReturnAdmin, self).change_view(request, object_id, extra_context, *args, **kwargs)
+        
+    def response_change(self, request, obj):
+        &quot;&quot;&quot;
+        Determines the HttpResponse for the change_view stage.
+        &quot;&quot;&quot;
+        opts = obj._meta
+        pk_value = obj._get_pk_val()
+
+        msg = _(&#x27;The %(name)s &quot;%(obj)s&quot; was changed successfully.&#x27;) % {&#x27;name&#x27;: force_unicode(opts.verbose_name), &#x27;obj&#x27;: force_unicode(obj)}
+        if request.POST.has_key(&quot;_continue&quot;):
+            self.message_user(request, msg + &#x27; &#x27; + _(&quot;You may edit it again below.&quot;))
+            if request.REQUEST.has_key(&#x27;_popup&#x27;):
+                return HttpResponseRedirect(request.path + &quot;?_popup=1&quot;)
+            else:
+                return HttpResponseRedirect(request.path)
+        elif request.POST.has_key(&quot;_saveasnew&quot;):
+            msg = _(&#x27;The %(name)s &quot;%(obj)s&quot; was added successfully. You may edit it again below.&#x27;) % {&#x27;name&#x27;: force_unicode(opts.verbose_name), &#x27;obj&#x27;: obj}
+            self.message_user(request, msg)
+            return HttpResponseRedirect(&quot;../%s/&quot; % pk_value)
+        elif request.POST.has_key(&quot;_addanother&quot;):
+            self.message_user(request, msg + &#x27; &#x27; + (_(&quot;You may add another %s below.&quot;) % force_unicode(opts.verbose_name)))
+            return HttpResponseRedirect(&quot;../add/&quot;)
+        elif request.POST.has_key(&quot;HTTP_REFERER&quot;):
+            self.message_user(request, msg)
+            return HttpResponseRedirect(request.POST[&#x27;HTTP_REFERER&#x27;])
+        else:
+            self.message_user(request, msg)
+            return HttpResponseRedirect(&quot;../&quot;)</pre>

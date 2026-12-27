@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 119</title>
+<pre>from django import template
+register = template.Library()
+
+# Pygments: http://pygments.org -- a generic syntax highlighter.
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import get_lexer_by_name, guess_lexer
+
+# Python Markdown (dropped in my project directory)
+from codebase.markdown import markdown
+
+# BeautifulSoup: http://www.crummy.com/software/BeautifulSoup/
+from codebase.BeautifulSoup import BeautifulSoup
+
+@register.filter
+def render(content, safe=&quot;unsafe&quot;):
+    &quot;&quot;&quot;Render this content for display.&quot;&quot;&quot;
+
+    # First, pull out all the &lt;code&gt;&lt;/code&gt; blocks, to keep them away
+    # from Markdown (and preserve whitespace).
+    soup = BeautifulSoup(str(content))
+    code_blocks = soup.findAll(&#x27;code&#x27;)
+    for block in code_blocks:
+        block.replaceWith(&#x27;&lt;code class=&quot;removed&quot;&gt;&lt;/code&gt;&#x27;)
+
+    # Run the post through markdown.
+    if safe == &quot;unsafe&quot;:
+        safe_mode = False
+    else:
+        safe_mode = True
+    markeddown = markdown(str(soup), safe_mode=safe_mode)
+
+    # Replace the pulled code blocks with syntax-highlighted versions.
+    soup = BeautifulSoup(markeddown)
+    empty_code_blocks, index = soup.findAll(&#x27;code&#x27;, &#x27;removed&#x27;), 0
+    formatter = HtmlFormatter(cssclass=&#x27;source&#x27;)
+    for block in code_blocks:
+        if block.has_key(&#x27;class&#x27;):
+            # &lt;code class=&#x27;python&#x27;&gt;python code&lt;/code&gt;
+            language = block[&#x27;class&#x27;]
+        else:
+            # &lt;code&gt;plain text, whitespace-preserved&lt;/code&gt;
+            language = &#x27;text&#x27;
+        try:
+            lexer = get_lexer_by_name(language, stripnl=True, encoding=&#x27;UTF-8&#x27;)
+        except ValueError, e:
+            try:
+                # Guess a lexer by the contents of the block.
+                lexer = guess_lexer(block.renderContents())
+            except ValueError, e:
+                # Just make it plain text.
+                lexer = get_lexer_by_name(&#x27;text&#x27;, stripnl=True, encoding=&#x27;UTF-8&#x27;)
+        empty_code_blocks[index].replaceWith(
+                highlight(block.renderContents(), lexer, formatter))
+        index = index + 1
+
+    return str(soup)</pre>

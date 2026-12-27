@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1969</title>
+<pre>import random,string,datetime,os,re,time
+from decimal import Decimal
+from django.core.exceptions import ValidationError
+from optparse import make_option
+from django.contrib.webdesign.lorem_ipsum import words,paragraphs
+from django.core.management.base import BaseCommand
+from django.db.models import get_app,get_models,URLField
+from django.conf import settings
+import MySQLdb
+
+#authors:
+#adam rutkowski &lt;adam@mtod.org&gt;
+#aaron smith &lt;aaron@macendeavor.com&gt;
+
+&quot;&quot;&quot;
+EXAMPLE
+models.py:
+
+class DillaController():
+	#(Optional) this defines the order of how models are populated. (Fixes cross ForeignKey problems)
+	models=(&#x27;UserProfile&#x27;,&#x27;Venue&#x27;,&#x27;Event&#x27;,&#x27;Genre&#x27;,&#x27;Artist&#x27;)
+
+class Event(models.Model):
+	venue=models.ForeignKey(&#x27;Venue&#x27;)
+	artists=models.ManyToManyField(&#x27;Artist&#x27;)
+	date=models.DateTimeField(blank=False,null=False)
+	showtime=models.TimeField(blank=False,null=False)
+	doortime=models.TimeField(blank=False,null=False)
+	covercharge=models.DecimalField(decimal_places=2,max_digits=7)
+	created_at=antaresia_models.ModelCommons.created_at()
+	updated_on=antaresia_models.ModelCommons.updated_on()
+	#usual Dilla meta class
+	class Dilla():
+		skip_model=False
+		generate_images=False
+		image_fields=None
+		resolution=&quot;1024x768&quot; #if images, this resolution
+		resolutions=(&#x27;300x340&#x27;,&#x27;200x190&#x27;,&#x27;100x10&#x27;,&#x27;200x90&#x27;) #if images, use a random resolution from this tuple
+		field_extras={ #field extras are for defining custom dilla behavior per field
+			&#x27;fieldname&#x27;:{
+				&#x27;generator&#x27;:None, #can point to a callable, which must return the desired value. If this is a string, it looks for a method in the dilla.py file.
+				&#x27;generator_wants_extras&#x27;:False, #whether or not to pass this &quot;field extra&quot; hash item to the callable
+				&#x27;random_values&#x27;:(&quot;word&quot;,&quot;yes&quot;,&quot;no&quot;,&quot;1&quot;), #choose a random value from this tuple
+				&#x27;resolution&#x27;:&#x27;1024x768&#x27;, #if images, use this image size for this field
+				&#x27;resolutions&#x27;:(&#x27;300x340&#x27;,&#x27;200x190&#x27;,&#x27;100x10&#x27;,&#x27;200x90&#x27;), #if images, use a random size from this tuple
+				&#x27;max&#x27;:10, #for many to many fields, the maximum associated objects will be 10, so it will take a range like: Model.objects.all().order_by(&quot;?&quot;)[0:random.randrange(0,max)]
+				&#x27;spaces&#x27;:False, #if Char/TextField, whether or not to allow spaces
+				&#x27;word_count&#x27;:1, #if Char/TextField, the number of words to generate
+				&#x27;word_range&#x27;:(3,7), #a range of words to generate (3-7 words)
+				&#x27;paragraph_count:1, #if TextField, the number of paragraphs to generate
+				&#x27;paragraph_range&#x27;:(3,5), #a range of paragraphs to generate (3 - 5 paragraphs)
+				&#x27;integer_range&#x27;:(0,2), #a range for any integer type field (IntegerField,SmallIntegerField,PositiveInteger,PositiveSmallInteger)
+				#TODO:&#x27;digits_only&#x27;:True, #if Char/TextField, but want numbers only
+				#TODO:&#x27;digit_range:(30,400), #a range for digit only creation (default range is (0,9999))
+				#TODO:&#x27;digit_ranges&#x27;:((0,20),(30,300)), #chooses random range from this tuple.
+				#TODO:&#x27;digits_for_words&#x27;:False|True (Default:False) #generates lipsum words, but then replaces each word with numbers. (like a sentance of numbers)
+			},
+			&#x27;anotherfieldname&#x27;:{...}
+		}
+
+&quot;&quot;&quot;
+
+image_support=False
+try:
+	import Image,ImageDraw,ImageFont
+	ROOT=os.path.split(__file__)[0]+&quot;/../&quot;
+	FAKE_UPLOAD_RELATIVE=&quot;dilla-fakes/&quot;
+	FAKE_UPLOAD_PATH=&quot;%s%s&quot;%(settings.MEDIA_ROOT,FAKE_UPLOAD_RELATIVE)
+	#armn(Apple Roman),ADBE(Adobe Expert),ADOB(Adobe Standard),symb(Microsoft Symbol),unic(Unicode),armn(TTF_ENCODING)
+	TTF_ENCODING=getattr(settings,&#x27;TTF_ENCODING&#x27;,&#x27;armn&#x27;)
+	if not os.path.exists(FAKE_UPLOAD_PATH):os.makedirs(FAKE_UPLOAD_PATH)
+	fonts=[&#x27;Besmellah_1.ttf&#x27;,&#x27;skullz.ttf&#x27;,&#x27;bonohadavision.ttf&#x27;,&#x27;openlogos.ttf&#x27;, &#x27;invaders.from.space.[fontvir.us].ttf&#x27;,&#x27;anim____.ttf&#x27;]
+	image_support=True
+except ImportError, e:
+	print &#x27;Images not supported, something went wrong: %s&#x27; % e
+    
+confirm_message=&quot;&quot;&quot;Are you sure you want to run Dilla? 
+It will add a lot of random data to your database %s@%s.
+Type &#x27;yes&#x27; to confirm.
+&quot;&quot;&quot;%(settings.DATABASE_USER,settings.DATABASE_NAME)
+
+class Command(BaseCommand):
+	&quot;&quot;&quot;
+	Dilla is a command that populates your database with randomized data. (http://gitweb.codeendeavor.com/?p=dilla.git;a=summary)
+
+	Examples:
+	1. Generate data for all models in an app
+	   &gt;&gt;python manage.py dilla app_name
+	
+	2. Generate data for all models in all apps listed
+	   &gt;&gt;python manage.py dilla app_name app_name
+	
+	3. Generate data for all models in all apps listed (an alternative to #2)
+	   &gt;&gt;python manage.py dilla -a app_name -a app_name
+	
+	4. Generate data for supplied models, in the supplied apps
+	   &gt;&gt;python manage.py dilla -a app_name -m ModelName
+	
+	5. Addition to #4, generate data for multiple models
+	   &gt;&gt;python manage.py dilla -a app_name -m ModelName -m AnotherModelName
+	
+	** The order of app names and model names are important, if a model has
+	   a ForeignKey to another model, but there isn&#x27;t data available yet
+	   in the foregn table, problems occur.
+	
+	** When using -a or -m, you don&#x27;t need to use full python path.
+	&quot;&quot;&quot;
+	requires_model_validation=True
+	output_transaction=True
+	help=__doc__
+	args=&#x27;appname [appname ...]&#x27;
+	option_list=BaseCommand.option_list+(
+		make_option(&#x27;--iter&#x27;,&#x27;-i&#x27;,default=&#x27;20&#x27;,action=&#x27;store&#x27;,dest=&#x27;iterations&#x27;,help=&#x27;Number of iterations per model. Default is 20.&#x27;),
+		make_option(&#x27;--no-doubt&#x27;,&#x27;-n&#x27;,action=&#x27;store_true&#x27;,dest=&#x27;no_doubt&#x27;,help=&#x27;Always fill fields that can be blank. Do not randomly decide.&#x27;),
+		make_option(&#x27;--app&#x27;,&#x27;-a&#x27;,action=&#x27;append&#x27;,dest=&#x27;apps&#x27;,help=&#x27;Generate data for these apps.&#x27;),
+		make_option(&#x27;--model&#x27;,&#x27;-m&#x27;,action=&#x27;append&#x27;,dest=&#x27;models&#x27;,help=&#x27;Generate data for these models.&#x27;),
+	)
+	
+	def handle(self,*app_labels,**options):
+		&quot;&quot;&quot;
+		Main execution point
+		&quot;&quot;&quot;
+		if not settings.DEBUG:
+			confirm=raw_input(confirm_message)
+			if confirm != &#x27;yes&#x27;: return
+		models=[]
+		model_labels=[]
+		apps=[]
+		if app_labels and len(app_labels)&gt;0: apps.extend(app_labels)
+		if options.get(&quot;apps&quot;,False): apps.extend(options.get(&quot;apps&quot;))
+		if options.get(&quot;models&quot;,False): model_labels.extend(options.get(&quot;models&quot;))
+		for a in apps:
+			app_label=a
+			app=get_app(a)
+			if len(model_labels)&gt;0:
+				app_models=get_models(app)
+				for app_model in app_models:
+					meta=app_model._meta
+					for model_label in model_labels:
+						if meta.object_name==model_label and meta.app_label==app_label:
+							models.append(app_model)
+			elif hasattr(app,&quot;DillaController&quot;):
+				if hasattr(app.DillaController,&quot;models&quot;):
+					for model in app.DillaController.models:
+						if hasattr(app,model): models.append(getattr(app,model))
+						else: print &quot;Model &quot; + model + &quot; not found.&quot;
+			else:
+				models.extend(get_models(app))
+		instances_by_model={}
+		for model in models:
+			dilla=None
+			if not instances_by_model.get(model,None):instances_by_model[model]=[]
+			if hasattr(model,&#x27;Dilla&#x27;):dilla=model.Dilla
+			if dilla and getattr(dilla,&#x27;skip_model&#x27;,False):continue
+			for i in range(int(options[&#x27;iterations&#x27;])):
+				instance=model()
+				for field in model._meta.fields:
+					if not field.auto_created:
+						if not field.blank or options[&#x27;no_doubt&#x27;] or hasattr(field,&quot;auto_now&quot;) or hasattr(field,&quot;auto_now_add&quot;):
+							self.fill(field=field,obj=instance,dilla=dilla)
+						elif field.blank:
+							self._decide(self.fill,field=field,obj=instance,dilla=dilla)
+				try:
+					instance.save()
+					#if field has unique, this error will be thrown, in the case of dilla, we don&#x27;t care
+				except MySQLdb.IntegrityError:
+					instance=None
+					continue
+				instances_by_model[model].append(instance)
+		for model in models: #go back through each model, and alter each instance&#x27;s many to many fields
+			if len(model._meta.many_to_many) &lt;= 0: continue
+			instances_list=instances_by_model[model]
+			dilla=getattr(model,&#x27;Dilla&#x27;,False)
+			self.many_to_manys(model,instances_list,dilla)
+
+	def _get_field_option(self,field_extras,option_name,default):
+		&quot;&quot;&quot;
+		Shortcut to get a field option
+		self._get_field_option(field_option,&quot;spaces&quot;,True)
+		&quot;&quot;&quot;
+		if not field_extras: return default
+		return field_extras.get(option_name,default)
+
+	def hashkey(self,**kwargs):
+		&quot;&quot;&quot;
+		Gererates an md5 hashkey. Use this with the &#x27;generator&#x27; key, EX:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;generator&#x27;:&#x27;hashkey&#x27;
+			}
+		}
+		&quot;&quot;&quot;
+		import md5
+		m=md5.new()
+		m.update(str(time.clock()))
+		m.update(str(random.random()))
+		m.update(str(random.random()))
+		m.update(settings.SECRET_KEY)
+		return m.hexdigest()
+
+	def uuid(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a uuid, EX:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;generator&#x27;:&#x27;uuid&#x27;
+			}
+		}
+		&quot;&quot;&quot;
+		import uuid
+		return str(uuid.uuid1())
+
+	def extended_zip(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates an extended zip code (94109-4382) EX:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;generator&#x27;:&#x27;extended_zip&#x27;
+			}
+		}
+		&quot;&quot;&quot;
+		int1=random.randint(11111,99999)
+		int2=random.randint(1111,9999)
+		return str(int1)+&quot;-&quot;+str(int2)
+
+	def zip(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a zip code (94109) EX:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;generator&#x27;:&#x27;zip&#x27;
+			}
+		}
+		&quot;&quot;&quot;
+		int1=random.randint(11111,99999)
+		return str(int1)
+
+
+	def many_to_manys(self,model,instances,dilla=None):
+		&quot;&quot;&quot;
+		Creates data for many to many fields
+		&quot;&quot;&quot;
+		many_to_manys=model._meta.many_to_many
+		for instance in instances:
+			for many_to_many_field in many_to_manys:
+				max=5
+				name=many_to_many_field.name
+				if dilla and hasattr(dilla,&quot;field_extras&quot;):
+					field_extras=dilla.field_extras.get(name,None)
+					if field_extras: max=field_extras.get(&quot;max&quot;,5)
+				ml=many_to_many_field.rel.to
+				objects=ml.objects.all().order_by(&quot;?&quot;)
+				count=objects.count()
+				end=random.randrange(0,max)
+				if count&lt;end:relobjs=objects[0:count]
+				else: relobjs=objects[0:end]
+				setattr(instance,name,relobjs)
+				instance.save
+	
+	def generate_PositiveIntegerField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a PositiveIntegerField value.
+		Supported field extras:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;integer_range&#x27;:(0,10) #specify the integer range to generate
+			}
+		}
+		&quot;&quot;&quot;
+		field_extras=kwargs.get(&quot;field_extras&quot;,False)
+		ranj=self._get_field_option(field_extras,&quot;integer_range&quot;,(0,32))
+		if len(ranj)&lt;2:ranj=(0,32)
+		if ranj[0]&lt;0 or ranj[1]&lt;0:
+			print &quot;PositiveInteger ranges cannot be less than zero, defaulting to range(0,32)&quot;
+			ranj=(0,32)
+		return random.randint(ranj[0],ranj[1])
+	
+	def generate_PositiveSmallIntegerField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a PositiveSmallIntegerField value.
+		Supported field extras:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;integer_range&#x27;:(0,10) #specify the integer range to generate
+			}
+		}
+		&quot;&quot;&quot;
+		field_extras=kwargs.get(&quot;field_extras&quot;,False)
+		ranj=self._get_field_option(field_extras,&quot;integer_range&quot;,(0,32))
+		if len(ranj)&lt;2:ranj=(0,32)
+		if ranj[0]&lt;0 or ranj[1]&lt;0:
+			print &quot;PositiveSmallInteger ranges cannot be less than zero, defaulting to range(0,32)&quot;
+			ranj=(0,32)
+		return random.randint(ranj[0],ranj[1])
+	
+	def generate_SmallIntegerField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a SmallIntegerField value.
+		Supported field extras:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;integer_range&#x27;:(0,10) #specify the integer range to generate
+			}
+		}
+		&quot;&quot;&quot;
+		field_extras=kwargs.get(&quot;field_extras&quot;,False)
+		ranj=self._get_field_option(field_extras,&quot;integer_range&quot;,(0,32))
+		if len(ranj)&lt;2:ranj=(0,32)
+		return random.randint(ranj[0],ranj[1])
+	
+	def generate_URLField(self,**kwargs):
+		&quot;&quot;&quot;
+		Returns a random URL for URLFields. By default there&#x27;s only a few urls,
+		but you can specify your own list of urls to choose from in settings.
+		settings.DILLA_URLS=(&#x27;http://www.google.com/&#x27;,&#x27;http://www.whitehouse.com&#x27;,)
+		&quot;&quot;&quot;
+		urls=(
+			&quot;http://www.google.com/&quot;,&quot;http://www.amazon.com/&quot;,&quot;http://www.digg.com/&quot;,
+			&quot;http://www.nba.com/&quot;,&quot;http://www.espn.com/&quot;,&quot;http://www.python.org/&quot;,
+		)
+		urls=getattr(settings,&quot;DILLA_URLS&quot;,urls)
+		return urls[random.randrange(0,len(urls))]
+	
+	def generate_IPAddressField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a random IP Address
+		&quot;&quot;&quot;
+		ip=str(random.randrange(0,255))+&quot;.&quot;+str(random.randrange(0,255))+&quot;.&quot;+str(random.randrange(0,255))+&quot;.&quot;+str(random.randrange(0,255))
+		return ip
+		
+	def generate_CharField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates char data for any CharField.
+		Supported field extras:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;spaces&#x27;:False|True, #(Default: True) #whether or not to allow spaces
+				&#x27;word_count&#x27;:3, #if specified, only 3 words will be generatd, if not specified, random between 1 and 4.
+				&#x27;word_range:(2,5), #if specified, overrides the &#x27;word_count&#x27; option, and will generate 2-5 random words.
+			}
+		}
+		&quot;&quot;&quot;
+		salt=&quot;&quot;
+		field_extras=kwargs.get(&quot;field_extras&quot;,False)
+		if kwargs.get(&#x27;unique&#x27;,False): salt=&quot;&quot;.join([random.choice(string.digits) for i in range(random.randint(1,16))])
+		word_count=self._get_field_option(field_extras,&#x27;word_count&#x27;,-1)
+		word_range=self._get_field_option(field_extras,&#x27;word_range&#x27;,-1)
+		if isinstance(word_range,tuple) and len(word_range)&gt;1:
+			result=&quot;%s %s&quot; % (words(random.randint(word_range[0],word_range[1]),common=False),salt)
+		elif word_count &gt; 0:
+			result=&quot;%s %s&quot; % (words(word_count,common=False),salt)
+		else:
+			result=&quot;%s %s&quot; % (words(random.randint(1,4),common=False),salt)
+		max_length=kwargs.get(&#x27;max_length&#x27;,None)
+		length=len(result)
+		if max_length and length &gt; max_length: result=result[length-max_length:] #chop off too many chars for max length
+		if not self._get_field_option(field_extras,&quot;spaces&quot;,True) and word_count == -1 and word_range == -1:
+			result=result.replace(&quot; &quot;,&quot;&quot;)
+		result=re.sub(r&#x27; $&#x27;,&#x27;&#x27;,result)
+		return result
+	
+	def generate_TextField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates text data for any TextField.
+		Supported field extras:
+		field_extras={
+			&#x27;myfield&#x27;:{
+				&#x27;spaces&#x27;:False|True, #(Default: True) #whether or not to allow spaces
+				&#x27;paragraph_count&#x27;:3, #The number of paragraphs to generate.
+				&#x27;paragraph_range&#x27;:(2,8) #A range for the number of paragraphs to generate - random between this range.
+			}
+		}
+		&quot;&quot;&quot;
+		field_extras=kwargs.get(&quot;field_extras&quot;,False)
+		paragraph_count=self._get_field_option(field_extras,&#x27;paragraph_count&#x27;,-1)
+		paragraph_range=self._get_field_option(field_extras,&#x27;paragraph_range&#x27;,-1)
+		if isinstance(paragraph_range,tuple) and len(paragraph_range)&gt;1:
+			result=&quot;\n&quot;.join(paragraphs(random.randint(paragraph_range[0],paragraph_range[1])))
+		elif paragraph_count &gt; 0:
+			result=&quot;\n&quot;.join(paragraphs(paragraph_count))
+		else:
+			result=&quot;\n&quot;.join(paragraphs(random.randint(1,3)))
+		if not self._get_field_option(field_extras,&#x27;spaces&#x27;,True): result=result.resplace(&quot; &quot;,&quot;&quot;)
+		result=re.sub(r&#x27; $&#x27;,&#x27;&#x27;,result)
+		return result
+	
+	def generate_DecimalField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a random decimal number
+		&quot;&quot;&quot;
+		return Decimal(str(random.random()+random.randint(1,20)))
+	
+	def generate_IntegerField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a random integer
+		&quot;&quot;&quot;
+		return random.randint(1,255)
+	
+	def generate_TimeField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates time object for TimeField&#x27;s
+		&quot;&quot;&quot;
+		today=datetime.datetime.now()
+		return datetime.time(today.hour,today.minute,today.second)
+	
+	def generate_DateTimeField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates datetime for DateTimeField&#x27;s
+		&quot;&quot;&quot;
+		return datetime.datetime.now()  
+	
+	def generate_DateField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates datetime for DateField&#x27;s
+		&quot;&quot;&quot;
+		return datetime.datetime.now()
+	
+	def generate_ForeignKey(self, **kwargs):
+		&quot;&quot;&quot;
+		Finds a random foreign related object.
+		&quot;&quot;&quot;
+		field=kwargs.get(&#x27;field&#x27;,None)
+		if not field: return None
+		kls=field.rel.to
+		try:
+			related_object=kls.objects.all().order_by(&#x27;?&#x27;)[0]
+			return related_object
+		except IndexError:
+			print &quot;Couldn&#x27;t find a related object for ForeignKey: %s&quot; % field.name
+			return None
+	
+	def generate_SlugField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a slug for SlugField&#x27;s
+		&quot;&quot;&quot;
+		result=self.generate_CharField(**kwargs).replace(&quot; &quot;,&quot;_&quot;)
+		result=re.sub(r&#x27;_$&#x27;,&quot;&quot;,result)
+		return result
+	
+	def generate_BooleanField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a boolean for BooleanField&#x27;s
+		&quot;&quot;&quot;
+		return bool(random.randint(0,1))
+	
+	def generate_EmailField(self,**kwargs):
+		&quot;&quot;&quot;
+		Generates a random lipsum email address.
+		&quot;&quot;&quot;
+		front=words(1,common=False)
+		back=words(1,common=False)
+		#side to side
+		email=front+&quot;@&quot;+back+&quot;.com&quot;
+		return email
+	
+	def _decide(self,action,*args,**kwargs):
+		&quot;&quot;&quot;
+		Decides whether or not to give a blank field a value
+		&quot;&quot;&quot;
+		if bool(random.randint(0,1)):return action(*args,**kwargs)
+	
+	def _generate_image(self, resolution):
+		&quot;&quot;&quot;
+		Generates image
+		&quot;&quot;&quot;
+		assert image_support
+		size=map(int,resolution.split(&#x27;x&#x27;))
+		im=Image.new(&#x27;RGB&#x27;,size)
+		draw=ImageDraw.Draw(im)
+		def _gen_rgb():
+			return &quot;rgb%s&quot; % str(tuple([random.randint(0,255) for i in range(3)]))    
+		text_pos=(0,0)
+		text=[random.choice(string.letters) for i in range(2)]
+		draw.rectangle([(0,0),tuple(size)],fill=_gen_rgb())
+		for i in range(2):
+			fontfile=random.choice(fonts)
+			font=ImageFont.truetype(&quot;%s/fonts/%s&quot; %(ROOT,fontfile), size[0],encoding=TTF_ENCODING)
+			draw.text(text_pos, text[i],fill=_gen_rgb(),font=font)
+		filename=&quot;%s.png&quot; % self.generate_SlugField(unique=True)
+		im.save(&quot;%s%s&quot;%(FAKE_UPLOAD_PATH,filename),&#x27;PNG&#x27;)
+		return filename
+	
+	def fill(self,field,obj,dilla=None):
+		&quot;&quot;&quot;
+		Does the work to fill model instances with random data
+		&quot;&quot;&quot;
+		val=None
+		field_extras=None
+		if dilla:
+			field_extras=getattr(dilla,&#x27;field_extras&#x27;,None)
+			if field_extras:field_extras=field_extras.get(field.name,None)
+			skip_fields=getattr(dilla,&#x27;skip_fields&#x27;,None)
+			if skip_fields and field.name in skip_fields:
+				print &#x27;Skipping field: %s&#x27; % field.name
+				return
+			if field_extras and field_extras.get(&quot;random_values&quot;,None):
+				vals=field_extras.get(&#x27;random_values&#x27;)
+				val=vals[random.randrange(0,len(vals))]
+			image_fields=getattr(dilla,&#x27;image_fields&#x27;,None)
+			generate_images=getattr(dilla,&#x27;generate_images&#x27;,False)
+			if image_fields and generate_images and field.name in image_fields:
+				resolution=getattr(obj.Dilla,&#x27;resolution&#x27;,&#x27;640x480&#x27;)
+				resolutions=getattr(obj.Dilla,&#x27;resolutions&#x27;,None)
+				if resolutions:
+					resolution=obj.Dilla.resolutions[random.randrange(0,len(obj.Dilla.resolutions))]
+				if field_extras:
+					resolution=field_extras.get(&quot;resolution&quot;,&quot;800x600&quot;)
+					if field_extras.get(&quot;resolutions&quot;,None):
+						sizes=field_extras.get(&quot;resolutions&quot;,None)
+						if sizes: resolution=sizes[random.randrange(0,len(sizes))]
+					else: resolution=&quot;800x600&quot;
+				if(image_support):val=self._generate_image(resolution)
+		if field_extras:
+			generator=field_extras.get(&quot;generator&quot;,None)
+			if callable(generator):
+				if field_extras.get(&quot;generator_wants_extras&quot;,None):val=generator(field_extras)
+				else: val=generator()
+			elif isinstance(generator,str):
+				if hasattr(self,generator):
+					method=getattr(self,generator)
+					val=method()
+		if not val:
+			internal_type=field.get_internal_type()
+			if isinstance(field,URLField):
+				val=self.generate_URLField(field=field,unique=field.unique,max_length=field.max_length,field_extras=field_extras)
+			elif hasattr(self,&quot;generate_%s&quot;%internal_type):
+				generate_method=getattr(self,&quot;generate_%s&quot;%internal_type)
+				val=generate_method(field=field,unique=field.unique,max_length=field.max_length,field_extras=field_extras)
+		setattr(obj,field.name,val)</pre>

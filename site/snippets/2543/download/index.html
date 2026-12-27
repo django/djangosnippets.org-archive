@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2543</title>
+<pre>from binascii import hexlify, unhexlify
+from random import randint, choice
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django import forms
+from django.forms.fields import MultiValueField, IntegerField, CharField
+from django.template.defaultfilters import mark_safe
+from django.utils.hashcompat import sha_constructor
+
+
+class MathCaptchaWidget(forms.MultiWidget):
+    def __init__(self, attrs=None):
+        self.attrs = attrs or {}
+        widgets = (
+            forms.TextInput(attrs={&#x27;size&#x27; : &#x27;5&#x27;}), #this is the answer input field
+            forms.HiddenInput() #this is the hashed answer field to compare to
+        )
+        super(MathCaptchaWidget, self).__init__(widgets, attrs)
+
+    def decompress(self, value):
+        if value:
+            &quot;&quot;&quot;
+            Split the initial value set by the field that implements
+            this field and return the double. These values get bound
+            to the fields.
+            &quot;&quot;&quot;
+            question, hashed_answer = value.split(&#x27;|&#x27;)
+            return [question, hashed_answer]
+        return [None, None]
+
+    def format_output(self, rendered_widgets):
+        return u&#x27;%s%s&#x27; % (rendered_widgets[0], rendered_widgets[1])
+
+
+class MathCaptchaField(MultiValueField):
+    widget = MathCaptchaWidget
+
+    def __init__(self, start_int=0, end_int=10, *args, **kwargs):
+        #set up error messages
+        errors = self.default_error_messages.copy()
+        if &#x27;error_messages&#x27; in kwargs:
+            errors.update(kwargs[&#x27;error_messages&#x27;])
+        localize = kwargs.get(&#x27;localize&#x27;, False)
+
+        #set integers for question
+        x = randint(start_int, end_int)
+        y = randint(start_int, end_int)
+
+        #avoid negatives
+        if y &gt; x:
+            x, y = y, x
+
+        #set up question
+        operator = choice(&#x27;+,-,*&#x27;.split(&#x27;,&#x27;))
+        question = &#x27;%i %s %i&#x27; % (x, operator, y)
+
+        #make multiplication operator more human-readable
+        operator_for_label = &#x27;&amp;times;&#x27; if operator == &#x27;*&#x27; else operator
+
+        #set label for field
+        kwargs[&#x27;label&#x27;] = mark_safe(&#x27;What is %i %s %i&#x27; % (x, operator_for_label, y))
+
+        #hash answer and set initial value of form
+        hashed_answer = sha_constructor(settings.SECRET_KEY + \
+            question).hexdigest() + hexlify(question)
+        kwargs[&#x27;initial&#x27;] = &#x27;%s|%s&#x27; % (&#x27;&#x27;, hashed_answer)
+
+        #set fields
+        fields = (
+            IntegerField(min_value=0, localize=localize),
+            CharField(max_length=255)
+        )
+        super(MathCaptchaField, self).__init__(fields, *args, **kwargs)
+
+    def compress(self, data_list):
+        &quot;&quot;&quot;Compress takes the place of clean with MultiValueFields&quot;&quot;&quot;
+        if data_list:
+            answer = data_list[0]
+            #unhash and eval question. Compare to answer.
+            unhashed_answer = eval(unhexlify(data_list[1][40:]))
+            if answer != unhashed_answer:
+                raise ValidationError(u&#x27;Please check your math and try again.&#x27;)
+            return answer
+        return None
+
+
+###
+Example usage:
+
+from django import forms
+from math_captcha_field import MathCaptchaField
+
+class ContactForm(forms.Form):
+    name = forms.CharField(max_length=75)
+    #...
+    captcha = MathCaptchaField(required=True)
+
+`Optionally, MathCaptchaField has parameters for
+the starting and ending integers for the range of
+random numbers to select from. Defaults are:
+start_int=10, end_int=10.`</pre>

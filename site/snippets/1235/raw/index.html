@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1235</title>
+<pre>class CookielessSessionPreMiddleware(object):
+    def process_request(self, request):
+        if not request.COOKIES.has_key(&#x27;sessionid&#x27;):
+            value = None
+            if hasattr(request, &#x27;POST&#x27;) and request.POST.has_key(&#x27;sessionid&#x27;):
+                value = request.POST[&#x27;sessionid&#x27;]
+            elif hasattr(request, &#x27;GET&#x27;) and request.GET.has_key(&#x27;sessionid&#x27;):
+                value = request.GET[&#x27;sessionid&#x27;]
+            if value:
+                request.COOKIES[&#x27;sessionid&#x27;] = value
+
+class CookielessSessionPosMiddleware(object):
+    def __init__(self):
+        self._re_links = re.compile(&#x27;&lt;a([^&gt;]*)href=&quot;(/[^&quot;]*)&quot;([^&gt;]*)&gt;&#x27;, re.I)
+        self._re_forms = re.compile(&#x27;&lt;/form&gt;&#x27;, re.I)
+        self._re_endbody = re.compile(&#x27;&lt;body&#x27;, re.I)
+
+    def _prepare_url(self, url):
+        patt = None
+        if url.find(&#x27;?&#x27;) == -1:
+            if url.endswith(&#x27;/&#x27;):
+                patt = &#x27;%s?&#x27;
+            else:
+                patt = &#x27;%s/?&#x27;
+        else:
+            patt = &#x27;%s&amp;&#x27;
+        return patt % (url,)
+
+    def process_response(self, request, response):
+        if request.COOKIES.has_key(&#x27;sessionid&#x27;) and request.user.is_authenticated():
+            response.delete_cookie(&#x27;sessionid&#x27;)
+            sessionid = request.COOKIES[&#x27;sessionid&#x27;]
+            if type(response) is HttpResponseRedirect:
+                return HttpResponseRedirect(&#x27;/?sessionid=%s&#x27; % (sessionid,))
+
+            # Fix the links
+            new_url = lambda m: &#x27;&lt;a%shref=&quot;%ssessionid=%s&quot;%s&gt;&#x27; % \
+                (m.group(1), self._prepare_url(m.group(2)), sessionid,
+                 m.group(3))
+            response.content = self._re_links.sub(new_url, response.content)
+
+            # Add a hidden input to every form with the sessionid
+            repl_form = &#x27;&lt;input type=&quot;hidden&quot; name=&quot;sessionid&quot; value=&quot;%s&quot; /&gt;&#x27; + \
+                &#x27;&lt;/form&gt;&#x27;
+            repl_form = repl_form % (sessionid,)
+            response.content = self._re_forms.sub(repl_form, response.content)
+
+            # Add the sessionid as a javascript variable to the end of the
+            # document
+            repl_endbody = &#x27;&lt;script type=&quot;text/javascript&quot;&gt;&#x27; + \
+                &#x27;var sessionid = \&#x27;%s\&#x27;;&lt;/script&gt;&lt;body&#x27;
+            repl_endbody = repl_endbody % (sessionid,)
+            response.content = self._re_endbody.sub(repl_endbody, response.content)
+            return response
+        else:
+            return response</pre>

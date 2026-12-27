@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Automatically slugify slug fields in your models</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Automatically slugify slug fields in your models</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Automatically slugify slug fields in your models</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/Aliquip/">Aliquip</a></dd>
+    <dt>Posted:</dt>
+    <dd>March 10, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>Pre .96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/slug/">slug</a> <a href="/tags/dispatcher/">dispatcher</a> <a href="/tags/events/">events</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>3 (after 3 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/98/download.txt" download="98.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/98/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p><em>I suppose I'm kind of stubborn, but I prefer to use underscores to replace spaces and other characters. Of course, that shouldn't hold you back from using the build-in slugify filter :)</em>
+</p>
+<p><strong> Forcing the slug to use ASCII equivalents: </strong>
+</p>
+<p>Transforming titles like "Äës" to slugs like "aes" was kind of a trial and error job. It now works for me. I hope <code>_string_to_slug(s):</code> proves a rather stable solution. Yet the worst-case scenario is that such characters are lost, I guess that is acceptable.
+</p>
+<p>Other ways of dealing with this problem can be found at <a href="http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/251871">Latin1 to ASCII at Activestate</a> or in the comments below.
+</p>
+<p><strong>How to use:</strong>
+</p>
+<p>The slug fields in your model must have prepopulate_from set, the fields specified in it are used to build the slug.
+</p>
+<p>To prevent duplicates, a number is added to the slug if the slug already exists for the current field in another, previous, object. I guess there should be a cleaner way to distinguish between creating a new db entry or updating an existing one, sadly, the db back-end is kind of a black-box to me. At least this works ;)
+</p>
+<p>I choose not to alter the slug on an update to keep urls more bookmarkable. You could even extend this further by only updating the slug field if it hasn't been assigned a value.
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81</pre></td><td class="code"><div class="highlight"><pre><span class="k">import</span> <span class="nn">re</span>
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">models</span>
+
+<span class="k">class</span> <span class="nc">SlugNotCorrectlyPrePopulated</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span> 
+    <span class="k">pass</span> 
+
+<span class="k">def</span> <span class="nf">_string_to_slug</span><span class="p">(</span><span class="n">s</span><span class="p">):</span>    
+    <span class="n">raw_data</span> <span class="o">=</span> <span class="n">s</span>
+    <span class="c"># normalze string as proposed on http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/251871</span>
+    <span class="c"># by Aaron Bentley, 2006/01/02</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">import</span> <span class="nn">unicodedata</span>        
+        <span class="n">raw_data</span> <span class="o">=</span> <span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s">&#39;NFKD&#39;</span><span class="p">,</span> <span class="n">raw_data</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s">&#39;utf-8&#39;</span><span class="p">,</span> <span class="s">&#39;replace&#39;</span><span class="p">))</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;ascii&#39;</span><span class="p">,</span> <span class="s">&#39;ignore&#39;</span><span class="p">)</span>
+    <span class="k">except</span><span class="p">:</span>
+        <span class="k">pass</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s">r&#39;[^a-z0-9-]+&#39;</span><span class="p">,</span> <span class="s">&#39;_&#39;</span><span class="p">,</span> <span class="n">raw_data</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s">&#39;_&#39;</span><span class="p">)</span>
+    
+<span class="c"># as proposed by Archatas (http://www.djangosnippets.org/users/Archatas/)</span>
+<span class="k">def</span> <span class="nf">_get_unique_value</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">proposal</span><span class="p">,</span> <span class="n">field_name</span><span class="o">=</span><span class="s">&quot;slug&quot;</span><span class="p">,</span> <span class="n">instance_pk</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">separator</span><span class="o">=</span><span class="s">&quot;-&quot;</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Returns unique string by the proposed one.</span>
+<span class="sd">    Optionally takes:</span>
+<span class="sd">    * field name which can  be &#39;slug&#39;, &#39;username&#39;, &#39;invoice_number&#39;, etc.</span>
+<span class="sd">    * the primary key of the instance to which the string will be assigned.</span>
+<span class="sd">    * separator which can be &#39;-&#39;, &#39;_&#39;, &#39; &#39;, &#39;&#39;, etc.</span>
+<span class="sd">    By default, for proposal &#39;example&#39; returns strings from the sequence:</span>
+<span class="sd">        &#39;example&#39;, &#39;example-2&#39;, &#39;example-3&#39;, &#39;example-4&#39;, ...</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">instance_pk</span><span class="p">:</span>
+        <span class="n">similar_ones</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="o">**</span><span class="p">{</span><span class="n">field_name</span> <span class="o">+</span> <span class="s">&quot;__startswith&quot;</span><span class="p">:</span> <span class="n">proposal</span><span class="p">})</span><span class="o">.</span><span class="n">exclude</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">instance_pk</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">field_name</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">similar_ones</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="o">**</span><span class="p">{</span><span class="n">field_name</span> <span class="o">+</span> <span class="s">&quot;__startswith&quot;</span><span class="p">:</span> <span class="n">proposal</span><span class="p">})</span><span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">field_name</span><span class="p">)</span>
+    <span class="n">similar_ones</span> <span class="o">=</span> <span class="p">[</span><span class="n">elem</span><span class="p">[</span><span class="n">field_name</span><span class="p">]</span> <span class="k">for</span> <span class="n">elem</span> <span class="ow">in</span> <span class="n">similar_ones</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">proposal</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">similar_ones</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">proposal</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">numbers</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">similar_ones</span><span class="p">:</span>
+            <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="s">r&#39;^</span><span class="si">%s%s</span><span class="s">(\d+)$&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">proposal</span><span class="p">,</span> <span class="n">separator</span><span class="p">),</span> <span class="n">value</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">match</span><span class="p">:</span>
+                <span class="n">numbers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mf">1</span><span class="p">)))</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">numbers</span><span class="p">)</span><span class="o">==</span><span class="mf">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;</span><span class="si">%s%s</span><span class="s">2&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">proposal</span><span class="p">,</span> <span class="n">separator</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">largest</span> <span class="o">=</span> <span class="n">sorted</span><span class="p">(</span><span class="n">numbers</span><span class="p">)[</span><span class="o">-</span><span class="mf">1</span><span class="p">]</span>
+            <span class="k">return</span> <span class="s">&quot;</span><span class="si">%s%s%d</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">proposal</span><span class="p">,</span> <span class="n">separator</span><span class="p">,</span> <span class="n">largest</span> <span class="o">+</span> <span class="mf">1</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">_get_fields_and_data</span><span class="p">(</span><span class="n">model</span><span class="p">):</span>
+    <span class="n">opts</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_meta</span>
+    <span class="n">slug_fields</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">opts</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">models</span><span class="o">.</span><span class="n">SlugField</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">f</span><span class="o">.</span><span class="n">prepopulate_from</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">SlugNotCorrectlyPrePopulated</span> <span class="p">,</span> <span class="s">&quot;Slug for </span><span class="si">%s</span><span class="s"> is not prepopulated&quot;</span> <span class="o">%</span> <span class="n">f</span><span class="o">.</span><span class="n">name</span>
+            <span class="n">prepop</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">f</span><span class="o">.</span><span class="n">prepopulate_from</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="n">SlugNotCorrectlyPrePopulated</span> <span class="p">,</span> <span class="s">&quot;Slug for </span><span class="si">%s</span><span class="s"> is to be prepopulated from </span><span class="si">%s</span><span class="s">, yet </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s"> does not exist&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="p">,</span> <span class="n">n</span> <span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">model</span><span class="p">),</span> <span class="n">n</span><span class="p">)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">prepop</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">n</span><span class="p">))</span>
+            <span class="n">slug_fields</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">f</span> <span class="p">,</span> <span class="s">&quot;_&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">prepop</span><span class="p">)])</span>
+    <span class="k">return</span> <span class="n">slug_fields</span>
+    
+<span class="k">def</span> <span class="nf">slugify</span><span class="p">(</span><span class="n">sender</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="n">signal</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>    
+    <span class="k">for</span> <span class="n">slugs</span> <span class="ow">in</span> <span class="n">_get_fields_and_data</span><span class="p">(</span><span class="n">instance</span><span class="p">):</span>    
+        <span class="n">original_slug</span> <span class="o">=</span> <span class="n">_string_to_slug</span><span class="p">(</span><span class="n">slugs</span><span class="p">[</span><span class="mf">1</span><span class="p">])</span>
+        <span class="n">slug</span> <span class="o">=</span> <span class="n">original_slug</span>
+        <span class="n">ct</span> <span class="o">=</span> <span class="mf">0</span><span class="p">;</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c"># See if object is new</span>
+            <span class="c"># To prevent altering urls, don&#39;t update slug on existing objects</span>
+            <span class="n">sender</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">instance</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">())</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="n">slug</span> <span class="o">=</span> <span class="n">_get_unique_value</span><span class="p">(</span><span class="n">instance</span><span class="o">.</span><span class="n">__class__</span><span class="p">,</span> <span class="n">slug</span><span class="p">,</span> <span class="n">slugs</span><span class="p">[</span><span class="mf">0</span><span class="p">]</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">separator</span><span class="o">=</span><span class="s">&quot;_&quot;</span><span class="p">)</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="n">slugs</span><span class="p">[</span><span class="mf">0</span><span class="p">]</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">slug</span><span class="p">)</span>
+
+
+<span class="c"># ===========================</span>
+<span class="c"># To attach it to your model:</span>
+<span class="c"># ===========================</span>
+<span class="c">#</span>
+<span class="c"># dispatcher.connect(_package_.slugify, signal=signals.pre_save, sender=_your_model_)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c94" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Archatas/">Archatas</a> (on March 11, 2007):</dt>
+          <dd class="px-2 pt-2"><p>The problem with your code is that it accesses the database as many times as a number of existing slugs with the same beginning. For example, if there are 100 objects created by different users and called "test", "test_1", ... "test_99", then 101 DB queries will be performed to get the next free slug. Other not-nice-to-have feature is that numbering starts from 0 (is not humanized).</p>
+<p>I suggest you to integrate the call of the following more generic function for getting the unique value for the slug:</p>
+<pre><code>import re
+
+def get_unique_value(model, proposal, field_name="slug", instance_pk=None, separator="-"):
+    """ Returns unique string by the proposed one.
+    Optionally takes:
+    * field name which can  be 'slug', 'username', 'invoice_number', etc.
+    * the primary key of the instance to which the string will be assigned.
+    * separator which can be '-', '_', ' ', '', etc.
+    By default, for proposal 'example' returns strings from the sequence:
+        'example', 'example-2', 'example-3', 'example-4', ...
+    """
+    if instance_pk:
+        similar_ones = model.objects.filter(**{field_name + "__startswith": proposal}).exclude(pk=instance_pk).values(field_name)
+    else:
+        similar_ones = model.objects.filter(**{field_name + "__startswith": proposal}).values(field_name)
+    similar_ones = [elem[field_name] for elem in similar_ones]
+    if proposal not in similar_ones:
+        return proposal
+    else:
+        numbers = []
+        for value in similar_ones:
+            match = re.match(r'^%s%s(\d+)$' % (proposal, separator), value)
+            if match:
+                numbers.append(int(match.group(1)))
+        if len(numbers)==0:
+            return "%s%s2" % (proposal, separator)
+        else:
+            largest = sorted(numbers)[-1]
+            return "%s%s%d" % (proposal, separator, largest + 1)
+</code></pre>
+<p>I could create a new snippet for that, but I think it's more useful to have it here in one place.</p>
+<p>Example usage:</p>
+<pre><code>from django.contrib.auth.models import User
+from myapp.models import Page
+unique_username = get_unique_value(User, "john_smith", field_name="username", separator="_")
+unique_slug = get_unique_value(Page, "about-me")
+</code></pre>
+          <p class="px-2"><a href="#c94">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c96" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Aliquip/">Aliquip</a> (on March 11, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Thanks, you're absolutely right. I never was overly concerned with performance as I required my titles to be unique anyways, but of course, the less db access the better ;)</p>
+<p>As for starting numbering at two, thus counting the first unnumbered slug.. That's something I never even considered, I just avoided to start numbering at zero.. Again, as there is already an unnumbered no 1, this might be the preferable way to deal with it ;) A shame I didn't think of that earlier, now I already have about 1200 potential articles inhumanly slugified(though I doubt more that 5 slugs actually overlap, thus no real problem) :)</p>
+          <p class="px-2"><a href="#c96">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c107" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ubernostrum/">ubernostrum</a> (on March 13, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Also, on the subject of underscores versus hyphens: Google will treat a hyphen in a URL as a word separator, but not an underscore, which means that hyphenated slugs tend to yield better search placement.</p>
+          <p class="px-2"><a href="#c107">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c224" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Ciantic/">Ciantic</a> (on April 30, 2007):</dt>
+          <dd class="px-2 pt-2"><p>I can't get this work with newforms, with oldforms it works just fine. But apparently newforms dispatching or something, makes all my slugs contain unicode stuff and the slugifier above does not work on duplicate cases and throws just IntegrityError... </p>
+<p>e.g. if I print (for debugging demonstration) <code>slugs[1]</code> variable at the slugify function defined in snippet above I get <code>u'Jyv\xe4skyl\xe4'</code> but if I try to edit this thing from the admin (that is still oldforms) I get <code>'Jyv\xc3\xa4skyl\xc3\xa4'</code> and it works.</p>
+<p>To try out this error, try to save something with the <code>form.save()</code> and with duplicate key.</p>
+          <p class="px-2"><a href="#c224">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c225" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Ciantic/">Ciantic</a> (on April 30, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Here is the fix:</p>
+<pre><code>    if type(raw_data) == type(u''):
+        raw_data = unicodedata.normalize('NFKD', raw_data).encode('ascii', 'ignore')
+    else:
+        # Just for oldforms:
+        raw_data = unicodedata.normalize('NFKD', raw_data.decode('utf-8', 'replace')).encode('ascii', 'ignore')
+</code></pre>
+<p>This fix is neccessary to make it work with old- and newforms at the sametime (like admin)... (it was not working with newforms.)</p>
+          <p class="px-2"><a href="#c225">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

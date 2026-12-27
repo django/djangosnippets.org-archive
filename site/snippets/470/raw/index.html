@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 470</title>
+<pre>import elementtree.ElementTree as ET
+import urllib, mechanize
+from datetime import datetime
+from decimal import Decimal
+import md5
+
+# -*- coding: iso-8859-15 -*-
+&quot;&quot;&quot; Clase para comunicarse con DivShare basado en http://www.divshare.com/integrate/api&quot;&quot;&quot;
+
+API_URL = &#x27;http://www.divshare.com/api/&#x27;
+
+class DivShareFile:
+    id=None
+    name=&quot;&quot;
+    description=&quot;&quot;
+    size=Decimal(&quot;0.0&quot;)
+    downloads=0
+    last_download=None
+    uploadDate=None
+    folderName=&quot;&quot;
+    folderId=0
+
+    def __str__( self):
+        return &quot;%s - Id:%s&quot; % (self.name,self.id)
+
+class DivShareFolder:
+    id=None
+    name=&quot;&quot;
+
+    def __str__( self):
+        return &quot;%s - Id:%s&quot; % (self.name,self.id)
+
+class DivShareApi:
+    def __init__(self,key, secret, session_key=&#x27;&#x27;):
+        self.key = key
+        self.secret = secret
+        self.session_key = session_key
+        self.IsLogged = False
+        self._lastXml = None
+        
+    def get_last_response(self):
+        &#x27;&#x27;&#x27;
+        For debugging. Use ET.dump(xml) to print it
+        &#x27;&#x27;&#x27;
+        return self._lastXml
+
+
+    def _create_signature(self,params):
+        &#x27;&#x27;&#x27;
+        Encode the signature for api calls
+        &#x27;&#x27;&#x27;
+        #Must be alphabetical
+        keys = params.keys()
+        keys.sort()
+        
+        signature = self.secret+self.session_key
+        
+        for key in keys:
+            if not(key in &#x27;api_key, api_session_key, method, api_sig&#x27;):
+                if params[key]&lt;&gt;None:
+                    signature = signature + &quot;%s%s&quot; % (key,params[key])
+        
+        return md5.new(signature).hexdigest()
+
+    def _get_files(self,xml):
+        &#x27;&#x27;&#x27;
+        Get the files in a nice list
+        &#x27;&#x27;&#x27;
+        files = []
+        
+        for file in xml.getiterator(&quot;file&quot;):
+            theFile = DivShareFile()
+            
+            theFile.id =  file.find(&#x27;file_id&#x27;).text
+            theFile.name = file.find(&#x27;file_name&#x27;).text
+            theFile.description = file.find(&#x27;file_description&#x27;).text
+            theFile.size = Decimal(file.find(&#x27;file_size&#x27;).text)
+            
+            theFile.downloads = int(file.find(&#x27;downloads&#x27;).text)
+            theFile.last_download = datetime.utcfromtimestamp(int(file.find(&#x27;last_downloaded_at&#x27;).text))
+            theFile.uploadDate = datetime.utcfromtimestamp(int(file.find(&#x27;uploaded_at&#x27;).text))
+            
+            theFile.folderName = file.find(&#x27;folder_title&#x27;).text
+            theFile.folderId = int(file.find(&#x27;folder_id&#x27;).text)
+            
+            files.append(theFile)
+        
+        return files
+    
+    def  _postData(self,method,TheParams={}):
+        &#x27;&#x27;&#x27;
+        POST the data and get the info back.
+        &#x27;&#x27;&#x27;
+        br = mechanize.Browser()
+        
+        api_id=&quot;&quot;
+        
+        params={}
+        
+        for key,value in TheParams.iteritems():
+            if value&lt;&gt;None:
+                params[key]=value
+
+        params[&#x27;api_key&#x27;] = self.key
+        params[&#x27;method&#x27;] = method
+        
+        if self.IsLogged:
+            #This must not be urlencode...
+            api_id = &#x27;api_session_key=&#x27; + self.session_key + &#x27;&amp;api_sig=&#x27; + self._create_signature(params)+&#x27;&amp;&#x27;
+
+        data = api_id + urllib.urlencode(params)
+        
+        self._lastXml = br.open(API_URL, data)
+        
+        xml =  ET.parse(self._lastXml)
+        
+        #Informar de inmediato de los errores internos
+        if xml.find(&#x27;error&#x27;)&lt;&gt;None:
+            raise xml.find(&#x27;error&#x27;).text
+        
+        return xml
+    
+    def login(self,email,pwd):
+        &#x27;&#x27;&#x27;
+        Logs in, and sets the api_session_key for internal use.
+        &#x27;&#x27;&#x27;
+
+        res = self._postData(&#x27;login&#x27;,{&#x27;user_email&#x27;: email,&#x27;user_password&#x27;:pwd})
+        
+        api_key = res.find(&#x27;api_session_key&#x27;)
+        
+        if api_key is None:
+            raise res.find(&#x27;error&#x27;).text
+        else:
+            self.session_key = api_key.text
+            self.IsLogged = True
+
+        return self.session_key 
+    
+    def logout(self):
+        &#x27;&#x27;&#x27;Logged out on successs, and deletes the current session key&#x27;&#x27;&#x27;
+        res = self._postData(&#x27;logout&#x27;)
+        self.session_key=None
+        
+
+    def get_user_files(self,limit=50,offset=0):
+        &#x27;&#x27;&#x27;
+        Gets all the files assigned to the logged in user
+        limit sets the max number of files returned
+        Use offset for pagination -- for example, page 2 has an offset of 10 and a limit of 10
+        &#x27;&#x27;&#x27;
+        
+        return self._get_files(self._postData(&#x27;get_user_files&#x27;,{&#x27;limit&#x27;:limit,&#x27;offset&#x27;:offset}))
+    
+    def get_folder_files(self,folder_id,limit=50,offset=0):
+        &#x27;&#x27;&#x27;
+        Gets all the files in a folder owned by the logged in user
+        &#x27;&#x27;&#x27;
+        return self._get_files(self._postData(&#x27;get_folder_files&#x27;,{&#x27;folder_id&#x27;:folder_id,&#x27;limit&#x27;:limit,&#x27;offset&#x27;:offset}))
+
+    def get_user_info(self):
+        &#x27;&#x27;&#x27;
+        Gets user e-mail and first name. May add more info to this response in the future.
+        &#x27;&#x27;&#x27;
+        xml = self._postData(&#x27;get_user_info&#x27;).find(&quot;user_info&quot;)
+        
+        return {&#x27;userName&#x27;:xml.find(&#x27;user_fname&#x27;).text,&#x27;userMail&#x27;:xml.find(&#x27;user_email&#x27;).text}
+    
+    def get_upload_ticket(self):
+        &#x27;&#x27;&#x27;
+        Returns an upload ticket, which must then be inserted into the upload form.
+        &#x27;&#x27;&#x27;
+        xml = self._postData(&#x27;get_upload_ticket&#x27;).find(&quot;upload_ticket&quot;)
+        
+        return xml.text
+
+if __name__ == &#x27;__main__&#x27;:
+    divShare = DivShareApi(&#x27;YOUR-KEY&#x27;,&#x27;YOUR-SECRET&#x27;)
+    
+    print &quot;Loging....&quot;
+    
+    print divShare.login(&#x27;mamcx@elmalabarista.com&#x27;,&#x27;pinkycerebro&#x27;)
+    
+    print &quot;Get all files...&quot;
+    files =divShare.get_user_files()
+    for file in files:
+        print file
+    
+    print &quot;Get files of a folder...&quot;
+    files =divShare.get_folder_files(203635)
+    for file in files:
+        print file
+    
+    print &quot;New upload ticket...&quot;
+    print divShare.get_upload_ticket()
+    
+    print &quot;User info...&quot;
+    print divShare.get_user_info()
+    
+    print &quot;Logout&quot;
+    divShare.logout()
+</pre>

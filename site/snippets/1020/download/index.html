@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1020</title>
+<pre>from django.template import loader, RequestContext
+from django.http import Http404, HttpResponse
+from django.core.paginator import ObjectPaginator, InvalidPage
+from django.core.exceptions import ObjectDoesNotExist
+import StringIO
+import ho.pisa as pisa
+
+def object_list(request, queryset, paginate_by=None, page=None,
+        allow_empty=False, template_name=None, template_loader=loader,
+        extra_context=None, context_processors=None, template_object_name=&#x27;object&#x27;,
+        mimetype=None):
+    &quot;&quot;&quot;
+    Builds PDF document from generic list of objects.
+
+    Templates: ``&lt;app_label&gt;/&lt;model_name&gt;_list.html``
+    Context:
+        object_list
+            list of objects
+        is_paginated
+            are the results paginated?
+        results_per_page
+            number of objects per page (if paginated)
+        has_next
+            is there a next page?
+        has_previous
+            is there a prev page?
+        page
+            the current page
+        next
+            the next page
+        previous
+            the previous page
+        pages
+            number of pages, total
+        hits
+            number of objects, total
+        last_on_page
+            the result number of the last of object in the
+            object_list (1-indexed)
+        first_on_page
+            the result number of the first object in the
+            object_list (1-indexed)
+    &quot;&quot;&quot;
+    if extra_context is None: extra_context = {}
+    queryset = queryset._clone()
+    if paginate_by:
+        paginator = ObjectPaginator(queryset, paginate_by)
+        if not page:
+            page = request.GET.get(&#x27;page&#x27;, 1)
+        try:
+            page = int(page)
+            object_list = paginator.get_page(page - 1)
+        except (InvalidPage, ValueError):
+            if page == 1 and allow_empty:
+                object_list = []
+            else:
+                raise Http404
+        c = RequestContext(request, {
+            &#x27;%s_list&#x27; % template_object_name: object_list,
+            &#x27;is_paginated&#x27;: paginator.pages &gt; 1,
+            &#x27;results_per_page&#x27;: paginate_by,
+            &#x27;has_next&#x27;: paginator.has_next_page(page - 1),
+            &#x27;has_previous&#x27;: paginator.has_previous_page(page - 1),
+            &#x27;page&#x27;: page,
+            &#x27;next&#x27;: page + 1,
+            &#x27;previous&#x27;: page - 1,
+            &#x27;last_on_page&#x27;: paginator.last_on_page(page - 1),
+            &#x27;first_on_page&#x27;: paginator.first_on_page(page - 1),
+            &#x27;pages&#x27;: paginator.pages,
+            &#x27;hits&#x27; : paginator.hits,
+        }, context_processors)
+    else:
+        c = RequestContext(request, {
+            &#x27;%s_list&#x27; % template_object_name: queryset,
+            &#x27;is_paginated&#x27;: False
+        }, context_processors)
+        if not allow_empty and len(queryset) == 0:
+            raise Http404
+    for key, value in extra_context.items():
+        if callable(value):
+            c[key] = value()
+        else:
+            c[key] = value
+    if not template_name:
+        model = queryset.model
+        template_name = &quot;%s/%s_list.html&quot; % (model._meta.app_label, model._meta.object_name.lower())
+    t = template_loader.get_template(template_name)
+    html = t.render(c)
+    result = StringIO.StringIO()
+    pdf = pisa.pisaDocument(StringIO.StringIO(html), result, encoding=&#x27;UTF-8&#x27;)
+    if not pdf.err:
+        return HttpResponse(result.getvalue(), mimetype=&#x27;application/pdf&#x27;)
+    else:
+        raise Http404
+
+def object_detail(request, queryset, object_id=None, slug=None,
+        slug_field=None, template_name=None, template_name_field=None,
+        template_loader=loader, extra_context=None,
+        context_processors=None, template_object_name=&#x27;object&#x27;,
+        mimetype=None):
+    &quot;&quot;&quot;
+    Builds PDF document from generic detail of an object.
+
+    Templates: ``&lt;app_label&gt;/&lt;model_name&gt;_detail.html``
+    Context:
+        object
+            the object
+    &quot;&quot;&quot;
+    if extra_context is None: extra_context = {}
+    model = queryset.model
+    if object_id:
+        queryset = queryset.filter(pk=object_id)
+    elif slug and slug_field:
+        queryset = queryset.filter(**{slug_field: slug})
+    else:
+        raise AttributeError, &quot;Generic detail view must be called with either an object_id or a slug/slug_field.&quot;
+    try:
+        obj = queryset.get()
+    except ObjectDoesNotExist:
+        raise Http404, &quot;No %s found matching the query&quot; % (model._meta.verbose_name)
+    if not template_name:
+        template_name = &quot;%s/%s_detail.html&quot; % (model._meta.app_label, model._meta.object_name.lower())
+    if template_name_field:
+        template_name_list = [getattr(obj, template_name_field), template_name]
+        t = template_loader.select_template(template_name_list)
+    else:
+        t = template_loader.get_template(template_name)
+    c = RequestContext(request, {
+        template_object_name: obj,
+    }, context_processors)
+    for key, value in extra_context.items():
+        if callable(value):
+            c[key] = value()
+        else:
+            c[key] = value
+    t = template_loader.get_template(template_name)
+    html = t.render(c)
+    result = StringIO.StringIO()
+    pdf = pisa.pisaDocument(StringIO.StringIO(html), result, encoding=&#x27;UTF-8&#x27;)
+    if not pdf.err:
+        return HttpResponse(result.getvalue(), mimetype=&#x27;application/pdf&#x27;)
+    else:
+        raise Http404
+    return response</pre>

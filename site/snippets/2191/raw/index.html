@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2191</title>
+<pre>&quot;&quot;&quot;
+_FROM / _TO will define the email delivery settings.
+Code can be easily adapted to use the values from settings.py.
+The next revision will include this
+&quot;&quot;&quot;
+_FROM = &#x27;My Errors &lt;errors@example.com&gt;&#x27;
+_TO = &#x27;me@example.com&#x27;
+
+&quot;&quot;&quot;
+ReportBug() allows you to send exception details to you, via email, but with
+far more detail than the default. It uses the base function for the traceback
+used by the Debug mode on Django.
+
+This is a first revision, so the emails have no decent styling, but it works,
+and shows scope on each stack. 
+
+It will automatically generate a random serial number per error, so you can track them
+in your favourite bug tracker. It also has support for you to pass it a request variable,
+so the mail would also contain request/response context. Again, i&#x27;m gonna look into doing
+this manually in the future.
+
+Hope this helps!
+
+Mwah.
+
+Cal Leeming
+cal [at] simplicitymedialtd.co.uk
+Simplicity Media Ltd
+&quot;&quot;&quot;
+
+try:
+    lol = 4
+    raise Exception, &quot;test&quot;
+except:
+    ReportBug()
+    raise
+
+def ReportBug(request=None, serno=None):
+    try:
+        import sys
+        import traceback
+        import os
+
+        # Mail the admins with the error
+        exc_info = sys.exc_info()
+
+        if exc_info:
+            _file, _line, _func, _line = traceback.extract_tb(exc_info[2])[0]
+            _file = os.path.basename(_file)
+
+        else:
+            _file, _line, _func, _line = (None, None, None, None)
+
+
+        # Check if we have a serno
+        if not serno:
+            from hashlib import md5
+            import random
+            serno = md5()
+            serno.update(str(random.random()))
+            serno = serno.hexdigest()
+
+        # When DEBUG is False, send an error message to the admins.
+        subject = &#x27;Exception in %s (line %s) (ID: %s)&#x27; % (
+            _file,
+            _line,
+            serno
+        )
+
+        message = &#x27;Traceback:\n%s\n\n&#x27; % (&#x27;\n&#x27;.join(traceback.format_exception(*exc_info)),)
+
+        import sys
+        from django.views.debug import ExceptionReporter
+        from django.http import HttpRequest
+        from django.conf import settings
+        from django.core.mail import EmailMultiAlternatives
+        if not request:
+            h = HttpRequest()
+            h.META[&#x27;SERVER_NAME&#x27;] = &#x27;FAKE&#x27;
+            h.META[&#x27;SERVER_PORT&#x27;] = &#x27;80&#x27;
+        else:
+            h = request
+            
+        exp = sys.exc_info()
+        t = ExceptionReporter(h, *exp)
+
+        subject, from_email, to = &#x27;[Django] %s&#x27;%(str(exp[1])), _FROM, _TO
+        text_content = message
+        html_content = t.get_traceback_html()
+        msg = EmailMultiAlternatives(subject, text_content, from_email, [to])
+        msg.attach_alternative(html_content, &quot;text/html&quot;)
+        msg.send()
+
+    except Exception, e:
+        mail_admins(&quot;SERIOUS ERROR&quot;, &quot;Not sure what happened.. %s&quot;%str(e), fail_silently=True)
+</pre>

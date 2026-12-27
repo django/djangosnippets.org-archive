@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10900</title>
+<pre>import json
+import copy
+
+from django.utils.translation import gettext_lazy
+from django.core.serializers.json import DjangoJSONEncoder
+
+from rest_framework.response import Response
+
+# origin
+# https://djangosnippets.org/snippets/10717/
+# https://docs.djangoproject.com/en/4.0/ref/request-response/#httpresponse-object
+
+class ApiWrapperMiddleware:
+  def __init__(self, get_response):
+    self.get_response = get_response
+    
+    # One-time configuration and initialization.
+    self.pagination_response_keys = [&#x27;pag_cnt&#x27;, &#x27;pag_page_size&#x27;, &#x27;pag_cur&#x27;, &#x27;pag_next&#x27;, &#x27;pag_prev&#x27;]
+
+    self.default_response_keys = [
+      &#x27;status&#x27;, &#x27;data&#x27;, &#x27;msg&#x27;,                                          # basic custom fields
+      &#x27;detail&#x27;, &#x27;non_field_errors&#x27;,                                     # DJANGO error indicators
+      # &#x27;pag_cnt&#x27;, &#x27;pag_page_size&#x27;, &#x27;pag_cur&#x27;, &#x27;pag_next&#x27;, &#x27;pag_prev&#x27;,  # pagination fields
+    ] + self.pagination_response_keys
+
+    # I suggest using message translation map
+    self.lang_localization_map = {
+      &#x27;en-us&#x27;: {
+        &quot;internal&quot;: &quot;Internal Server Error&quot;,
+        &quot;unknown&quot;: &quot;Unknown Server Error&quot;,
+        &quot;success&quot;: &quot;Success&quot;,
+        &quot;pag_err&quot;: &quot;Have you just tried to use pagination? \
+          Make sure you&#x27;ve provided all this fileds: &quot; + &#x27;, &#x27;.join(self.pagination_response_keys),
+      },
+      &#x27;ru-ru&#x27;: {
+        &quot;internal&quot;: &quot;Сервис недоступен&quot;,
+        &quot;unknown&quot;: &quot;Сервис недоступен&quot;,
+        &quot;success&quot;: &quot;Успех&quot;,
+        &quot;pag_err&quot;: &quot;Вы хотели использовать пагинацию? \
+            Убедитесь, что верно указали все следующие поля: &quot; + &#x27;, &#x27;.join(self.pagination_response_keys),
+      }
+    }
+
+    # probably you may like to use LANGUAGE_CODE from settings
+    # than import it here and there from common config to
+    # resolve cycle dependency
+    self.LANGUAGE_CODE = &#x27;ru-ru&#x27;
+
+
+    if self.LANGUAGE_CODE == None:
+      self.LANGUAGE_CODE = &#x27;en-us&#x27;
+    if self.LANGUAGE_CODE in self.lang_localization_map:
+      self.localization = self.lang_localization_map[self.LANGUAGE_CODE]
+    else:
+      print(&#x27;[ api_wrapper_middleware ]&#x27;, self.LANGUAGE_CODE,
+        &#x27;encoding is not supported. English message description is used&#x27;)
+      self.localization = self.lang_localization_map[&#x27;en-us&#x27;]
+    
+    print(&#x27;[ api_wrapper_middleware ] is active!&#x27;)
+
+  def __call__(self, request):
+    # Code to be executed for each request before
+    # the view (and later middleware) are called.
+
+    response = self.get_response(request)
+
+    # Code to be executed for each request/response after
+    # the view is called
+
+    # We need to assure if DRF Response type AND is JSON AND data is really JSON-object
+    # that might be FileResponnse or HTTPResponse from your other django-apps
+    if isinstance(response, Response):
+      print(&#x27;[ api_wrapper_middleware ] [C-T]:&#x27;,response.get(&#x27;Content-Type&#x27;))
+
+      # __ response.get(&#x27;Content-Type&#x27;) __ usually looks like for DRF: __ application/json; charset=utf-8 __
+      if response.get(&#x27;Content-Type&#x27;).lower().find(&#x27;application/json&#x27;) != -1 and \
+          isinstance(response.data, dict):
+        print(&#x27;[ api_wrapper_middleware ] FOUND JSON!!!&#x27;)
+        try:
+          response_data = self.render_response(response)
+          response.data = response_data
+          response.content = json.dumps(response_data, cls=DjangoJSONEncoder)
+        except Exception as e:
+          print(&#x27;[ api_wrapper_middleware ] [ERROR]&#x27;, e)
+          pass
+  
+    else:
+      print(&#x27;[ api_wrapper_middleware ] ignored&#x27;)
+    return response
+
+  def render_response(self, response):
+    &quot;&quot;&quot;
+    function to fixed the response API following with this format:
+    
+    __Default Response Structure__
+
+    [1] success single
+        {
+          &quot;status&quot;:      int64,    // &lt;http-code&gt;,
+          &quot;msg&quot;:         &quot;&quot;,       // &lt;empty on success&gt;
+          &quot;data&quot;:        object,
+        }
+
+    [2] success list
+        {
+          &quot;status&quot;:      int64,    // &lt;http-code&gt;,
+          &quot;msg&quot;:         &quot;&quot;,       // &lt;empty on success&gt;
+          &quot;data&quot;:        object[],
+
+          &quot;count&quot;:       int64,
+          &quot;page_size&quot;:   int64,
+          &quot;cur_page&quot;:    int64,
+          &quot;next&quot;:        int64,   // &lt;cur_page + 1 or so&gt;,
+          &quot;prev&quot;:        null,
+        }
+
+    [3] failed
+        {
+          &quot;status&quot;:      int64,    // &lt;http-code&gt; 4** and 5**,
+          &quot;msg&quot;:         string,   // &lt;The error message&gt;
+          &quot;data&quot;:        {},       // empty object
+        }
+    &quot;&quot;&quot;
+    data_copy = copy.deepcopy(response.data)
+
+    response_data = {
+      &#x27;data&#x27;: {},
+      &#x27;msg&#x27;: &quot;&quot;,
+      &#x27;status&#x27;: response.status_code,
+    }
+
+
+    # classic django error message propogation mechanism suggest using &#x27;detail&#x27; key
+    # https://www.django-rest-framework.org/api-guide/exceptions/#custom-exception-handling
+    # &#x27;non_field_errors&#x27; key appearce when dealing with forms 
+    # https://docs.djangoproject.com/en/4.0/ref/forms/api/#django.forms.Form.non_field_errors
+
+    # updating the response msg
+    if &#x27;detail&#x27; in data_copy:
+      response_data.update({&#x27;msg&#x27;: data_copy.get(&#x27;detail&#x27;)})
+      del data_copy[&#x27;detail&#x27;]
+
+    # this may help to display form validation error | probably it is better to do in
+    # your frontend part. I do so and I&#x27;ve commented corresponding strings
+    elif &#x27;non_field_errors&#x27; in data_copy:
+      # response_errors = &#x27;&lt;br /&gt;&#x27;.join(data_copy.get(&#x27;non_field_errors&#x27;))
+      # response_data.update({&#x27;msg&#x27;: response_errors})
+      response_data.update({&#x27;msg&#x27;: data_copy[&#x27;non_field_errors&#x27;]})
+      del data_copy[&#x27;non_field_errors&#x27;]
+
+    # store the internal errors messages. Responses with 4** and 5** codes are considered to be errors  
+    # https://en.wikipedia.org/wiki/List_of_HTTP_status_codes#1xx_informational_response
+    if response.status_code &gt;= 400:
+      response_errors_msgs = []
+      response_errors_keys = []
+
+      for (key, value) in data_copy.items():
+        # DRF places its error messages in JSON key-value pair as a value
+        # of corresponing request key field. So all key-value pairs that
+        # are not follow __Default Response Structure__ are error messages
+
+        # E.g. I performed registration with 3 fields: email (unique), login (unique) and password.
+        # When I try to register anather user with same parametres, DRF returns the following:
+        # { &quot;email&quot;: &quot;user with this email already exists.&quot; }
+        # and there is no other correct fields
+        if key not in self.default_response_keys:
+          errors = &#x27; &#x27;.join([str(v) for v in value])
+          response_errors_msgs.append(&#x27;%s: %s&#x27; % (key, errors))
+          response_errors_keys.append(key)
+
+      if len(response_errors_msgs) &gt; 0:
+        # if you want to directly display it on form, uncomment the following
+        # response_errors_msgs = &#x27;&lt;br /&gt;&#x27;.join(response_errors_msgs)
+        response_errors_msgs = &#x27;\n&#x27;.join(response_errors_msgs)
+        response_data.update({&#x27;msg&#x27;: response_errors_msgs})
+
+      # deleting the errors in the field keys.
+      # makes no sence if all the extra fields are considered as errors
+      # if len(response_errors_keys) &gt; 0:
+      #   list(map(data_copy.pop, response_errors_keys))
+
+      if not response_data.get(&#x27;msg&#x27;):
+        if response.status_code &lt; 500:
+          response_data.update({&#x27;msg&#x27;: gettext_lazy(self.localization[&#x27;unknown&#x27;])})
+        else:
+          response_data.update({&#x27;msg&#x27;: gettext_lazy(self.localization[&#x27;internal&#x27;])})
+
+    # 1** codes are information messages. I Consider data to be empty. Not so useful.
+    elif response.status_code &gt;= 100 and response.status_code &lt; 200:
+      if not response_data.get(&#x27;msg&#x27;):
+        response_data.update({&#x27;msg&#x27;: gettext_lazy(self.localization[&#x27;success&#x27;])})
+
+    # 2** and 3** codes
+    else:
+      if all([x in data_copy for x in self.pagination_response_keys]):
+        for key in self.pagination_response_keys:
+          response_data.update({key: data_copy[key]})
+          del data_copy[key]
+      elif any([x in data_copy for x in self.pagination_response_keys]):
+        err_msg = self.localization[&#x27;pag_err&#x27;]
+        print(&#x27;[ api_wrapper_middleware ]&#x27;, err_msg)
+        response_data.update({&#x27;msg&#x27;: &#x27;\n&#x27;.join([response_data.get(&#x27;msg&#x27;) + err_msg])})
+
+      response_data.update({&#x27;data&#x27;: data_copy})
+
+    return response_data</pre>

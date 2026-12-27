@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2121</title>
+<pre># your_app/temmplatetags/yourtaglib.py
+
+from django import template
+import random
+
+register = template.Library()
+
+class AnyNode(template.Node):
+    def __init__(self, options, splitter=&quot;\n&quot;):
+        self.options = options
+        self.splitter = splitter
+    def render(self, context):
+        raw_content = self.options.render(context)
+        options = raw_content.split(self.splitter)
+        clean_options = []
+        for option in options:
+            stripped = option.strip()
+            if stripped: clean_options.append(stripped)
+        if len(clean_options) == 1:
+            clean_options = clean_options[0].split(&quot;|&quot;)
+        print &quot;clean_options:&quot;, clean_options
+        return random.choice(clean_options)
+
+@register.tag(name=&quot;any&quot;)
+def do_any(parser, token):
+    &quot;&quot;&quot;
+    This tag defines an area for which options will be used at random.  Options
+    can be defined in either (but not mixed) of two ways.  Options can be
+    defined one per line.  Empty lines are ignored.  Alternatively, options can
+    be defined on ONE line, seperated by the pipe &quot;|&quot; character.  You may nest
+    options within options.  Example usage in a template:
+    
+    &lt;p&gt;
+    {% any %}
+    One day
+    Once upon a time
+    In a galaxy far, far away
+    {% endany %}
+    a young foolish {% any %}programmer|lawyer|Jedi{% endany %}
+    {% any %}
+    set out
+    began his quest
+    ran screaming 
+    {% endany %}
+    to pay his stupid tax.
+    &lt;/p&gt;
+    
+    # Possible outcomes:
+    &lt;p&gt;In a galaxy far, far away a young foolish lawyer set out to pay his stupid tax.&lt;/p&gt;
+    &lt;p&gt;One day a young foolish programmer ran screaming to pay his stupid tax.&lt;/p&gt;
+    &quot;&quot;&quot;
+    options = parser.parse( (&#x27;endany&#x27;,))
+    parser.delete_first_token()
+    return AnyNode(options)
+
+class SeedRandomizationNode(template.Node):
+    def __init__(self, variable_name):
+        self.variable_name = variable_name
+        self.seed_var = template.Variable(variable_name)
+    def render(self, context):
+        if self.variable_name == &#x27;None&#x27;:
+            random.seed()
+            return &#x27;&#x27;
+        if re.match(r&#x27;\d*$&#x27;, self.variable_name):
+            actual_seed = int(self.variable_name)
+            random.seed(actual_seed)
+            return &#x27;&#x27;
+        try:
+            actual_seed = self.seed_var.resolve(context)
+            random.seed(actual_seed)
+            return &#x27;&#x27;
+        except template.VariableDoesNotExist:
+            return &#x27;&#x27;
+@register.tag(name=&#x27;seed_randomization&#x27;)
+def do_seed_randomization(parser, token):
+    &quot;&quot;&quot;
+    If you wish to reproduce the same random selection, seed the random number
+    generator by passing any integer as the first and only parameter.  You may
+    optionally pass None to reseed using the system default (system time).:
+    
+    # seed using the primary key of a model
+    {% seed_randomization article.pk %}
+    
+    # reseed using a random number
+    {% seed_randomization None %}
+    &quot;&quot;&quot;
+    try:
+        # split_contents() knows not to split quoted strings.
+        tag_name, variable_name = token.split_contents()
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires exactly one argument&quot; % token.contents.split()[0]
+    return SeedRandomizationNode(variable_name)
+
+</pre>

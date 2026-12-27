@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: SSL / HTTPS Middleware for Redirection and href Rewriting</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>SSL / HTTPS Middleware for Redirection and href Rewriting</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">SSL / HTTPS Middleware for Redirection and href Rewriting</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/DrMeers/">DrMeers</a></dd>
+    <dt>Posted:</dt>
+    <dd>April 27, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/ssl/">ssl</a> <a href="/tags/https/">https</a> <a href="/tags/redirection/">redirection</a> <a href="/tags/href/">href</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1999/download.txt" download="1999.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1999/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>See docstrings for details. To use, add to <code>MIDDLEWARE_CLASSES</code> in <code>settings.py</code>, and in your <code>views.py</code>:
+</p>
+<ol>
+ <li>
+     <code>from path.to.this.middleware import secure</code>
+ </li>
+
+ <li>
+     Decorate SSL views with <code>@secure</code>
+ </li>
+</ol></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86</pre></td><td class="code"><div class="highlight"><pre><span class="k">from</span> <span class="nn">django.core.urlresolvers</span> <span class="k">import</span> <span class="n">resolve</span>
+<span class="k">from</span> <span class="nn">django.conf</span> <span class="k">import</span> <span class="n">settings</span>
+<span class="k">from</span> <span class="nn">django.http</span> <span class="k">import</span> <span class="n">HttpResponsePermanentRedirect</span>
+<span class="k">from</span> <span class="nn">django.contrib.sites.models</span> <span class="k">import</span> <span class="n">Site</span>
+<span class="k">import</span> <span class="nn">re</span>
+
+<span class="n">CURRENT_DOMAIN</span> <span class="o">=</span> <span class="n">Site</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">settings</span><span class="o">.</span><span class="n">SITE_ID</span><span class="p">)</span><span class="o">.</span><span class="n">domain</span>
+<span class="n">HREF_PATTERN</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">r&quot;&quot;&quot;href\s*=\s*[&quot;&#39;]([^&quot;&#39;]+)[&quot;&#39;]&quot;&quot;&quot;</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">secure</span><span class="p">(</span><span class="n">func</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Decorator for secure views. &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">_secure</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">func</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="n">_secure</span><span class="o">.</span><span class="n">is_secure</span> <span class="o">=</span> <span class="bp">True</span>
+    <span class="n">_secure</span><span class="o">.</span><span class="n">__name__</span> <span class="o">=</span> <span class="n">func</span><span class="o">.</span><span class="n">__name__</span>
+    <span class="k">return</span> <span class="n">_secure</span>
+
+<span class="k">class</span> <span class="nc">SSLMiddleware</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Redirects requests and rewrites URLs to correct HTTP/HTTPS protocol.</span>
+
+<span class="sd">    Based on use of @secure decorator above to specify HTTPS views.</span>
+
+<span class="sd">    The process_request method also intercepts insecure requests for secure</span>
+<span class="sd">    methods and vice-versa and returns a permanent HTTP redirect to the</span>
+<span class="sd">    correct URL.</span>
+
+<span class="sd">    The process_response method prepends the correct protocol and domain as</span>
+<span class="sd">    required to href attributes within HTML responses:</span>
+<span class="sd">    </span>
+<span class="sd">    - If request is secure, all absolute URLs which resolve to non-@secure</span>
+<span class="sd">      views (or begin with MEDIA_URL) will be prepended with</span>
+<span class="sd">      http://&lt;CURRENT_DOMAIN&gt;</span>
+<span class="sd">    - If request is not secure, all URLs which resolve to @secure views will</span>
+<span class="sd">      be prepended with https://&lt;CURRENT_DOMAIN&gt;</span>
+<span class="sd">    - Relative URLs and fully-qualified URLs (anything that doesn&#39;t begin with</span>
+<span class="sd">      a forward slash) is left untouched.</span>
+
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span> <span class="nf">_add_protocol</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">protocol</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">://</span><span class="si">%s%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">protocol</span><span class="p">,</span> <span class="n">CURRENT_DOMAIN</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_resolves_to_secure_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">view_func</span><span class="p">,</span> <span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">None</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">view_func</span><span class="p">,</span> <span class="s">&#39;is_secure&#39;</span><span class="p">,</span> <span class="bp">False</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_correct_protocol</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">url</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">is_secure</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">url</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">MEDIA_URL</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">url</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s">&#39;/&#39;</span><span class="p">):</span>
+                    <span class="n">url</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_add_protocol</span><span class="p">(</span><span class="s">&#39;http&#39;</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">url</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s">&#39;/&#39;</span><span class="p">):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolves_to_secure_view</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+                    <span class="n">url</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_add_protocol</span><span class="p">(</span><span class="s">&#39;http&#39;</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">url</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s">&#39;/&#39;</span><span class="p">):</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolves_to_secure_view</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+                    <span class="n">url</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_add_protocol</span><span class="p">(</span><span class="s">&#39;https&#39;</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">url</span>
+                    
+    <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Redirect request if protocol incorrect &quot;&quot;&quot;</span>
+        <span class="n">url</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_correct_protocol</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">path</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">url</span> <span class="o">!=</span> <span class="n">request</span><span class="o">.</span><span class="n">path</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">method</span> <span class="o">==</span> <span class="s">&#39;GET&#39;</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">HttpResponsePermanentRedirect</span><span class="p">(</span><span class="n">url</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">,</span> <span class="s">&#39;Cannot redirect with POSTed data&#39;</span>
+
+    <span class="k">def</span> <span class="nf">process_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Correct protocols for all href attributes within HTML responses &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="n">response</span><span class="p">[</span><span class="s">&#39;Content-Type&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s">&#39;html&#39;</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mf">0</span><span class="p">:</span>
+            <span class="k">def</span> <span class="nf">rewrite_url</span><span class="p">(</span><span class="n">match</span><span class="p">):</span>
+                <span class="n">url</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">()[</span><span class="mf">0</span><span class="p">]</span>
+                <span class="k">return</span> <span class="s">&#39;href=&quot;</span><span class="si">%s</span><span class="s">&quot;&#39;</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">_correct_protocol</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">decoded_content</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s">&#39;utf-8&#39;</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">UnicodeDecodeError</span><span class="p">:</span>
+                <span class="n">decoded_content</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span>
+            <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> \
+                <span class="n">HREF_PATTERN</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">rewrite_url</span><span class="p">,</span> <span class="n">decoded_content</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf-8&#39;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">response</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3268" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/robertstuart/">robertstuart</a> (on September 15, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Very nice, but I had a problem where the <em>/admin/</em> application was being forced to (insecure) http: even where I entered https:</p>
+<p>My solution was to revise the _ _correct__protocol routine:</p>
+<pre><code>def _correct_protocol(self, request, url):  
+    if request.is_secure():  
+        if url.startswith(settings.MEDIA_URL):  
+            if url.startswith('/'):  
+                url = self._add_protocol('http', url)  
+        elif url.startswith('/admin/'):  
+            pass  
+        elif url.startswith('/'):  
+            if not self._resolves_to_secure_view(url):  
+                url = self._add_protocol('http', url)  
+    else:  
+        if url.startswith('/admin/'):  
+            url = self._add_protocol('https', url)  
+        elif url.startswith('/'):  
+            if self._resolves_to_secure_view(url):  
+                url = self._add_protocol('https', url)  
+    return url
+</code></pre>
+          <p class="px-2"><a href="#c3268">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1953</title>
+<pre>&quot;&quot;&quot;
+A drop-in chainable manager for providing models with basic search features 
+such as +/- modifiers, quoted exact phrases and ordering by relevance. Simply 
+assign the SearchableManager to your model and optionally supply the fields to 
+search on in either the manager&#x27;s constructor, as a separate attribute of the 
+manager&#x27;s model, or as an argument to the actual search method. If search 
+fields aren&#x27;t specified then all char-like fields are used.
+
+Usage: 
+
+Class MyModel(models.Model):
+
+    # Some fields to search on.
+    title = models.CharField(max_length=100)
+    description = models.TextField()
+
+    # Set up the manager and set the searchable fields. Both methods are 
+    # demonstrated here, as a constructor and as a separate model attrribute 
+    # although only one is required.
+    objects = SearchableManager(search_fields=(&quot;title&quot;, &quot;description&quot;))
+    search_fields = (&quot;title&quot;, &quot;description&quot;)
+
+# This search query excludes &#x27;how&#x27;, requires &#x27;cow&#x27; and uses &#x27;now brown&#x27; as an 
+# exact phrase. Also shown is the ability to optionally specify the fields to 
+# use for this search overriding the fields specified above.
+MyModel.objects.search(&#x27;-how &quot;now brown&quot; +cow&#x27;, search_fields=(&quot;title&quot;,))
+
+Credits:
+--------
+
+Stephen McDonald &lt;steve@jupo.org&gt;
+
+License:
+--------
+
+Creative Commons Attribution-Share Alike 3.0 License
+http://creativecommons.org/licenses/by-sa/3.0/
+
+When attributing this work, you must maintain the Credits
+paragraph above.
+&quot;&quot;&quot;
+
+from operator import ior, iand
+from string import punctuation
+
+from django.db.models import Manager, Q, CharField, TextField
+from django.db.models.query import QuerySet
+
+
+class SearchableQuerySet(QuerySet):
+    
+    def __init__(self, *args, **kwargs):
+        self._search_ordered = False
+        self._search_terms = set()
+        self._search_fields = set(kwargs.pop(&quot;search_fields&quot;, []))
+        super(SearchableQuerySet, self).__init__(*args, **kwargs)
+
+    def search(self, query, search_fields=None):
+        &quot;&quot;&quot;
+        Build a queryset matching words in the given search query, treating 
+        quoted terms as exact phrases and taking into account + and - symbols as 
+        modifiers controlling which terms to require and exclude.
+        &quot;&quot;&quot;
+        
+        # Use fields arg if given, otherwise check internal list which if empty, 
+        # populate from model attr or char-like fields.
+        if search_fields is None:
+            search_fields = self._search_fields
+        if len(search_fields) == 0:
+        	search_fields = getattr(self.model, &quot;search_fields&quot;, [])
+        if len(search_fields) == 0:
+            search_fields = [f.name for f in self.model._meta.fields
+                if issubclass(f.__class__, CharField) or 
+                issubclass(f.__class__, TextField)]
+        if len(search_fields) == 0:
+        	return self.none()
+        self._search_fields.update(search_fields)
+
+        # Remove extra spaces, put modifiers inside quoted terms.
+        terms = &quot; &quot;.join(query.split()).replace(&quot;+ &quot;, &quot;+&quot;).replace(&#x27;+&quot;&#x27;, &#x27;&quot;+&#x27;
+            ).replace(&quot;- &quot;, &quot;-&quot;).replace(&#x27;-&quot;&#x27;, &#x27;&quot;-&#x27;).split(&#x27;&quot;&#x27;)
+        # Strip punctuation other than modifiers from terms and create term 
+        # list first from quoted terms, and then remaining words.
+        terms = [(&quot;&quot; if t[0] not in &quot;+-&quot; else t[0]) + t.strip(punctuation) 
+            for t in terms[1::2] + &quot;&quot;.join(terms[::2]).split()]
+        # Append terms to internal list for sorting when results are iterated.
+        self._search_terms.update([t.lower().strip(punctuation) 
+            for t in terms if t[0] != &quot;-&quot;])
+
+        # Create the queryset combining each set of terms.
+        excluded = [reduce(iand, [~Q(**{&quot;%s__icontains&quot; % f: t[1:]})
+            for f in search_fields]) for t in terms if t[0] == &quot;-&quot;]
+        required = [reduce(ior, [Q(**{&quot;%s__icontains&quot; % f: t[1:]})
+            for f in search_fields]) for t in terms if t[0] == &quot;+&quot;]
+        optional = [reduce(ior, [Q(**{&quot;%s__icontains&quot; % f: t})
+            for f in search_fields]) for t in terms if t[0] not in &quot;+-&quot;]
+        queryset = self
+        if excluded:
+            queryset = queryset.filter(reduce(iand, excluded))
+        if required:
+            queryset = queryset.filter(reduce(iand, required))
+        # Optional terms aren&#x27;t relevant to the filter if there are terms
+        # that are explicitly required
+        elif optional:
+            queryset = queryset.filter(reduce(ior, optional))
+        return queryset
+
+    def _clone(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        Ensure attributes are copied to subsequent queries.
+        &quot;&quot;&quot;
+        for attr in (&quot;_search_terms&quot;, &quot;_search_fields&quot;, &quot;_search_ordered&quot;):
+            kwargs[attr] = getattr(self, attr)
+        return super(SearchableQuerySet, self)._clone(*args, **kwargs)
+    
+    def order_by(self, *field_names):
+        &quot;&quot;&quot;
+        Mark the filter as being ordered if search has occurred.
+        &quot;&quot;&quot;
+        if not self._search_ordered:
+            self._search_ordered = len(self._search_terms) &gt; 0
+        return super(SearchableQuerySet, self).order_by(*field_names)
+        
+    def iterator(self):
+        &quot;&quot;&quot;
+        If search has occured and no ordering has occurred, sort the results by 
+        number of occurrences of terms.
+        &quot;&quot;&quot;
+        results = super(SearchableQuerySet, self).iterator()
+        if self._search_terms and not self._search_ordered:
+            sort_key = lambda obj: sum([getattr(obj, f).lower().count(t.lower()) 
+                for f in self._search_fields for t in self._search_terms 
+                if getattr(obj, f)])
+            return iter(sorted(results, key=sort_key, reverse=True))
+        return results
+
+class SearchableManager(Manager):
+    &quot;&quot;&quot;
+    Manager providing a chainable queryset.
+    Adapted from http://www.djangosnippets.org/snippets/562/
+    &quot;&quot;&quot;
+    
+    def __init__(self, *args, **kwargs):
+        self._search_fields = kwargs.pop(&quot;search_fields&quot;, [])
+        super(SearchableManager, self).__init__(*args, **kwargs)
+
+    def get_query_set(self):
+        return SearchableQuerySet(self.model, search_fields=self._search_fields)
+
+    def __getattr__(self, attr, *args):
+        try:
+            return getattr(self.__class__, attr, *args)
+        except AttributeError:
+            return getattr(self.get_query_set(), attr, *args)
+</pre>

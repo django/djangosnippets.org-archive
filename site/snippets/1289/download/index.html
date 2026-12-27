@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1289</title>
+<pre>from django import template
+from django.template import loader, Node, Variable
+from django.utils.encoding import smart_str, smart_unicode
+from django.template.defaulttags import url
+from django.template import VariableDoesNotExist
+
+register = template.Library()
+
+@register.tag
+def breadcrumb(parser, token):
+	&quot;&quot;&quot;
+	Renders the breadcrumb.
+	Examples:
+		{% breadcrumb &quot;Title of breadcrumb&quot; url_var %}
+		{% breadcrumb context_var  url_var %}
+		{% breadcrumb &quot;Just the title&quot; %}
+		{% breadcrumb just_context_var %}
+
+	Parameters:
+	-First parameter is the title of the crumb,
+	-Second (optional) parameter is the url variable to link to, produced by url tag, i.e.:
+		{% url person_detail object.id as person_url %}
+		then:
+		{% breadcrumb person.name person_url %}
+
+	@author Andriy Drozdyuk
+	&quot;&quot;&quot;
+	return BreadcrumbNode(token.split_contents()[1:])
+
+
+@register.tag
+def breadcrumb_url(parser, token):
+	&quot;&quot;&quot;
+	Same as breadcrumb
+	but instead of url context variable takes in all the
+	arguments URL tag takes.
+		{% breadcrumb &quot;Title of breadcrumb&quot; person_detail person.id %}
+		{% breadcrumb person.name person_detail person.id %}
+	&quot;&quot;&quot;
+
+	bits = token.split_contents()
+	if len(bits)==2:
+		return breadcrumb(parser, token)
+
+	# Extract our extra title parameter
+	title = bits.pop(1)
+	token.contents = &#x27; &#x27;.join(bits)
+
+	url_node = url(parser, token)
+
+	return UrlBreadcrumbNode(title, url_node)
+
+
+class BreadcrumbNode(Node):
+	def __init__(self, vars):
+		&quot;&quot;&quot;
+		First var is title, second var is url context variable
+		&quot;&quot;&quot;
+		self.vars = map(Variable,vars)
+
+	def render(self, context):
+		title = self.vars[0].var
+
+		if title.find(&quot;&#x27;&quot;)==-1 and title.find(&#x27;&quot;&#x27;)==-1:
+			try:
+				val = self.vars[0]
+				title = val.resolve(context)
+			except:
+				title = &#x27;&#x27;
+
+		else:
+			title=title.strip(&quot;&#x27;&quot;).strip(&#x27;&quot;&#x27;)
+			title=smart_unicode(title)
+
+		url = None
+
+		if len(self.vars)&gt;1:
+			val = self.vars[1]
+			try:
+				url = val.resolve(context)
+			except VariableDoesNotExist:
+				print &#x27;URL does not exist&#x27;, val
+				url = None
+
+		return create_crumb(title, url)
+
+
+class UrlBreadcrumbNode(Node):
+	def __init__(self, title, url_node):
+		self.title = Variable(title)
+		self.url_node = url_node
+
+	def render(self, context):
+		title = self.title.var
+
+		if title.find(&quot;&#x27;&quot;)==-1 and title.find(&#x27;&quot;&#x27;)==-1:
+			try:
+				val = self.title
+				title = val.resolve(context)
+			except:
+				title = &#x27;&#x27;
+		else:
+			title=title.strip(&quot;&#x27;&quot;).strip(&#x27;&quot;&#x27;)
+			title=smart_unicode(title)
+
+		url = self.url_node.render(context)
+		return create_crumb(title, url)
+
+
+def create_crumb(title, url=None):
+	&quot;&quot;&quot;
+	Helper function
+	&quot;&quot;&quot;
+	crumb = &quot;&quot;&quot;&lt;span class=&quot;breadcrumbs-arrow&quot;&gt;&quot;&quot;&quot; \
+			&quot;&quot;&quot;&lt;img src=&quot;/media/images/arrow.gif&quot; alt=&quot;Arrow&quot;&gt;&quot;&quot;&quot; \
+			&quot;&quot;&quot;&lt;/span&gt;&quot;&quot;&quot;
+	if url:
+		crumb =	&quot;%s&lt;a href=&#x27;%s&#x27;&gt;%s&lt;/a&gt;&quot; % (crumb, url, title)
+	else:
+		crumb = &quot;%s&amp;nbsp;&amp;nbsp;%s&quot; % (crumb, title)
+
+	return crumb</pre>

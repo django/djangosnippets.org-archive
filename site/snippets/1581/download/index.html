@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1581</title>
+<pre>from django import template
+from django.template import Node, NodeList, TemplateSyntaxError
+
+register = template.Library()
+
+class MailtoNode(Node):
+    &#x27;&#x27;&#x27;
+        Node for mailto tag
+    &#x27;&#x27;&#x27;    
+    def __init__(self, nodelist, email, subject, cc_list, bcc_list):
+        self.nodelist = nodelist
+        self.email=template.Variable(email)
+        
+        self.subject_words=None
+        if subject is not None:
+            if subject[0] == subject[-1] and subject[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+                subject=subject[1:-1]
+            self.subject_words=[template.Variable(subject_word[2:-2]) if subject_word[0:2] == &quot;{{&quot; and subject_word[-2:] == &quot;}}&quot; else subject_word for subject_word in subject.split(&quot; &quot;)]
+            
+        self.cc_list=None
+        if cc_list is not None:
+            if cc_list[0] == cc_list[-1] and cc_list[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+                self.cc_list=cc_list[1:-1]
+            else:
+                self.cc_list=template.Variable(cc_list)
+
+        self.bcc_list=None
+        if bcc_list is not None:
+            if bcc_list[0] == bcc_list[-1] and bcc_list[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+                self.bcc_list=bcc_list[1:-1]
+            else:
+                self.bcc_list=template.Variable(bcc_list)
+
+    def render(self, context):
+        try:
+            email=self.email.resolve(context)
+        except:
+            email=self.email
+            
+        additional=&#x27;?&#x27;
+        if self.subject_words is not None:
+            subject_words_expanded=[]
+            for word in self.subject_words:
+                word_expanded=&#x27;&#x27;
+                try:
+                    word_expanded = word.resolve(context)
+                except: 
+                    word_expanded = word
+                # Mailto links sometimes truncates the URI if there is an ampersand in the string somewhere
+                subject_words_expanded.append(str(word_expanded).replace(&#x27;&amp;amp;&#x27;, &#x27;%26&#x27;).replace(&#x27;&amp;&#x27;,&#x27;%26&#x27;))
+            additional += &#x27;subject=%s&amp;&#x27; % &quot; &quot;.join(subject_words_expanded)
+    
+        if self.cc_list is not None:
+            try:
+                cc_list=self.cc_list.resolve(context)
+                if isinstance(cc_list, list):
+                    cc_list=&quot;,&quot;.join(cc_list)
+            except:
+                cc_list=self.cc_list
+            additional += &#x27;cc=%s&amp;&#x27; % (cc_list)
+            
+        if self.bcc_list is not None:
+            try:
+                bcc_list=self.bcc_list.resolve(context)
+                if isinstance(bcc_list, list):
+                    bcc_list=&quot;,&quot;.join(bcc_list)
+            except:
+                bcc_list=self.bcc_list
+            additional += &#x27;bcc=%s&amp;&#x27; % (bcc_list)
+           
+        nodelist_expanded=[]
+        for node in self.nodelist:
+            try:
+                nodelist_expanded.append(node.render(context))
+            except:
+                nodelist_expanded.append(node)
+        linktext=&#x27; &#x27;.join(nodelist_expanded)
+            
+        return &#x27;&lt;a href=&quot;mailto:%s%s&quot;&gt;%s&lt;/a&gt;&#x27; % (email, additional[0:-1], linktext)
+
+@register.tag
+def mailto(parser, token):
+    &#x27;&#x27;&#x27;
+        Custom template tag to create complete mailto links.
+        
+        Format:
+        
+        {% mailto email subject comma_separated_cc_list comma_separated_bcc_list %}link content{% endmailto %}
+        
+        Where:  email is the recipient (only required field; string or context variable)
+                subject is the subject for the email (optional; string containing context variables with no {{}}.)
+                cc is the comma separated list of carbon copied (optional; will also accept a variable containing a string or python list)
+                bcc is the comma separated list of blind carbon copied (optional; will also accept a variable containing a string or a python list)
+        
+        Examples: 
+            {% mailto &#x27;blah@blah.com&#x27; &#x27;subject line&#x27; &#x27;nancy@blah.com, joe@blah.com&#x27; &#x27;secret@blah.com&#x27; %}link text{% endmailto %}
+        Produces:
+            &lt;a href=&quot;mailto:blah@blah.com?subject=subject line&amp;cc=nancy@blah.com, joe@blah.com&amp;bcc=secret@blah.com&quot;&gt;link text&lt;/a&gt;
+    
+        Examples: 
+            {% mailto context.var.email &#x27;subject for user.get_full_name&#x27; context.var.cc &#x27;secret@blah.com&#x27; %}link text{% endmailto %}
+            Where context.var.email has joedoe@doeloop.com, context.var.cc has janedoe@doeloop.com, and current user is jimmy
+        Produces:
+            &lt;a href=&quot;mailto:joedoe@doeloop.com?subject=subject for jimmy&amp;cc=janedoe@doeloop.com&amp;bcc=secret@blah.com&quot;&gt;link text&lt;/a&gt;
+    &#x27;&#x27;&#x27;
+    tokenlist = token.split_contents()
+    if len(tokenlist) &lt; 2:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; takes at least one argument&quot;
+                                  &quot; (the email recipient)&quot; % tokenlist[0])
+    
+    email=tokenlist[1]
+    subject=None
+    if len(tokenlist) &gt;= 3:
+        subject = tokenlist[2]
+    cc_list=None
+    if len(tokenlist) &gt;= 4:
+        cc_list=tokenlist[3]
+    bcc_list=None
+    if len(tokenlist) == 5:
+        bcc_list=tokenlist[4]
+    
+    nodelist = parser.parse((&#x27;endmailto&#x27;,))
+    parser.delete_first_token()
+    
+    return MailtoNode(nodelist, email, subject, cc_list, bcc_list)</pre>

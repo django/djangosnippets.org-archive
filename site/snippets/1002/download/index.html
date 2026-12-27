@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1002</title>
+<pre>&#x27;&#x27;&#x27;
+simple middleware and context processor for session-based messaging with types
+Heavily inspired by patches on ticket 4604. Differs in that in this a notification
+has type.
+
+Installation:
+add notifications.NotificationMiddleware to MIDDLEWARE_CLASSES
+and notifications.notifications to TEMPLATE_CONTEXT_PROCESSORS
+
+That assumes notifications.py is on pythonpath. If notifications.py lives in
+your project dir, prefix those with &#x27;(projectname).&#x27;
+
+Example use:
+request.notifications.create(&#x27;Some bland information message.&#x27;)
+request.notifications.create(&#x27;Some more exciting error message.&#x27;, &#x27;error&#x27;)
+
+Example template code:
+{% if notifications %}
+&lt;ul id=&quot;notifications&quot;&gt;
+    {% for notification in notifications %}&lt;li class=&quot;{{ notification.type }}&quot;&gt;{{ notification.content }}&lt;/li&gt;
+    {% endfor %}
+&lt;/ul&gt;
+{% endif %}
+
+Example styling:
+points to names of famfam icons and assumes structure like 
+#notifications, #notifications li {
+  list-style: none;
+  list-style-type: none;
+  margin-left: 0;
+}
+.information, .error, .success, .warning {
+  margin-top: 0.4em;
+  border: 1px solid #9bb8d9;
+  padding: 6px 6px 6px 30px;
+}
+.information {
+  background: #dedfff url(&#x27;../icons/information.png&#x27;) 6px 50% no-repeat;
+  color: #406299;
+}
+.error {
+  background: #ffe1da url(&#x27;../icons/exclamation.png&#x27;) 6px 50% no-repeat;
+  border-color: #f34f4f;
+  color: #be0b0b;
+}
+.success {
+  background: #e2f9e3 url(&#x27;../icons/accept.png&#x27;) 6px 50% no-repeat;
+  border-color: #9c9;
+  color: #080;
+}
+.warning {
+  background:#fff8bf url(&#x27;../icons/error.png&#x27;) 6px 50% no-repeat;
+  border-color: #ffd324;
+  color:#eb830c;
+}
+&#x27;&#x27;&#x27;
+
+from django.utils.encoding import StrAndUnicode
+
+DEFAULT_TYPE = &#x27;information&#x27;
+
+class NotificationMiddleware:
+    def process_request(self, request):
+        request.__class__.notifications = Notifications(request.session)
+        return None
+
+class Notifications:
+    def __init__(self, session):
+        self.session = session
+        self.SESSION_VARIABLE = &#x27;_notifications&#x27;
+
+    def get(self):
+            return self.session.get(self.SESSION_VARIABLE, [])
+    
+    def get_and_clear(self):
+            return self.session.pop(self.SESSION_VARIABLE, [])
+    
+    def create(self, message, type=DEFAULT_TYPE):
+        &quot;&quot;&quot;creates a notification
+        
+        arguments:
+        message: text content of notification
+        type: optional type (defaults to the value of DEFAULT_TYPE)
+        &quot;&quot;&quot;
+        notifications = self.session.get(self.SESSION_VARIABLE)
+        if notifications is None:
+            notifications = []
+            self.session[self.SESSION_VARIABLE] = notifications
+        notifications.append({&#x27;content&#x27;: message, &#x27;type&#x27;: type})
+        self.session.modified = True
+
+def notifications(request):
+    &quot;&quot;&quot;
+    Returns notifications for the session and the current user.
+
+    Note that this processor is only useful to use explicity if you are not
+    using the (enabled by default) auth processor, as it also provides the
+    notifications (by calling this method).
+
+    The notifications are lazy loaded, so no notifications are retreived and deleted
+    unless requested from the template.
+
+    Both contrib.session and contrib.auth are optional. If neither is provided,
+    no &#x27;notifications&#x27; variable will be added to the context.
+    &quot;&quot;&quot;
+    if hasattr(request, &#x27;session&#x27;) or hasattr(request, &#x27;user&#x27;):
+        return {&#x27;notifications&#x27;: LazyNotifications(request)}
+    return {}
+
+class LazyNotifications(StrAndUnicode):
+    &quot;&quot;&quot;
+    A lazy proxy for session and authentication notifications.
+    &quot;&quot;&quot;
+    def __init__(self, request):
+        self.request = request
+
+    def __iter__(self):
+        return iter(self.notifications)
+
+    def __len__(self):
+        return len(self.notifications)
+
+    def __nonzero__(self):
+        return bool(self.notifications)
+
+    def __unicode__(self):
+        return unicode(self.notifications)
+
+    def __getitem__(self, *args, **kwargs):
+        return self.notifications.__getitem__(*args, **kwargs)
+
+    def _get_notifications(self):
+        if hasattr(self, &#x27;_notifications&#x27;):
+            return self._notifications
+
+        # First, retreive any notifications for the user.
+        if hasattr(self.request, &#x27;user&#x27;) and \
+           hasattr(self.request.user, &#x27;get_and_delete_messages&#x27;):
+            self._notifications = [{&#x27;content&#x27;: message, &#x27;type&#x27;: DEFAULT_TYPE} for
+                message in self.request.user.get_and_delete_messages()]
+        else:
+            self._notifications = []
+
+        # Next, retrieve any notifications for the session.
+        if hasattr(self.request, &#x27;session&#x27;):
+            self._notifications += self.request.notifications.get_and_clear()
+        return self._notifications
+    notifications = property(_get_notifications)
+</pre>

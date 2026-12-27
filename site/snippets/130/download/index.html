@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 130</title>
+<pre>from django.template import Node, NodeList
+from django.template import TemplateSyntaxError, VariableDoesNotExist
+from django.template import Library
+import re
+
+# For Python 2.3
+if not hasattr(__builtins__, &#x27;set&#x27;):
+    from sets import Set as set
+
+register = Library()
+variable_re = re.compile(r&#x27;[\w._\|\&quot;\&#x27;]+&#x27;)
+string_re = re.compile(r&#x27;^([\&quot;\&#x27;]).*\1$&#x27;)
+
+TAGNAME = &#x27;pyif&#x27; # Hopefully this can replace django&#x27;s built-in if tag
+
+class IfNode(Node):
+    def __init__(self, expression, variables, nodelist_true, nodelist_false):
+        self.expression = expression
+        self.variables = variables
+        self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+
+    def __repr__(self):
+        return &quot;&lt;If node&gt;&quot;
+
+    def __iter__(self):
+        for node in self.nodelist_true:
+            yield node
+        for node in self.nodelist_false:
+            yield node
+
+    def get_nodes_by_type(self, nodetype):
+        nodes = []
+        if isinstance(self, nodetype):
+            nodes.append(self)
+        nodes.extend(self.nodelist_true.get_nodes_by_type(nodetype))
+        nodes.extend(self.nodelist_false.get_nodes_by_type(nodetype))
+        return nodes
+
+    def render(self, context):
+        variable_context = {}
+        expression = self.expression
+        for variable in self.variables:
+            try:
+                value = variable.resolve(context, True)
+            except VariableDoesNotExist:
+                value = None
+
+            context_name = &#x27;var%s&#x27; % len(variable_context)
+            expression = re.sub(r&#x27;(?&lt;![\w._\|])%s(?![\w._\|])&#x27; % re.escape(variable.token), context_name, expression)
+            variable_context[context_name] = value
+        try:
+            resultant = eval(expression, variable_context)
+        except:
+            resultant = False
+
+        if not resultant:
+            return self.nodelist_false.render(context)
+        return self.nodelist_true.render(context)
+
+def do_if(parser, token):
+    bits = token.contents.split(None, 1)
+    if len(bits) != 2:
+        raise TemplateSyntaxError, &quot;&#x27;if&#x27; statement requires at least one argument&quot;
+    expression = bits[1]
+    variables = set([ parser.compile_filter(x) for x in variable_re.findall(expression) if x not in (&#x27;and&#x27;, &#x27;or&#x27;, &#x27;not&#x27;, &#x27;in&#x27;) and not string_re.match(x) ])
+    nodelist_true = parser.parse((&#x27;else&#x27;, &#x27;endif&#x27;))
+    token = parser.next_token()
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((&#x27;endif&#x27;,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = NodeList()
+    return IfNode(expression, variables, nodelist_true, nodelist_false)
+do_if = register.tag(TAGNAME, do_if)</pre>

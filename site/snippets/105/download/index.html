@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 105</title>
+<pre>###
+# Copyright (c) 2006-2007, Jared Kuolt
+# All rights reserved.
+# 
+# Redistribution and use in source and binary forms, with or without 
+# modification, are permitted provided that the following conditions are met:
+# 
+#     * Redistributions of source code must retain the above copyright notice, 
+#       this list of conditions and the following disclaimer.
+#     * Redistributions in binary form must reproduce the above copyright 
+#       notice, this list of conditions and the following disclaimer in the 
+#       documentation and/or other materials provided with the distribution.
+#     * Neither the name of the SuperJared.com nor the names of its 
+#       contributors may be used to endorse or promote products derived from 
+#       this software without specific prior written permission.
+# 
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot; 
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE 
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE 
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE 
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR 
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF 
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS 
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN 
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) 
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE 
+# POSSIBILITY OF SUCH DAMAGE.
+###
+
+###
+# The TextDrive Django Installer
+###
+
+import os, sys, pwd
+from os.path import expanduser
+
+export_lines = &quot;&quot;&quot;export PATH=$PATH:$HOME/local/django_src/django/bin
+export PYTHONPATH=$PYTHONPATH:$HOME/local:$HOME/local/django_src:$HOME/django_projects&quot;&quot;&quot;
+
+def create_directories(dirs):
+    for dirname in dirs:
+        try:
+            print &quot;Creating `%s`&quot; % dirname
+            os.mkdir(expanduser(dirname))
+        except OSError:
+            print &quot;`%s` exists. Skipping.&quot; % dirname
+            pass
+
+def install_django_project():
+    print &quot;What is your Django project name? (Characters and underscores only!)&quot;
+    project_name = raw_input()
+    
+    print &quot;What is the domain for the project? (NO WWW!)&quot;
+    domain_name = raw_input()
+    
+    project_dir = &#x27;~/django_projects/%s&#x27; % project_name
+    project_init = &#x27;%s/init.sh&#x27; % project_dir
+    
+    required_dirs = (project_dir,)
+    create_directories(required_dirs)
+    
+    lighttpd_vhost_conf = \
+&quot;&quot;&quot;$HTTP[&quot;host&quot;] =~ &quot;(www\.)?%(domain_name)s&quot; {
+    server.document-root = base + &quot;/web/public/&quot;
+    fastcgi.server = (
+        &quot;/%(project_name)s.fcgi&quot; =&gt; (
+            &quot;main&quot; =&gt; (
+                &quot;socket&quot; =&gt; base + &quot;/django_projects/%(project_name)s/%(project_name)s.socket&quot;,
+                &quot;check-local&quot; =&gt; &quot;disable&quot;,
+            )
+        ),
+    )
+    alias.url = (
+        &quot;/media/&quot; =&gt; base + &quot;/local/django_src/django/contrib/admin/media/&quot;,
+    )
+
+    url.rewrite-once = (
+        &quot;^(/static.*)$&quot; =&gt; &quot;$1&quot;,
+        &quot;^(/media.*)$&quot; =&gt; &quot;$1&quot;,
+        &quot;^favicon.ico$&quot; =&gt; &quot;$1&quot;,
+        &quot;^(/.*)$&quot; =&gt; &quot;/%(project_name)s.fcgi$1&quot;,
+    )
+}
+&quot;&quot;&quot; % {&#x27;project_name&#x27;:project_name, &#x27;domain_name&#x27;:domain_name}
+
+    print &quot;Writing Virtual Host for project.&quot;
+    f = open(expanduser(&#x27;~/etc/lighttpd/vhosts.d/%s.conf&#x27; % project_name), &#x27;w&#x27;)
+    f.write(lighttpd_vhost_conf)
+    f.close()
+    
+    print &quot;Writing Virtual Host include in main Lighttpd configuration file.&quot;
+    f = open(expanduser(&#x27;~/etc/lighttpd/lighttpd.conf&#x27;), &#x27;a+&#x27;)
+    f.write(&#x27;include &quot;vhosts.d/%s.conf&quot;\n&#x27; % project_name)
+    
+    project_init_script = \
+&quot;&quot;&quot;#!/usr/local/bin/bash
+%(export_lines)s
+
+PROJECT_NAME=&quot;%(project_name)s&quot;
+PROJECT_DIR=&quot;$HOME/django_projects/$PROJECT_NAME&quot;
+PID_FILE=&quot;$PROJECT_DIR/$PROJECT_NAME.pid&quot;
+SOCKET_FILE=&quot;$PROJECT_DIR/$PROJECT_NAME.socket&quot;
+MANAGE_FILE=&quot;$PROJECT_DIR/manage.py&quot;
+METHOD=&quot;prefork&quot;
+
+case &quot;$1&quot; in
+    start)
+      # Starts the Django process
+      echo &quot;Starting Django project&quot;
+      /usr/local/bin/python $MANAGE_FILE runfcgi maxchildren=2 maxspare=2 minspare=1 method=$METHOD socket=$SOCKET_FILE pidfile=$PID_FILE
+  ;;
+    stop)
+      # stops the daemon by cat&#x27;ing the pidfile
+      echo &quot;Stopping Django project&quot;
+      kill `/bin/cat $PID_FILE`
+  ;;
+    restart)
+      ## Stop the service regardless of whether it was
+      ## running or not, start it again.
+      echo &quot;Restarting process&quot;
+      $0 stop
+      $0 start
+  ;;
+    *)
+      echo &quot;Usage: init.sh (start|stop|restart)&quot;
+      exit 1
+  ;;
+esac&quot;&quot;&quot; % {&#x27;export_lines&#x27;:export_lines, &#x27;project_name&#x27;:project_name}
+
+    print &quot;Writing init script for project.&quot;
+    f = open(expanduser(project_init), &#x27;w&#x27;)
+    f.write(project_init_script)
+    f.close()
+    os.system(&#x27;chmod 755 %s&#x27; % project_init)
+    print &quot;&quot;
+    print &quot;Django project ready to be uploaded into the %s directory. Make sure you don&#x27;t overwrite the init.sh file!&quot; % project_dir
+    print &quot;Now, create a cron job to start your init.sh file on server boot.&quot;
+
+def install_django():
+    # Download and place django and flup in ~/local directory
+    required_directories = (&#x27;~/local&#x27;, &#x27;~/django_projects&#x27;)
+    create_directories(required_directories)
+    os.chdir(expanduser(&#x27;~/local&#x27;))
+    print &quot;Downloading Django&quot;
+    os.system(&#x27;wget http://www.djangoproject.com/download/0.96/tarball/&#x27;)
+    print &quot;Extracting Django&quot;
+    os.system(&#x27;tar zxvf Django-0.96.tar.gz&#x27;)
+    os.system(&#x27;mv Django-0.96 django_src&#x27;)
+    
+    print &quot;Downloading Flup&quot;
+    os.system(&#x27;wget http://www.saddi.com/software/flup/dist/flup-r2311.tar.gz&#x27;)
+    print &quot;Extracting Flup&quot;
+    os.system(&#x27;tar -zxvf flup-r2311.tar.gz&#x27;)
+    os.system(&#x27;mv flup-r2311/flup/ ./&#x27;)
+    os.system(&#x27;rm -rf flup-r2311*&#x27;)
+    
+    print &quot;Django and Flup have been placed in their proper directories.&quot;
+    
+    for f in (expanduser(&#x27;~/.shrc&#x27;), expanduser(&#x27;~/.profile&#x27;)):
+        a = open(f, &#x27;a+&#x27;)
+        a.write(export_lines)
+    
+    print &quot;&quot;
+    print &quot;~* Django Installation Complete *~&quot;
+    print &quot;You may now upload your Django project into the `django_projects` directory.&quot;
+
+def install_lighttpd():
+    print &quot;Installing Lighttpd&quot;
+    
+    required_directories = (&#x27;~/var&#x27;, 
+                            &#x27;~/var/log&#x27;, 
+                            &#x27;~/var/run&#x27;, 
+                            &#x27;~/etc/rc.d&#x27;, 
+                            &#x27;~/etc/lighttpd&#x27;, 
+                            &#x27;~/etc/lighttpd/vhosts.d&#x27;,)
+                            
+    create_directories(required_directories)
+    
+    print &quot;What is your Port number?&quot;
+    port_number = raw_input()
+    username = pwd.getpwuid(os.getuid())[0]
+    
+    lighttpd_conf = &quot;&quot;&quot;
+### Lighttpd Configuration File
+
+#-- Lighttpd modules
+server.modules              = ( &quot;mod_rewrite&quot;,
+                                &quot;mod_redirect&quot;,
+                                &quot;mod_access&quot;,
+                                &quot;mod_cgi&quot;,
+                                &quot;mod_fastcgi&quot;,
+                                &quot;mod_compress&quot;,
+                                &quot;mod_accesslog&quot;,
+                                &quot;mod_alias&quot; )
+
+#-- CGI configuration
+cgi.assign = ( &quot;.pl&quot;  =&gt; &quot;/usr/local/bin/perl&quot;,
+               &quot;.cgi&quot; =&gt; &quot;/usr/local/bin/perl&quot; )
+
+#-- Mimetypes
+include_shell &quot;cat /usr/local/etc/lighttpd_mimetypes.conf&quot;
+
+#-- Default domain
+#
+# Replace USERNAME with your TextDrive user name, PORTNUMBER with 
+# your assigned port number (you&#x27;ll need only one).
+
+server.username             = &quot;%(username)s&quot;
+server.port                 = %(port_number)s
+server.groupname            = server.username
+var.base                    = &quot;/users/home/&quot; + server.username
+server.document-root        = base + &quot;/web/public/&quot;
+server.pid-file             = base + &quot;/var/run/lighttpd.pid&quot;
+server.tag                  = &quot;Lighttpd | TextDriven&quot;
+server.indexfiles           = ( &quot;index.php&quot;, &quot;index.html&quot;,
+                                &quot;index.htm&quot;, &quot;default.htm&quot; )
+url.access-deny             = ( &quot;~&quot;, &quot;.inc&quot;, &quot;.ht&quot; )
+
+#-- Logging
+accesslog.filename          = base + &quot;/var/log/lighttpd.access.log&quot;
+server.errorlog             = base + &quot;/var/log/lighttpd.error.log&quot;
+
+#-- VHOSTS
+#
+# Uncomment the line bellow (remove the #) and replace APPNAME with 
+# the name of your Rails or Django Application.
+# If you have more than one Rails or Django application, you&#x27;ll need to add 
+# another include &quot;vhosts.d/APPNAME.conf&quot; and replace APPNAME with 
+# for each of your applications.
+
+# include &quot;vhosts.d/APPNAME.conf&quot;
+&quot;&quot;&quot; % {&#x27;username&#x27;:username, &#x27;port_number&#x27;:port_number}
+    print &quot;Writing lighttpd.conf&quot;
+    f = open(expanduser(&#x27;~/etc/lighttpd/lighttpd.conf&#x27;), &#x27;w&#x27;)
+    f.write(lighttpd_conf)
+    f.close()
+    
+    lighttpd_init = \
+&quot;&quot;&quot;#!/bin/sh
+# This is for Starting/Stopping/Restarting Lighttpd. You won&#x27;t need
+# to edit anything.
+
+ HOME=/users/home/`whoami`
+ LIGHTTPD_CONF=$HOME/etc/lighttpd/lighttpd.conf
+ PIDFILE=$HOME/var/run/lighttpd.pid
+ export SHELL=/bin/sh
+
+case &quot;$1&quot; in
+    start)
+      # Starts the lighttpd deamon
+      echo &quot;Starting Lighttpd&quot;
+      PATH=$PATH:/usr/local/bin /usr/local/sbin/lighttpd -f $LIGHTTPD_CONF
+  ;;
+    stop)
+      # stops the daemon bt cat&#x27;ing the pidfile
+      echo &quot;Stopping Lighttpd&quot;
+      kill `/bin/cat $PIDFILE`
+  ;;
+    restart)
+      ## Stop the service regardless of whether it was
+      ## running or not, start it again.
+      echo &quot;Restarting Lighttpd&quot;
+      $0 stop
+      $0 start
+  ;;
+    reload)
+      # reloads the config file by sending HUP
+      echo &quot;Reloading config&quot;
+      kill -HUP `/bin/cat $PIDFILE`
+  ;;
+    *)
+      echo &quot;Usage: lighttpdctrl (start|stop|restart|reload)&quot;
+      exit 1
+  ;;
+esac&quot;&quot;&quot;
+    print &quot;Writing Lighttpd init script&quot;
+    lighttpd_init_file = &#x27;~/etc/rc.d/lighttpd.sh&#x27;
+    f = open(expanduser(lighttpd_init_file), &#x27;w&#x27;)
+    f.write(lighttpd_init)
+    f.close()
+    os.system(&#x27;chmod 755 %s&#x27; % lighttpd_init_file)
+    print &quot;~* Lighttpd Installation Complete *~&quot;
+    print &quot;You may now start Lighttpd with the command `~/etc/rc.d/lighttpd.sh start`. Have your server start Lighttpd automatically by following the directions here: http://help.textdrive.com/index.php?pg=kb.page&amp;id=254&quot;
+    
+def main():
+    print \
+&quot;&quot;&quot;To install Django, press 1.
+To install Lighttpd, press 2.
+To install a new Django project, press 3.&quot;&quot;&quot;
+    choice = raw_input()
+    if choice == &#x27;1&#x27;:
+        install_django()
+    elif choice == &#x27;2&#x27;:
+        install_lighttpd()
+    elif choice == &#x27;3&#x27;:
+        install_django_project()
+    else:
+        print &quot;Your input was incorrect. Please try again.&quot;
+        main()
+
+if __name__ == &quot;__main__&quot;:
+    main()</pre>

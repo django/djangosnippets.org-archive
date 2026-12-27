@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1194</title>
+<pre>
+############################
+## This goes in forms.py  ##
+############################
+
+from django import forms
+from django.utils.translation import ugettext_lazy as _
+from django.forms.util import ValidationError
+from django.forms.widgets import TextInput, PasswordInput
+
+class FixedCharField(forms.CharField):
+    default_error_messages = {
+        &#x27;wrong_length&#x27;: _(u&#x27;Ensure this value has exactly %(set_length)d characters (it has %(value_length)d).&#x27;),
+    }
+
+    def __init__(self, length, *args, **kwargs):
+        self.length = length
+        super(FixedCharField, self).__init__(*args, **kwargs)
+
+    def clean(self, value):
+        &quot;Validates length. Returns a Unicode object.&quot;
+        value = super(FixedCharField, self).clean(value)
+        value_length = len(value)
+        if value_length != self.length:
+            raise ValidationError(self.error_messages[&#x27;wrong_length&#x27;] % {&#x27;set_length&#x27;: self.length, &#x27;value_length&#x27;: value_length})
+        return value
+
+    def widget_attrs(self, widget):
+        if isinstance(widget, (TextInput, PasswordInput)):
+            # The HTML attribute is maxlength, not max_length.
+            return {&#x27;maxlength&#x27;: str(self.length)}
+
+############################
+## This goes in models.py ##
+############################
+
+from myapp.forms import FixedCharField as FixedCharFormField
+
+from django.db import models
+from django.db import connection
+from django.conf import settings
+from django.utils.datastructures import DictWrapper
+
+class FixedCharField(models.Field):
+    def __init__(self, verbose_name=None, name=None, primary_key=False,
+                 length=None, *args, **kwargs):
+        if length == None:
+            raise Exception(&quot;FixedCharField needs length attribute.&quot;)
+        self.length = length
+        
+        # The kwargs will never include verbose_name nor name. (TODO: Really?)
+        kwargs[&#x27;verbose_name&#x27;] = verbose_name
+        kwargs[&#x27;name&#x27;] = name
+        
+        super(FixedCharField, self).__init__(*args, **kwargs)
+
+    def db_type(self):
+        data = DictWrapper(self.__dict__, connection.ops.quote_name, &quot;qn_&quot;)
+        
+        if settings.DATABASE_ENGINE == &#x27;mysql&#x27;:
+            return &#x27;char(%(length)s)&#x27; % data
+        elif settings.DATABASE_ENGINE == &#x27;sqlite3&#x27;:
+            return &#x27;char(%(length)s)&#x27; % data
+        elif settings.DATABASE_ENGINE == &#x27;oracle&#x27;:
+            return &#x27;VARCHAR2(%(length)s)&#x27; % data
+        else:
+            return models.CharField.db_type(self)
+
+#    def get_internal_type(self):
+#        return &quot;FixedCharField&quot;
+
+    def to_python(self, value):
+        return models.CharField(self, value)
+
+    def formfield(self, **kwargs):
+        defaults = {&#x27;form_class&#x27;: FixedCharFormField, 
+                    &#x27;length&#x27;: self.length}
+        defaults.update(kwargs)
+        return super(FixedCharField, self).formfield(**defaults)
+</pre>

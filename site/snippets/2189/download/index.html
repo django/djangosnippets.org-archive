@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2189</title>
+<pre>import inspect
+from functools import partial
+from django.template import TemplateSyntaxError
+
+
+
+def isiterable(obj):
+    &#x27;&#x27;&#x27;
+    Check if arg is iterable. Object is iterable when implements metod __iter__.
+    &#x27;&#x27;&#x27;
+    return hasattr(obj, &#x27;__iter__&#x27;)
+
+def isstring(obj):
+    &#x27;&#x27;&#x27;
+    Check whether `obj` is a string instance, i.e. str or unicode instance.
+    &#x27;&#x27;&#x27;
+    return isinstance(obj, basestring)
+
+
+
+_ARGS_TYPES = (_BOTH, _ARGS_ONLY, _KWARGS_ONLY) = (0, 1, 2)
+def _parse_args_and_kwargs(parser, bits_iter, sep=&quot;,&quot;, tagname=None, type=_BOTH,
+                          stop_test=lambda bit: False, return_stop_bit=False):
+    &#x27;&#x27;&#x27;
+    :param type: indicates to support _ARGS_ONLY, _KWARGS_ONLY or _BOTH.
+    &#x27;&#x27;&#x27;
+    assert type in _ARGS_TYPES, &quot;&#x27;type&#x27; argument must be one of: _BOTH, _ARGS_ONLY, _KWARGS_ONLY.&quot;
+    args_only, kwargs_only = (type == _ARGS_ONLY), (type == _KWARGS_ONLY)
+    args = []
+    kwargs = {}
+    tagname = &quot; &#x27;%s&#x27;&quot; % tagname if tagname else &quot;&quot;
+    bit_test = stop_test if inspect.isfunction(stop_test) else\
+               (lambda bit: bit in stop_test) if (isiterable(stop_test) and not isstring(stop_test)) else\
+               (lambda bit: bit == stop_test)
+    stop_bit = None
+    for bit in bits_iter:
+        if bit_test(bit):
+            # if we would like to stop on the bit that passes the test:
+            #bits_iter = itertools.chain((bit,), bits_iter)
+            stop_bit = bit
+            break
+        for arg in bit.split(sep):
+            if &#x27;=&#x27; in arg:
+                if args_only:
+                    raise TemplateSyntaxError(&quot;Tag%s does not support kwargs arguments.&quot; % tagname)
+                k, v = arg.split(&#x27;=&#x27;, 1)
+                k = str(k.strip())
+                if k in kwargs:
+                    raise TemplateSyntaxError(&quot;Duplicate key &#x27;%s&#x27; in%s tag kwargs.&quot; % (k, tagname))
+                kwargs[k] = parser.compile_filter(v)
+            elif arg:
+                if kwargs_only:
+                    raise TemplateSyntaxError(&quot;Tag%s does not support non-kwargs arguments.&quot; % tagname)
+                args.append(parser.compile_filter(arg))
+    ret = (args,) if args_only else\
+          (kwargs,) if kwargs_only else\
+          (args, kwargs)
+    if return_stop_bit:
+        ret += (stop_bit,)
+    if len(ret) == 1:
+        return ret[0]
+    return ret
+
+parse_args_and_kwargs = partial(_parse_args_and_kwargs, type=_BOTH)
+parse_args_and_kwargs.__name__ = &#x27;parse_args_and_kwargs&#x27;
+parse_args_and_kwargs.__doc__ =\
+&#x27;&#x27;&#x27;
+Parses bits created form token &quot;arg1,key1=val1, arg2 , ...&quot; after splitting
+contents.
+
+:param sep: Single bit separator; by default &quot;,&quot;.
+:rtype sep: str
+
+:param stop_test: Optional test to stop parsing earlier. This can be one of:
+ * single string with keyword to stop on
+ * list of string keywords to stop on
+ * function which takes only current bit of `bits_iter` as an argument and
+   returns boolean value.
+Attention: `bits_iter` will be stopped after the bit that passes the test.
+           To obtain the stop bit use `return_stop_bit` flag and capture the
+           additional return value.
+:rtype stop_test: str or list or callable
+
+:returns: List of args and dictionary of kwargs with values compiled with the
+          parser.compile_filter() function. If `return_stop_bit` is True then
+          also the the last bit at which parsing stopped (see `stop_test`).
+:rtype: tuple(list, dict [, basestring or None])
+&#x27;&#x27;&#x27;
+parse_args = partial(_parse_args_and_kwargs, type=_ARGS_ONLY)
+parse_args.__name__ = &#x27;parse_args&#x27;
+parse_args.__doc__ =\
+&#x27;&#x27;&#x27;
+Parses bits created form token &quot;arg1,arg2 , ...&quot;, after splitting contents. See
+`parse_args_and_kwargs` for params details.
+
+:returns: List of args with values compiled with the parser.compile_filter()
+          function. If `return_stop_bit` is True then also the the last bit at
+          which parsing stopped (see `stop_test`).
+:rtype: list or tuple(list, basestring or None)
+&#x27;&#x27;&#x27;
+parse_kwargs = partial(_parse_args_and_kwargs, type=_KWARGS_ONLY)
+parse_kwargs.__name__ = &#x27;parse_kwargs&#x27;
+parse_kwargs.__doc__ =\
+&#x27;&#x27;&#x27;
+Parses bits created form token &quot;key1=val1, key2=val2, ...&quot;, after splitting
+contents. See parse_args_and_kwargs` for params details.
+
+:returns: Dictionary of kwargs with values compiled with the
+          parser.compile_filter() function. If `return_stop_bit` is True then
+          also the the last bit at which parsing stopped (see `stop_test`).
+:rtype: dict or tuple(dict, basestring or None)
+&#x27;&#x27;&#x27;
+</pre>

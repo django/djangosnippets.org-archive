@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2023</title>
+<pre>class IfThisNode(template.Node):
+    &#x27;&#x27;&#x27;
+    Like {% if %} but checks if the first value is equal to any of the rest.
+
+    Example:
+
+        {% ifthis username isoneof &#x27;steve&#x27; &#x27;nick&#x27; var_with_other_username %}
+            ...
+        {% else %}
+            ...
+        {% endifthis %}
+    &#x27;&#x27;&#x27;
+    def __init__(self, var, items, nodelist_true, nodelist_false, case_sensitive):
+        self.var, self.items = var, items
+        self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+        self.case_sensitive = case_sensitive
+
+    def __str__(self):
+        return &quot;&lt;IfNode&gt;&quot;
+
+    def render(self, context):
+        def _parse_var(var):
+            if var.startswith(&#x27;\&#x27;&quot;&#x27;):
+                return var[1:-1]
+            else:
+                return template.resolve_variable(var, context)
+
+        var = _parse_var(self.var)
+        items = map(_parse_var, self.items)
+
+        if not self.case_sensitive:
+            try:
+                var = var.lower()
+            except AttributeError:
+                pass
+            
+            for n, item in enumerate(items):
+                try:
+                    items[n] = item.lower()
+                except AttributeError:
+                    pass
+
+        if var in items:
+            return self.nodelist_true.render(context)
+        else:
+            return self.nodelist_false.render(context)
+
+def ifthis(parser, token, case_sensitive=True):
+    bits = token.split_contents()
+    if len(bits) &lt; 4:
+        raise template.TemplateSyntaxError, (
+            &quot;%r takes at least two arguments&quot; % bits[0]
+        )
+
+    if bits[2] != &#x27;isoneof&#x27;:
+        raise template.TemplateSyntaxError, (
+            &quot;%r must be of the format {% %r FOO isoneof BAR BAZ ... %}&quot;
+            % (bits[0], bits[0])
+        )
+
+    end_tag = &#x27;end&#x27; + bits[0]
+    nodelist_true = parser.parse((&#x27;else&#x27;, end_tag))
+    token = parser.next_token()
+
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((end_tag,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = template.NodeList()
+
+    return IfThisNode(
+        bits[1], bits[3:],
+        nodelist_true, nodelist_false, case_sensitive
+    )
+
+register.tag(&#x27;ifthis&#x27;, ifthis)
+register.tag(&#x27;insensitiveifthis&#x27;, lambda p, t: ifthis(p, t, False))</pre>

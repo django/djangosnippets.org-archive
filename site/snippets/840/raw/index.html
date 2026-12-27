@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 840</title>
+<pre>from django.template import Library, Node, resolve_variable, TemplateSyntaxError
+
+register = Library()
+
+class AddParameters(Node):
+  def __init__(self, vars):
+    self.vars = vars
+   
+  def render(self, context):
+    req = resolve_variable(&#x27;request&#x27;,context)
+    params = req.GET.copy()
+
+    for i in range(0, len(self.vars), 2):
+      key = self.vars[i].resolve(context)
+      if key == &#x27;&#x27;: key = self.vars[i]      
+      value = self.vars[i+1].resolve(context)
+      if value == &#x27;&#x27;: value = self.vars[i+1]
+      params[key] = value
+
+    return &#x27;%s?%s&#x27; % (req.path, params.urlencode())
+
+def addparam(parser, token):
+  &quot;&quot;&quot;
+  Add multiple parameters to current url 
+
+  Usage:
+    {% addparam name1 value1 name2 value2 %}
+                      or
+    {% addparam &quot;name1&quot; value1 &quot;name2&quot; value2 %}    
+
+    variable can be use inplace of names and values
+    example: {% addparam &quot;view&quot; message.id %}
+
+  &quot;&quot;&quot;
+
+  bits = token.contents.split(&#x27; &#x27;)
+  if len(bits) &lt; 2:
+    raise TemplateSyntaxError, &quot;&#x27;%s&#x27; tag requires atleast two arguments&quot; % bits[0]
+  
+  if len(bits)%2 != 1:
+    raise TemplateSyntaxError, &quot;The arguments must be pairs&quot;
+ 
+  vars = [parser.compile_filter(bit) for bit in bits[1:]]
+  return AddParameters(vars)
+  
+register.tag(&#x27;addparam&#x27;, addparam)
+</pre>

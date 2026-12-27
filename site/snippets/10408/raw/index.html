@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10408</title>
+<pre># -*- coding: utf-8 -*-
+
+__author__ = &#x27;heddevanderheide&#x27;
+
+import datetime
+import os, sys
+
+from fabric.api import *
+from fabric.context_managers import lcd
+
+# todo&#x27;s:
+#
+# - implement pip wheel (no need for pypi connections)
+# - log level configuration (pip --quiet etc)
+# - rolling back (reverse symlinks, remove release dir)
+# - local build dir is useless, should all move to /tmp
+
+
+# Main Configuration
+env.hosts = [&#x27;www.example.com&#x27;]
+env.user = &#x27;johndoe&#x27;
+env.key_filename = &#x27;/Users/johndoe/.ssh/id_rsa.pub&#x27;
+
+
+# Stage Configuration
+class Test(object):
+    &quot;&quot;&quot;
+    [items]
+        mappings of django settings that should be parsed
+        into the local_settings.py (or params.py), the keys
+        should be prefixed &#x27;settings_&#x27;
+        
+    [stage_root]
+        the absolute path to your remote stage root
+        
+    [release_version]
+        the branch or tag you wish to deploy
+        
+    [timestamp_format]
+        the way release directories should look
+        
+    &quot;&quot;&quot;
+    items = dict(settings_DEBUG=True, settings_ENV=&#x27;test&#x27;).items()
+
+    stage_root = &#x27;/home/johndoe/example.com/test.example.com&#x27;
+    project_name = &#x27;example&#x27;
+
+    release_version = &#x27;develop&#x27;
+    timestamp_format = &#x27;%Y%m%d_%H%M%S&#x27;
+
+    hosts = env.hosts
+    user = env.user
+    password = env.password
+
+
+class Production(Test):
+    items = dict(settings_DEBUG=False, settings_ENV=&#x27;production&#x27;).items()
+
+    stage_root = &#x27;/home/johndoe/example.com/example.com&#x27;
+    release_version = &#x27;develop&#x27;
+
+
+# Setup the Configuration Dict
+ENV = {
+    &#x27;test&#x27;: Test(),
+    &#x27;production&#x27;: Production()
+}
+
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Tasks                                                 #
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+
+@task
+def deploy(env=&#x27;test&#x27;):
+    try:
+        env = ENV.get(env)
+
+        remote_uname()
+
+        release = get_timestamp(env)
+
+        create_build_directory(env, release)
+        create_deploy_directory(env)
+
+        create_timestamp_directory(env, release)
+
+        checkout_version(env, release)
+
+        pack_code(env, release)
+
+        upload_code(env, release)
+
+        unpack_tarball(env, release)
+
+        create_virtualenv(env, release)
+        pip_install_requirements(env, release)
+
+        django_set_envs_for_release(env, release)
+
+        with cd(&#x27;{stage_root}/RELEASES/{release}/src&#x27;.format(stage_root=env.stage_root, release=release)):
+            django_sync_migrate(env, release)
+            django_compilemessages(env, release)
+            django_collectstatic(env, release)
+
+        switch_symlinks(env, release)
+
+    except Exception, e:
+        print &#x27;ERROR:&#x27;, e
+        print &#x27;INFO: rolling back...&#x27;
+
+    finally:
+        clean(env)
+
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+# Functions                                             #
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+
+def remote_uname():
+    # remote connection indicator
+    run(&#x27;uname -a&#x27;)
+
+
+def create_build_directory(env, release):
+    # build dir
+
+    local(
+        &#x27;mkdir -p build/{project_name}/{release}&#x27;.format(
+            project_name=env.project_name,
+            release=release
+        )
+    )
+
+
+def get_timestamp(env):
+    # returns release timestamp
+    
+    return datetime.datetime.now().strftime(
+        &#x27;{timestamp_format}&#x27;.format(timestamp_format=env.timestamp_format)
+    )
+
+
+def create_deploy_directory(env):
+    # creates the remote release dir if it
+    # doesn&#x27;t already exist
+
+    run(
+        &#x27;mkdir -p {stage_root}/RELEASES&#x27;.format(
+            stage_root=env.stage_root
+        )
+    )
+
+
+def checkout_version(env, release):
+    # checkout the version we want to deploy
+    
+    local(
+        &#x27;git clone . /tmp/{release}&#x27;.format(
+            release=release
+        )
+    )
+    
+    with lcd(&#x27;/tmp/{release}&#x27;.format(release=release)):
+        local(
+            &#x27;git checkout {version}&#x27;.format(
+                version=env.release_version
+            )
+        )
+
+
+def pack_code(env, release):
+    # tarball the version designated for deploy
+    
+    local(&#x27;rm -rf /tmp/{release}/.git&#x27;.format(release=release))
+    local(
+        &#x27;tar czf build/{project_name}/{version}.tar.gz /tmp/{release}&#x27;.format(
+            project_name=env.project_name,
+            version=env.release_version,
+            release=release
+        )
+    )
+
+
+def upload_code(env, release):
+    # upload tarball to the remote
+    
+    local(&#x27;scp build/{project_name}/{release}.tar.gz {user}@{host}:{remote_path}&#x27;.format(
+        project_name=env.project_name,
+        host=env.hosts[0],
+        user=env.user,
+        release=env.release_version,
+        remote_path=&#x27;{stage_root}&#x27;.format(
+            stage_root=env.stage_root,
+            release=env.release_version
+        )
+    ))
+
+
+def create_timestamp_directory(env, timestamp):
+    # create remote timestamp directory for deploy
+
+    run(
+        &#x27;mkdir -p {stage_root}/RELEASES/{timestamp}&#x27;.format(
+            stage_root=env.stage_root,
+            timestamp=timestamp
+        )
+    )
+
+
+def unpack_tarball(env, release):
+    # unpacks tar release into remote release dir
+
+    run(
+        &#x27;tar xvf {stage_root}/{release_version}.tar.gz -C {stage_root}/RELEASES/{release} --strip-components=2&#x27;.format(
+            stage_root=env.stage_root,
+            release_version=env.release_version,
+            release=release,
+            project_name=env.project_name
+        )
+    )
+
+
+def create_virtualenv(env, release):
+    # creates a virtualenv inside the release dir
+
+    run(
+        &#x27;virtualenv {stage_root}/RELEASES/{release}/venv&#x27;.format(
+            stage_root=env.stage_root,
+            release=release
+        )
+    )
+
+
+def pip_install_requirements(env, release):
+    # install the requirements.txt using the venv
+    
+    run(
+        &#x27;{stage_root}/RELEASES/{release}/venv/bin/pip install -r {stage_root}/RELEASES/{release}/requirements.txt --quiet&#x27;.format(
+            stage_root=env.stage_root,
+            release=release
+        )
+    )
+
+
+def django_set_envs_for_release(env, release):
+    # setup configured environment variables 
+    # local_settings.py / params.py
+    
+    path = &#x27;build/{project_name}/{release}&#x27;.format(
+        project_name=env.project_name,
+        release=release
+    )
+
+    local(&#x27;touch {path}/local_settings.py&#x27;.format(path=path))
+
+    f = open(&#x27;{path}/local_settings.py&#x27;.format(path=path), &#x27;w+&#x27;)
+    string = &quot;\n&quot;.join(
+        [
+            &quot;{key} = {value}&quot;.format(key=k[9:], value=False if v == &#x27;&#x27; else repr(v))
+            for k, v in env.items if k.startswith(&#x27;settings_&#x27;)
+        ]
+    )
+    f.write(string)
+    f.close()
+
+    local(&#x27;scp {path}/local_settings.py {user}@{host}:{remote_path}&#x27;.format(
+        path=path,
+        project_name=env.project_name,
+        host=env.hosts[0],
+        user=env.user,
+        release=env.release_version,
+        remote_path=&#x27;{stage_root}/RELEASES/{release}/src/main/&#x27;.format(
+            stage_root=env.stage_root,
+            release=release
+        )
+    ))
+
+
+def django_collectstatic(env, release):
+    run(
+        &#x27;{stage_root}/RELEASES/{release}/venv/bin/python {stage_root}/RELEASES/{release}/src/manage.py collectstatic --noinput&#x27;.format(
+            stage_root=env.stage_root,
+            release=release
+        )
+    )
+
+
+def django_compilemessages(env, release):
+    run(
+        &#x27;{stage_root}/RELEASES/{release}/venv/bin/python {stage_root}/RELEASES/{release}/src/manage.py compilemessages&#x27;.format(
+            stage_root=env.stage_root,
+            release=release
+        )
+    )
+
+
+def django_sync_migrate(env, release):
+    run(
+        &#x27;{stage_root}/RELEASES/{release}/venv/bin/python {stage_root}/RELEASES/{release}/src/manage.py syncdb --migrate&#x27;.format(
+            stage_root=env.stage_root,
+            release=release
+        )
+    )
+
+
+def switch_symlinks(env, release):
+    symlink_wsgi = &#x27;{stage_root}/RELEASES/{release}/src/wsgi.py&#x27;.format(
+        stage_root=env.stage_root,
+        release=release
+    )
+    symlink_current = &#x27;{stage_root}/RELEASES/{release}&#x27;.format(
+        stage_root=env.stage_root,
+        release=release
+    )
+
+    run(&#x27;touch {stage_root}/RELEASES/{release}/src/VERSION&#x27;.format(stage_root=env.stage_root, release=release))
+    run(
+        &#x27;echo &quot;{release_version}&quot; &gt; {stage_root}/RELEASES/{release}/src/VERSION&#x27;.format(
+            release_version=env.release_version,
+            stage_root=env.stage_root,
+            release=release,
+            project_name=env.project_name
+        )
+    )
+    run(
+        &#x27;ln -fs {symlink} {stage_root}/wsgi.py&#x27;.format(
+            stage_root=env.stage_root,
+            release=release,
+            symlink=symlink_wsgi
+        )
+    )
+    run(
+        &#x27;ln -snf {symlink} {stage_root}/current&#x27;.format(
+            stage_root=env.stage_root,
+            release=release,
+            symlink=symlink_current
+        )
+    )
+
+
+def clean(env):
+    run(
+        &#x27;ls -1dt {stage_root}/RELEASES/* | tail -n +6 | xargs rm -rf&#x27;.format(
+            stage_root=env.stage_root
+        )
+    )</pre>

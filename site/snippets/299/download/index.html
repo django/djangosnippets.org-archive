@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 299</title>
+<pre>&quot;&quot;&quot;
+flickrupdate.py
+
+Requires flickrlib.py (http://monotonous.org/2005/11/26/flickrlib-05/)
+
+Syncs Django flickr model with flickr.
+Sync is one way (flickr-&gt;django), as I didn&#x27;t see any need to edit photos in Django.
+
+Copyright (c) 2007, Bret Walker
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+Neither the name of the Bret Walker nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+&quot;AS IS&quot; AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+&quot;&quot;&quot;
+
+from math import ceil
+from datetime import datetime
+import sys
+
+from flickrlib import FlickrAgent
+
+from app.photos.models import Photo
+from app.photos.models import Set
+from app.photos.models import Pool
+
+api_key = &quot;YOUR API KEY&quot;
+api_secret = &quot;YOUR FLICKR SECRET&quot;
+flickr_uid = &#x27;YOUR FLICKR USER ID&#x27;
+
+agent = FlickrAgent(api_key, api_secret)
+
+def update_sets():
+    
+    &quot;&quot;&quot;Get sets from Flickr&quot;&quot;&quot;
+    photo_sets = agent.flickr.photosets.getList()[&#x27;photosets&#x27;][0]
+    
+    &quot;&quot;&quot;Create a list of all set ids (flickr ids).  Items will be removed from the list if they&#x27;re found to be in the local database&quot;&quot;&quot;
+    sets_to_prune = []
+    current_sets = Set.objects.values(&#x27;set_id&#x27;)
+    for current_set in current_sets:
+        sets_to_prune.append(int(current_set[&#x27;set_id&#x27;]))    
+    
+    &quot;&quot;&quot;Iterate through photo sets returned by flickr&quot;&quot;&quot;
+    for photo_set in photo_sets[&#x27;photoset&#x27;]:
+        
+        &quot;&quot;&quot;Create a new set from the info given to us by flickr and save it to the database&quot;&quot;&quot;
+        s = Set(set_id=int(photo_set[&#x27;id&#x27;]),
+        primary=photo_set[&#x27;primary&#x27;],
+        secret=photo_set[&#x27;secret&#x27;],
+        server=int(photo_set[&#x27;server&#x27;]),
+        farm=int(photo_set[&#x27;farm&#x27;]),
+        title=photo_set[&#x27;title&#x27;][0][&#x27;text&#x27;],
+        description=photo_set[&#x27;description&#x27;][0][&#x27;text&#x27;],
+        photos=int(photo_set[&#x27;photos&#x27;]),
+        )
+        
+        &quot;&quot;&quot;Try to find a set in the database which has the same set id as given to us by flickr&quot;&quot;&quot;
+        try:
+            matching_set = Set.objects.get(set_id=photo_set[&#x27;id&#x27;])
+            &quot;&quot;&quot;Found matching set, remove it from the list of sets to be removed from local database&quot;&quot;&quot;
+            sets_to_prune.remove(int(photo_set[&#x27;id&#x27;]))
+            
+            &quot;&quot;&quot;Iterate through each of the fields, looking for differences.  Skip the first (auto id) field, since it will always differ&quot;&quot;&quot;
+            for k in s._meta.fields[1:]:
+                &quot;&quot;&quot;If a difference is found, go ahead and commit the s Set to the database and break out of this loop&quot;&quot;&quot;
+                if str(getattr(s, k.name)) != str(getattr(matching_set, k.name)):
+                    s.id = matching_set.id
+                    s.save()
+                    print &#x27;Updated set &#x27; + s.title + &#x27; k: &#x27; + k.name
+                    break
+                                
+        except Set.DoesNotExist:
+            &quot;&quot;&quot;Exception thrown by above try meaning there is no record of an object with the set id give by flickr&quot;&quot;&quot;
+            s.save()
+            print &#x27;Created set: &#x27; + s.title
+        
+    
+    &quot;&quot;&quot;Iterate through the sets_to_prune list, deleting any remaining sets from the local database&quot;&quot;&quot;            
+    for photo_set in sets_to_prune:
+        s = Set.objects.get(set_id=photo_set)
+        print &#x27;Deleted set: &#x27; + s.title
+        s.delete()
+    
+def update_photos():
+    
+    &quot;&quot;&quot;Empty dict to hold photo ids and update times&quot;&quot;&quot;
+    photo_ids = {}
+    &quot;&quot;&quot;Set number to fetch, and whether to get additional photos if there are more than the number you&#x27;re fetching.
+    Max number to fetch is 500. &quot;&quot;&quot;
+    num_to_fetch = 500
+    &quot;&quot;&quot;This has to be true because Flicker doesn&#x27;t provide a way to get a list of deleted photos.
+    You have to get all photos to know which ones are in your Django dataqbase which are no longer in Flickr.&quot;&quot;&quot;
+    get_all = True
+    
+    photos_to_prune = []
+    for p in Photo.objects.all():
+        photos_to_prune.append(int(p.photo_id))
+    
+    &quot;&quot;&quot;Search photos, getting all belonging to you&quot;&quot;&quot;
+    photos = agent.flickr.photos.search(user_id=flickr_uid, per_page=num_to_fetch, extras=&quot;last_update&quot;)[&#x27;photos&#x27;][0]
+    
+    &quot;&quot;&quot;Store photo ids returned by search&quot;&quot;&quot;
+    for photo in photos[&#x27;photo&#x27;]:
+        photo_ids[photo[&#x27;id&#x27;]] = photo[&#x27;lastupdate&#x27;]
+    
+    &quot;&quot;&quot;If get more is true, then loop through all photos&quot;&quot;&quot;
+    if get_all:
+        &quot;&quot;&quot;Get the total number of photos that flickr reports&quot;&quot;&quot;
+        total_photos = int(photos[&#x27;total&#x27;])
+        
+        &quot;&quot;&quot;Make sure there are more photos than the number we&#x27;ve already fetched&quot;&quot;&quot;
+        if total_photos &gt; num_to_fetch:
+            &quot;&quot;&quot;Loop, searching flickr for remaining photos&quot;&quot;&quot;
+            while total_photos &gt; len(photo_ids):
+                photos = agent.flickr.photos.search(user_id=flickr_uid, per_page=num_to_fetch, page=(len(photo_ids)+num_to_fetch)/num_to_fetch, extras=&quot;last_update&quot;)[&#x27;photos&#x27;][0]
+
+                &quot;&quot;&quot;Store photo ids returned by search&quot;&quot;&quot;
+                for photo in photos[&#x27;photo&#x27;]:
+                    photo_ids[photo[&#x27;id&#x27;]] = photo[&#x27;lastupdate&#x27;]
+                
+    for photo_id in photo_ids.keys():
+        try:
+            matching_photo = Photo.objects.get(photo_id=photo_id)
+            &quot;&quot;&quot;Match found, so remove it from list of bad photos&quot;&quot;&quot;
+            photos_to_prune.remove(int(photo_id))
+            if datetime.fromtimestamp(float(photo_ids[photo_id])) &gt; matching_photo.last_updated:
+                p = Photo(**get_photo_info(photo_id))
+                p.id = matching_photo.id
+                p.save()
+                print &#x27;Updated photo: &#x27; + p.title
+                update_pools(photo_id)
+                
+        except Photo.DoesNotExist:
+            p = Photo(**get_photo_info(photo_id))
+            p.save()
+            print &#x27;Created photo: &#x27; + p.title
+            update_pools(photo_id) 
+    
+    &quot;&quot;&quot;Iterate through the sets_to_prune list, deleting any remaining sets from the local database&quot;&quot;&quot;            
+    for photo_id in photos_to_prune:
+        p = Photo.objects.get(photo_id=photo_id)
+        print &quot;Deleted photo: &quot; + p.title
+        p.delete()    
+    
+def get_photo_info(photo_id):
+    photo_info = agent.flickr.photos.getInfo(photo_id=photo_id)[&#x27;photo&#x27;][0]
+    
+    return_data = {}
+    return_data[&#x27;photo_id&#x27;] = photo_id
+    return_data[&#x27;secret&#x27;] = photo_info[&#x27;secret&#x27;]
+    return_data[&#x27;server&#x27;] = photo_info[&#x27;server&#x27;]
+    return_data[&#x27;is_favorite&#x27;] = photo_info[&#x27;isfavorite&#x27;]
+    return_data[&#x27;farm&#x27;] = photo_info[&#x27;farm&#x27;]
+    return_data[&#x27;original_secret&#x27;] = photo_info[&#x27;originalsecret&#x27;]
+    return_data[&#x27;views&#x27;] = photo_info[&#x27;views&#x27;]
+    return_data[&#x27;original_format&#x27;] = photo_info[&#x27;originalformat&#x27;]
+    return_data[&#x27;license&#x27;] = photo_info[&#x27;license&#x27;]
+    return_data[&#x27;title&#x27;] = photo_info[&#x27;title&#x27;][0][&#x27;text&#x27;]
+    return_data[&#x27;description&#x27;] = photo_info[&#x27;description&#x27;][0][&#x27;text&#x27;]
+    return_data[&#x27;is_public&#x27;] = photo_info[&#x27;visibility&#x27;][0][&#x27;ispublic&#x27;]
+    return_data[&#x27;is_family&#x27;] = photo_info[&#x27;visibility&#x27;][0][&#x27;isfamily&#x27;]
+    return_data[&#x27;is_friend&#x27;] = photo_info[&#x27;visibility&#x27;][0][&#x27;isfriend&#x27;]
+    return_data[&#x27;date_taken&#x27;] = photo_info[&#x27;dates&#x27;][0][&#x27;taken&#x27;]
+    return_data[&#x27;date_uploaded&#x27;] = datetime.fromtimestamp(float(photo_info[&#x27;dateuploaded&#x27;]))
+    return_data[&#x27;last_updated&#x27;] = datetime.fromtimestamp(float(photo_info[&#x27;dates&#x27;][0][&#x27;lastupdate&#x27;]))
+    return_data[&#x27;comments&#x27;] = photo_info[&#x27;comments&#x27;][0][&#x27;text&#x27;]
+    return_data[&#x27;photo_page&#x27;] = photo_info[&#x27;urls&#x27;][0][&#x27;url&#x27;][0][&#x27;text&#x27;]
+
+    try:
+        return_data[&#x27;tags&#x27;] = &quot;,&quot;.join([&quot;%s&quot; % (d[&#x27;text&#x27;]) for d in photo_info[&#x27;tags&#x27;][0][&#x27;tag&#x27;]])
+    except:
+        &quot;&quot;&quot;No tags&quot;&quot;&quot;
+        pass
+        
+    try:
+        return_data[&#x27;latitude&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;latitude&#x27;]
+        return_data[&#x27;longitude&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;longitude&#x27;]
+        return_data[&#x27;accuracy&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;accuracy&#x27;]
+        return_data[&#x27;locality&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;locality&#x27;][0][&#x27;text&#x27;]
+        return_data[&#x27;county&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;county&#x27;][0][&#x27;text&#x27;]
+        return_data[&#x27;region&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;region&#x27;][0][&#x27;text&#x27;]
+        return_data[&#x27;country&#x27;] = photo_info[&#x27;location&#x27;][0][&#x27;country&#x27;][0][&#x27;text&#x27;]
+        return_data[&#x27;geo_is_public&#x27;] = photo_info[&#x27;geoperms&#x27;][0][&#x27;ispublic&#x27;]
+        return_data[&#x27;geo_is_contact&#x27;] = photo_info[&#x27;geoperms&#x27;][0][&#x27;iscontact&#x27;]
+        return_data[&#x27;geo_is_friend&#x27;] = photo_info[&#x27;geoperms&#x27;][0][&#x27;isfriend&#x27;]
+        return_data[&#x27;geo_is_family&#x27;] = photo_info[&#x27;geoperms&#x27;][0][&#x27;isfamily&#x27;]
+    except:
+        pass
+    
+    try:
+        &quot;&quot;&quot;Try to get the EXIF data&quot;&quot;&quot;
+        &quot;&quot;&quot;EXIF comes back a little funky, so it needs to be reformatted&quot;&quot;&quot;
+    
+        &quot;&quot;&quot;Get EXIF data&quot;&quot;&quot;
+        exif_info = agent.flickr.photos.getExif(photo_id=photo_id)[&#x27;photo&#x27;][0]
+    
+        &quot;&quot;&quot;Define a sortkey, in this cast tag number&quot;&quot;&quot;
+        def sortkey(item):
+            return item.get(&quot;tag&quot;)
+        
+        &quot;&quot;&quot;Sort the list&quot;&quot;&quot;
+        exif_info[&#x27;exif&#x27;].sort(key=sortkey)
+        exif_info[&#x27;exif&#x27;].reverse() # often two apertures, the second one normally includes only raw.  reverse so the second one contains clean too
+        
+        &quot;&quot;&quot;Create a dict to be used to hold sorted, relevant data&quot;&quot;&quot;
+        exif_info_sorted = {}
+    
+        &quot;&quot;&quot;Pull out raw and clean tags.  Every attribute has raw, some have clean&quot;&quot;&quot;
+        for d in exif_info[&#x27;exif&#x27;]:
+            try:
+                exif_info_sorted[d[&#x27;label&#x27;]] = {&#x27;raw&#x27;: d[&#x27;raw&#x27;], &#x27;clean&#x27;: d[&#x27;clean&#x27;]}
+            except:
+                try:
+                    exif_info_sorted[d[&#x27;label&#x27;]] = {&#x27;clean&#x27;: d[&#x27;clean&#x27;]}
+                except:
+                    exif_info_sorted[d[&#x27;label&#x27;]] = {&#x27;raw&#x27;: d[&#x27;raw&#x27;]}
+    
+        
+        def get_exif(attribute):
+            &quot;&quot;&quot;Return the selected attribute.
+            This function will always try to return the clean attribute, but if it can&#x27;t, it will return the raw version&quot;&quot;&quot;
+            try:
+                return exif_info_sorted[attribute][&#x27;clean&#x27;][0][&#x27;text&#x27;]
+            except:
+                return exif_info_sorted[attribute][&#x27;raw&#x27;][0][&#x27;text&#x27;]
+        
+        def add_data(django_attr, flickr_attr):
+            
+            try:
+                return_data[django_attr] = get_exif(flickr_attr)
+            except:
+                pass
+                
+        add_data(&#x27;exif_make&#x27;, &#x27;Make&#x27;)
+        add_data(&#x27;exif_model&#x27;,&#x27;Model&#x27;)
+        add_data(&#x27;exif_orientation&#x27;,&#x27;Orientation&#x27;)
+        add_data(&#x27;exif_exposure&#x27;,&#x27;Exposure&#x27;)
+        add_data(&#x27;exif_software&#x27;,&#x27;Software&#x27;)
+        add_data(&#x27;exif_aperture&#x27;,&#x27;Aperture&#x27;)
+        add_data(&#x27;exif_exposure_program&#x27;,&#x27;Exposure Program&#x27;)
+        add_data(&#x27;exif_iso&#x27;,&#x27;ISO Speed&#x27;)
+        add_data(&#x27;exif_metering_mode&#x27;,&#x27;Metering Mode&#x27;)
+        add_data(&#x27;exif_flash&#x27;,&#x27;Flash&#x27;)
+        add_data(&#x27;exif_focal_length&#x27;,&#x27;Focal Length&#x27;)
+        add_data(&#x27;exif_color_space&#x27;,&#x27;Color Space&#x27;)
+        
+    
+    except:
+        &quot;&quot;&quot;No EXIF data, so just move along&quot;&quot;&quot;
+        pass   
+    
+    return return_data
+
+def update_photos_sets():
+    sets = Set.objects.all()
+    for s in sets:
+        set_photos = agent.flickr.photosets.getPhotos(photoset_id=str(s.set_id))[&#x27;photoset&#x27;][0]
+        
+        photos_to_prune = []
+        current_photos = s.photo_set.all()
+        for current_photo in current_photos:
+            photos_to_prune.append(current_photo.photo_id)
+                
+        for p_id in set_photos[&#x27;photo&#x27;]:
+            try:
+                photos_to_prune.remove(p_id[&#x27;id&#x27;])
+            except:
+                # not in set
+                pass
+                
+            p = Photo.objects.get(photo_id=p_id[&#x27;id&#x27;])
+            if not (p.sets.filter(set_id=s.set_id)):
+                p.save()
+                p.sets.add(Set.objects.get(set_id=s.set_id))   
+                print &#x27;Added &#x27; + p.title + &#x27; to Set &#x27; + s.title
+        
+        &quot;&quot;&quot;Iterate through the sets_to_prune list, deleting any remaining sets from the local database&quot;&quot;&quot;            
+        for photo in photos_to_prune:
+            p = Photo.objects.get(photo_id=photo)
+            p.sets.remove(Set.objects.get(set_id=s.set_id))
+            print &quot;Removed photo: &quot; + p.title + &quot; from Set &quot; + s.title
+
+def update_pools(photo_id):
+    photo_context = agent.flickr.photos.getAllContexts(photo_id=photo_id)
+    
+    try:
+        for pool in photo_context[&#x27;pool&#x27;]:
+            &quot;&quot;&quot;Try to find a pool in the database which has the same set id as given to us by flickr&quot;&quot;&quot;
+            try:
+                matching_pool = Pool.objects.get(pool_id=pool[&#x27;id&#x27;])
+            
+                &quot;&quot;&quot;Found matching pool, associate it with this photo&quot;&quot;&quot;
+                p = Photo.objects.get(photo_id=photo_id)
+                p.save()
+                p.pools.add(matching_pool)
+                print &quot;Added &quot; + p.title + &quot; to Pool &quot; + matching_pool.title
+                                
+            except Pool.DoesNotExist:
+                &quot;&quot;&quot;Exception thrown by above try meaning there is no record of an object with the set id give by flickr&quot;&quot;&quot;
+                &quot;&quot;&quot;Create a new set from the info given to us by flickr and save it to the database&quot;&quot;&quot;
+                pool = Pool(pool_id=pool[&#x27;id&#x27;],
+                title=pool[&#x27;title&#x27;],
+                )
+                pool.save()
+                print &#x27;Created pool: &#x27; + p.title
+                &quot;&quot;&quot;Add photo to pool&quot;&quot;&quot;
+                p = Photo.objects.get(photo_id=photo_id)
+                p.save()
+                p.pools.add(matching_pool)
+                print &quot;Added &quot; + p.title + &quot; to Pool &quot; + matching_pool.title
+    except:
+        &quot;&quot;&quot;No pool&quot;&quot;&quot;
+        pass
+    
+if __name__ == &#x27;__main__&#x27;:
+    update_sets()
+    update_photos()
+    update_photos_sets()
+
+&quot;&quot;&quot;
+END OF FLICKRUPDATE
+&quot;&quot;&quot;
+
+&quot;&quot;&quot;
+START DJANGO PHOTO MODEL
+Requires django-tagging (http://code.google.com/p/django-tagging/)
+&quot;&quot;&quot;
+from django.db import models
+from tagging.fields import TagField
+
+FLICKR_LICENSES = (
+    (&#x27;0&#x27;, &#x27;All Rights Reserved&#x27;),
+    (&#x27;1&#x27;, &#x27;Attribution-NonCommercial-ShareAlike License&#x27;),
+    (&#x27;2&#x27;, &#x27;Attribution-NonCommercial License&#x27;),
+    (&#x27;3&#x27;, &#x27;Attribution-NonCommercial-NoDerivs License&#x27;),
+    (&#x27;4&#x27;, &#x27;Attribution License&#x27;),
+    (&#x27;5&#x27;, &#x27;Attribution-ShareAlike License&#x27;),
+    (&#x27;6&#x27;, &#x27;Attribution-NoDerivs License&#x27;),
+)
+
+class Set(models.Model):
+    title = models.CharField(maxlength=512)
+    description = models.TextField(blank=True)
+    set_id = models.CharField(maxlength=100) 
+    primary = models.CharField(maxlength=512)
+    secret = models.CharField(maxlength=512)
+    server = models.IntegerField()
+    farm = models.IntegerField()
+    photos = models.IntegerField()
+    
+    class Admin:
+        list_display = (&#x27;title&#x27;, &#x27;description&#x27;, &#x27;set_id&#x27;)
+        search_fields = [&#x27;title&#x27;, &#x27;description&#x27;]
+        
+    def __str__(self):
+        return &#x27;%s&#x27; % (self.title)
+        
+class Pool(models.Model):
+    title = models.CharField(maxlength=512)
+    pool_id = models.CharField(maxlength=100)
+    
+    class Admin:
+        list_display = (&#x27;title&#x27;, &#x27;pool_id&#x27;)
+        search_fields = [&#x27;title&#x27;, &#x27;description&#x27;]
+        
+    def __str__(self):
+        return &#x27;%s&#x27; % (self.title)
+
+class Photo(models.Model):
+    photo_id = models.CharField(maxlength=100) 
+    secret = models.CharField(maxlength=512)
+    server = models.IntegerField()
+    is_favorite = models.BooleanField()
+    farm = models.IntegerField()
+    original_secret = models.CharField(maxlength=512)
+    views = models.IntegerField()
+    original_format = models.CharField(maxlength=512)
+    license = models.CharField(maxlength=10, choices=FLICKR_LICENSES)
+    title = models.CharField(maxlength=512)
+    description = models.TextField(blank=True)
+    is_public = models.BooleanField()
+    is_friend = models.BooleanField()
+    is_family = models.BooleanField()
+    date_taken = models.DateTimeField()
+    date_uploaded = models.DateTimeField()
+    last_updated = models.DateTimeField()
+    comments = models.IntegerField()
+    photo_page = models.URLField()
+    tags = TagField(blank=True)
+    sets = models.ManyToManyField(Set, blank=True)
+    pools = models.ManyToManyField(Pool, blank=True)
+    latitude = models.CharField(maxlength=512, blank=True)
+    longitude = models.CharField(maxlength=512, blank=True)
+    accuracy = models.IntegerField(blank=True, null=True)
+    locality = models.CharField(maxlength=512, blank=True)
+    county = models.CharField(maxlength=512, blank=True)
+    region = models.CharField(maxlength=512, blank=True)
+    country = models.CharField(maxlength=512, blank=True)
+    geo_is_public = models.BooleanField()
+    geo_is_contact = models.BooleanField()
+    geo_is_friend = models.BooleanField()
+    geo_is_family = models.BooleanField()
+    exif_make = models.CharField(maxlength=512, blank=True)
+    exif_model = models.CharField(maxlength=512, blank=True)
+    exif_orientation = models.CharField(maxlength=512, blank=True)
+    exif_exposure = models.CharField(maxlength=512, blank=True)
+    exif_software = models.CharField(maxlength=512, blank=True)
+    exif_aperture = models.CharField(maxlength=512, blank=True)
+    exif_exposure_program = models.CharField(maxlength=512, blank=True)
+    exif_iso = models.CharField(maxlength=512, blank=True)
+    exif_metering_mode = models.CharField(maxlength=512, blank=True)
+    exif_flash = models.CharField(maxlength=512, blank=True)
+    exif_focal_length = models.CharField(maxlength=512, blank=True)
+    exif_color_space = models.CharField(maxlength=512, blank=True)
+    
+    class Admin:
+        list_display = (&#x27;title&#x27;, &#x27;is_public&#x27;, &#x27;is_family&#x27;, &#x27;is_friend&#x27;, &#x27;date_taken&#x27;, &#x27;last_updated&#x27;)
+        list_filter = (&#x27;date_taken&#x27;, &#x27;last_updated&#x27;, &#x27;is_public&#x27;, &#x27;is_family&#x27;, &#x27;is_friend&#x27;)
+        search_fields = [&#x27;title&#x27;, &#x27;description&#x27;]
+    
+    def __str__(self):
+        return &#x27;%s&#x27; % (self.title)
+    
+</pre>

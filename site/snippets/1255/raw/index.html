@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1255</title>
+<pre>def on_comment_was_posted(sender, comment, request, *args, **kwargs):
+        # spam checking can be enabled/disabled per the comment&#x27;s target Model
+        #if comment.content_type.model_class() != Entry:
+        #    return
+
+        from django.contrib.sites.models import Site
+        from django.conf import settings
+
+        try:
+                from akismet import Akismet
+        except:
+                return
+
+        # use TypePad&#x27;s AntiSpam if the key is specified in settings.py
+        if hasattr(settings, &#x27;TYPEPAD_ANTISPAM_API_KEY&#x27;):
+                ak = Akismet(
+                        key=settings.TYPEPAD_ANTISPAM_API_KEY,
+                        blog_url=&#x27;http://%s/&#x27; % Site.objects.get(pk=settings.SITE_ID).domain
+                )
+                ak.baseurl = &#x27;api.antispam.typepad.com/1.1/&#x27;
+        else:
+                ak = Akismet(
+                key=settings.AKISMET_API_KEY,
+                blog_url=&#x27;http://%s/&#x27; % Site.objects.get(pk=settings.SITE_ID).domain
+        )
+
+        if ak.verify_key():
+                data = {
+                        &#x27;user_ip&#x27;: request.META.get(&#x27;REMOTE_ADDR&#x27;, &#x27;127.0.0.1&#x27;),
+                        &#x27;user_agent&#x27;: request.META.get(&#x27;HTTP_USER_AGENT&#x27;, &#x27;&#x27;),
+                        &#x27;referrer&#x27;: request.META.get(&#x27;HTTP_REFERER&#x27;, &#x27;&#x27;),
+                        &#x27;comment_type&#x27;: &#x27;comment&#x27;,
+                        &#x27;comment_author&#x27;: comment.user_name.encode(&#x27;utf-8&#x27;),
+                }
+
+                if ak.comment_check(comment.comment.encode(&#x27;utf-8&#x27;), data=data, build_data=True):
+                        if hasattr(comment.content_object,&#x27;author&#x27;):
+                                user = comment.content_object.author
+                        else:
+                                from django.contrib.auth.models import User
+                                user = User.objects.filter(is_superuser=True)[0]
+
+                        comment.flags.create(
+                                user=user,
+                                flag=&#x27;spam&#x27;
+                        )
+                        comment.is_public = False
+                        comment.save()
+
+comment_was_posted.connect(on_comment_was_posted)
+</pre>

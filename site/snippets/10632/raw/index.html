@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10632</title>
+<pre>####################################################
+# Create an app config, example: `myapp/apps.py`
+
+import re
+from io import StringIO
+
+from django.apps import AppConfig
+from django.core.management import call_command
+from django.db import connection
+from django.db.models.signals import post_migrate
+
+
+def reset_sequences(sender, **kwargs):
+    &quot;&quot;&quot; reset the sql sequences &quot;&quot;&quot;
+    print(&#x27;reset_sequences&#x27;)
+
+    # list of apps to reset 
+    app_names = []
+
+    for app_name in app_names:
+        output = StringIO()
+        call_command(&#x27;sqlsequencereset&#x27;, app_name, stdout=output)
+        sql = output.getvalue()
+
+        # Remove terminal color codes from sqlsequencereset output
+        ansi_escape = re.compile(r&#x27;\x1b[^m]*m&#x27;)
+        sql = ansi_escape.sub(&#x27;&#x27;, sql)
+
+        with connection.cursor() as cursor:
+            cursor.execute(sql)
+
+
+class MyAppConfig(AppConfig):
+    name = &#x27;myapp&#x27;
+
+    def ready(self):
+        post_migrate.connect(reset_sequences, sender=self)
+
+####################################################
+# Make sure there is a `myapp/models.py` in the
+# same app with at least the following 
+
+from django.db import models
+
+####################################################
+# Add the config to your `INSTALLED_APPS`
+
+INSTALLED_APPS = [
+    ...
+    &#x27;myapp.apps.MyAppConfig&#x27;,
+    ...
+]</pre>

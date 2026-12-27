@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3038</title>
+<pre>import json
+
+from django.utils import six
+from django.core.serializers.json import Serializer as JSONSerializer
+from django.core.serializers.python import Deserializer as \
+    PythonDeserializer, _get_model
+from django.core.serializers.base import DeserializationError
+
+class Serializer(JSONSerializer):
+    def get_dump_object(self, obj):
+        d = super(Serializer, self).get_dump_object(obj)
+        if self.use_natural_keys and hasattr(obj, &#x27;natural_key&#x27;):
+            d[&#x27;pk&#x27;] = obj.natural_key()
+        return d
+
+def Deserializer(stream_or_string, **options):
+    &quot;&quot;&quot;
+    Deserialize a stream or string of JSON data.
+    &quot;&quot;&quot;
+    if not isinstance(stream_or_string, (bytes, six.string_types)):
+        stream_or_string = stream_or_string.read()
+    if isinstance(stream_or_string, bytes):
+        stream_or_string = stream_or_string.decode(&#x27;utf-8&#x27;)
+    try:
+        objects = json.loads(stream_or_string)
+        for obj in objects:
+            Model = _get_model(obj[&#x27;model&#x27;])
+            if isinstance(obj[&#x27;pk&#x27;], (tuple, list)):
+                o = Model.objects.get_by_natural_key(*obj[&#x27;pk&#x27;])
+                obj[&#x27;pk&#x27;] = o.pk
+        for obj in PythonDeserializer(objects, **options):
+            yield obj
+    except GeneratorExit:
+        raise
+    except Exception as e:
+        # Map to deserializer error
+        six.reraise(DeserializationError, DeserializationError(e), sys.exc_info()[2])</pre>

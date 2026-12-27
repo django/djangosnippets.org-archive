@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1101</title>
+<pre>from django.contrib.contenttypes.models import ContentType
+from django.contrib.comments.models import Comment
+from django.db import connection
+
+qn = connection.ops.quote_name
+
+def qf(table, field): # quote table and field
+    return &#x27;%s.%s&#x27; % ( qn(table), qn(field) )
+
+def comments_extra_count(queryset):
+    
+    commented_model = queryset.model
+    contenttype = ContentType.objects.get_for_model(commented_model)
+    commented_table = commented_model._meta.db_table
+    comment_table = Comment._meta.db_table
+    
+    sql = &#x27;&#x27;&#x27;SELECT COUNT(*) FROM %s
+        WHERE %s=%%s AND %s=%s
+    &#x27;&#x27;&#x27; % (
+        qn(comment_table),
+        qf(comment_table, &#x27;content_type_id&#x27;),
+        qf(comment_table, &#x27;object_pk&#x27;),
+        qf(commented_table, &#x27;id&#x27;)
+    )
+    
+    return queryset.extra(
+        select={&#x27;comment_count&#x27;: sql },
+        select_params=(contenttype.pk,)
+    )</pre>

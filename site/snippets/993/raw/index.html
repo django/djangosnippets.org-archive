@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 993</title>
+<pre>import csv, StringIO
+
+class UnicodeWriter(object):
+    &quot;&quot;&quot;
+    Like UnicodeDictWriter, but takes lists rather than dictionaries.
+    
+    Usage example:
+    
+    fp = open(&#x27;my-file.csv&#x27;, &#x27;wb&#x27;)
+    writer = UnicodeWriter(fp)
+    writer.writerows([
+        [u&#x27;Bob&#x27;, 22, 7],
+        [u&#x27;Sue&#x27;, 28, 6],
+        [u&#x27;Ben&#x27;, 31, 8],
+        # \xc3\x80 is LATIN CAPITAL LETTER A WITH MACRON
+        [&#x27;\xc4\x80dam&#x27;.decode(&#x27;utf8&#x27;), 11, 4],
+    ])
+    fp.close()
+    &quot;&quot;&quot;
+    def __init__(self, f, dialect=csv.excel_tab, encoding=&quot;utf-16&quot;, **kwds):
+        # Redirect output to a queue
+        self.queue = StringIO.StringIO()
+        self.writer = csv.writer(self.queue, dialect=dialect, **kwds)
+        self.stream = f
+        self.encoding = encoding
+    
+    def writerow(self, row):
+        # Modified from original: now using unicode(s) to deal with e.g. ints
+        self.writer.writerow([unicode(s).encode(&quot;utf-8&quot;) for s in row])
+        # Fetch UTF-8 output from the queue ...
+        data = self.queue.getvalue()
+        data = data.decode(&quot;utf-8&quot;)
+        # ... and reencode it into the target encoding
+        data = data.encode(self.encoding)
+        # write to the target stream
+        self.stream.write(data)
+        # empty queue
+        self.queue.truncate(0)
+    
+    def writerows(self, rows):
+        for row in rows:
+            self.writerow(row)
+
+class UnicodeDictWriter(UnicodeWriter):
+    &quot;&quot;&quot;
+    A CSV writer that produces Excel-compatibly CSV files from unicode data.
+    Uses UTF-16 and tabs as delimeters - it turns out this is the only way to
+    get unicode data in to Excel using CSV.
+    
+    Usage example:
+    
+    fp = open(&#x27;my-file.csv&#x27;, &#x27;wb&#x27;)
+    writer = UnicodeDictWriter(fp, [&#x27;name&#x27;, &#x27;age&#x27;, &#x27;shoesize&#x27;])
+    writer.writerows([
+        {&#x27;name&#x27;: u&#x27;Bob&#x27;, &#x27;age&#x27;: 22, &#x27;shoesize&#x27;: 7},
+        {&#x27;name&#x27;: u&#x27;Sue&#x27;, &#x27;age&#x27;: 28, &#x27;shoesize&#x27;: 6},
+        {&#x27;name&#x27;: u&#x27;Ben&#x27;, &#x27;age&#x27;: 31, &#x27;shoesize&#x27;: 8},
+        # \xc3\x80 is LATIN CAPITAL LETTER A WITH MACRON
+        {&#x27;name&#x27;: &#x27;\xc4\x80dam&#x27;.decode(&#x27;utf8&#x27;), &#x27;age&#x27;: 11, &#x27;shoesize&#x27;: 4},
+    ])
+    fp.close()
+    
+    Initially derived from http://docs.python.org/lib/csv-examples.html
+    &quot;&quot;&quot;
+    
+    def __init__(self, f, fields, dialect=csv.excel_tab,
+            encoding=&quot;utf-16&quot;, **kwds):
+        super(UnicodeDictWriter, self).__init__(f, dialect, encoding, **kwds)
+        self.fields = fields
+    
+    def writerow(self, drow):
+        row = [drow.get(field, &#x27;&#x27;) for field in self.fields]
+        super(UnicodeDictWriter, self).writerow(row)
+
+</pre>

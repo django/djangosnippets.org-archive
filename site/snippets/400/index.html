@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Incrementally Return CSV</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Incrementally Return CSV</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Incrementally Return CSV</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/davidblewett/">davidblewett</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 31, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/csv/">csv</a> <a href="/tags/incremental/">incremental</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>5 (after 5 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/400/download.txt" download="400.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/400/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>The first function (ftype_batch) is a view that passes the first part of the CSV filename and a queryset intended to write out to the file.</p>
+<p>run_batch prepares the HttpResponse for incrementally writing, and write_batch actually writes out the data. </p>
+<p>The logic in write_batch is custom to what I need done, but as long as the csv writer receives a sequence to write, it should work.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">import</span> <span class="nn">csv</span>
+<span class="kn">import</span> <span class="nn">datetime</span>
+<span class="kn">from</span> <span class="nn">cStringIO</span> <span class="kn">import</span> <span class="n">StringIO</span>
+<span class="kn">from</span> <span class="nn">django.http</span> <span class="kn">import</span> <span class="n">HttpResponse</span>
+<span class="kn">from</span> <span class="nn">signet.canvas.models</span> <span class="kn">import</span> <span class="n">Submission</span>
+
+<span class="nd">@login_required</span>
+<span class="k">def</span> <span class="nf">ftype_batch</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">ftype</span><span class="p">):</span>
+    <span class="n">cv_id</span> <span class="o">=</span> <span class="n">FTYPE_SETS</span><span class="p">[</span><span class="n">ftype</span><span class="p">][</span><span class="s">&#39;cv&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">id</span>
+    <span class="k">return</span> <span class="n">run_batch</span><span class="p">(</span><span class="n">fname_pre</span><span class="o">=</span><span class="n">ftype</span><span class="p">,</span>
+                     <span class="n">qs</span><span class="o">=</span><span class="n">Submission</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">responder__id</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                                                  <span class="n">chart__id</span><span class="o">=</span><span class="n">cv_id</span><span class="p">,</span>
+                                                  <span class="n">submit_date__isnull</span><span class="o">=</span><span class="bp">True</span><span class="p">))</span>
+
+<span class="k">def</span> <span class="nf">run_batch</span><span class="p">(</span><span class="n">fname_pre</span><span class="p">,</span> <span class="n">qs</span><span class="p">):</span>
+    <span class="c"># Create the HttpResponse object with the appropriate CSV header.</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">HttpResponse</span><span class="p">(</span><span class="n">mimetype</span><span class="o">=</span><span class="s">&#39;text/csv&#39;</span><span class="p">)</span>
+    <span class="n">sd</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+    <span class="n">fname</span> <span class="o">=</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">-</span><span class="si">%s</span><span class="s">.csv&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">fname_pre</span><span class="p">,</span> <span class="n">sd</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%Y%m</span><span class="si">%d</span><span class="s">-%H%M-</span><span class="si">%s</span><span class="s">&#39;</span><span class="p">))</span>
+    <span class="n">response</span><span class="p">[</span><span class="s">&#39;Content-Disposition&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;attachment; filename=</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">fname</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">_container</span> <span class="o">=</span> <span class="n">write_batch</span><span class="p">(</span><span class="n">qs</span><span class="p">,</span> <span class="n">sd</span><span class="p">)</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">_is_string</span> <span class="o">=</span> <span class="bp">False</span>
+
+    <span class="k">return</span> <span class="n">response</span>
+
+<span class="k">def</span> <span class="nf">write_batch</span><span class="p">(</span><span class="n">qs</span><span class="p">,</span> <span class="n">d</span><span class="p">):</span>
+    <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">sf</span> <span class="o">=</span> <span class="n">StringIO</span><span class="p">()</span>
+    <span class="n">writer</span> <span class="o">=</span> <span class="n">csv</span><span class="o">.</span><span class="n">writer</span><span class="p">(</span><span class="n">sf</span><span class="p">,</span> <span class="n">quoting</span><span class="o">=</span><span class="n">csv</span><span class="o">.</span><span class="n">QUOTE_NONE</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">qs</span><span class="p">:</span>
+        <span class="k">print</span> <span class="s">&#39;Row #</span><span class="si">%d</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,)</span>
+        <span class="c">#Clear contents so we don&#39;t return duplicate rows (and conserve memory)</span>
+        <span class="n">sf</span><span class="o">.</span><span class="n">truncate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">s_responses</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">responses</span><span class="p">()</span>
+        <span class="n">srk</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">s_responses</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+        <span class="n">row</span> <span class="o">=</span> <span class="p">[</span><span class="nb">repr</span><span class="p">(</span><span class="n">s_responses</span><span class="p">[</span><span class="n">k</span><span class="p">])</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">srk</span><span class="p">]</span>
+
+        <span class="n">writer</span><span class="o">.</span><span class="n">writerow</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">submit_date</span> <span class="o">=</span> <span class="n">d</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+        <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">yield</span> <span class="n">sf</span><span class="o">.</span><span class="n">getvalue</span><span class="p">()</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c452" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/pigletto/">pigletto</a> (on August 31, 2007):</dt>
+          <dd class="px-2 pt-2"><p>I'll soon have to deal with csv so this is something for me :)</p>
+<p>Would be nice if you can include necessary imports at the begining of the code.</p>
+          <p class="px-2"><a href="#c452">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c568" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/bikeshedder/">bikeshedder</a> (on November 15, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Instead of manipulating the private _container and _is_string attributes of the HttpResponse it would be better to pass the generator as content argument to the HttpResponse constructor.</p>
+<pre><code>response = HttpResponse(content=write_batch(qs, sd), mimetype='text/csv')
+</code></pre>
+          <p class="px-2"><a href="#c568">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c971" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/davidblewett/">davidblewett</a> (on June 10, 2008):</dt>
+          <dd class="px-2 pt-2"><p>It's been awhile since I did this one. If I recall correctly, the reason why I did it the way I did was that I couldn't find a way to specify the filename for the attachment by specifying all the arguments in the response constructor.</p>
+          <p class="px-2"><a href="#c971">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 392</title>
+<pre>#----------------------- widgets.py------------------------
+# -*- coding: utf-8 -*-
+# 
+# In order to use this widget you need:
+# 1. download YUI library and put it in 
+#    your MEDIA folder (http://developer.yahoo.com/yui/)
+# 2. Include necessary js and css imports at your page
+#    Check for necessary imports at &#x27;YUI autocomplete&#x27; page
+#    My imports are visible at test_ajax.html
+# 3. Assign a widget to field (with schema and lookup_url parameters)
+# 4. Define view to do a data lookup for ajax queries
+#
+from django import newforms as forms
+from django.utils.safestring import mark_safe
+from django.utils.encoding import force_unicode 
+
+#AUTOCOMPLETE
+AC_SNIPPET = &quot;&quot;&quot;
+&lt;div class=&quot;ac_container&quot;&gt;
+    &lt;input %s /&gt;
+    &lt;div id=&quot;%s_container&quot; class=&quot;yui-skin-sam&quot;&gt;&lt;/div&gt;
+
+    &lt;script type=&quot;text/javascript&quot;&gt;
+        // An XHR DataSource
+        var acServer_%s = &quot;%s&quot;;
+        var acSchema_%s = %s;
+        var acDataSource_%s = new YAHOO.widget.DS_XHR(acServer_%s, acSchema_%s);
+        var acAutoComp_%s = new YAHOO.widget.AutoComplete(&quot;%s&quot;,&quot;%s_container&quot;, acDataSource_%s);
+        acAutoComp_%s.useIFrame = true;
+        acAutoComp_%s.animSpeed = 0;
+        %s
+        %s
+    &lt;/script&gt;
+&lt;/div&gt;
+&quot;&quot;&quot;
+
+def_format_result = &#x27;acAutoComp_%s.formatResult = %s;&#x27;
+def_item_select_handler = &#x27;acAutoComp_%s.itemSelectEvent.subscribe(%s);&#x27;
+
+class AutoCompleteWidget(forms.widgets.TextInput):
+    &quot;&quot;&quot; widget autocomplete for text fields
+    &quot;&quot;&quot;
+    
+    def __init__(self, 
+                 schema=None, 
+                 lookup_url=None, 
+                 format_result_fname=&#x27;&#x27;, 
+                 item_select_handler_fname=&#x27;&#x27;, 
+                 *args, **kw):
+        super(AutoCompleteWidget, self).__init__(*args, **kw)
+        # YUI schema
+        self.schema = schema
+        # url for YUI XHR Datasource
+        self.lookup_url = lookup_url
+        # optional name of javascript function that formats results (YUI)
+        self.format_result_fname = format_result_fname 
+        # optional name of javascript function that handles item select event (YUI)
+        self.item_select_handler_fname = item_select_handler_fname
+
+    def render(self, name, value, attrs=None):
+        html_id = attrs.get(&#x27;id&#x27;, name)
+        # url for YUI XHR Datasource
+        lookup_url = self.lookup_url
+        # YUI schema
+        schema = self.schema
+        # optional name of javascript function that handles item select event (YUI)
+        item_select_handler_fname = getattr(self, &#x27;item_select_handler_fname&#x27;, &#x27;&#x27;)
+        # optional name of javascript function that formats results (YUI)
+        format_result_fname = getattr(self, &#x27;format_result_fname&#x27;, &#x27;&#x27;)        
+
+        if value is None: value = &#x27;&#x27;
+        final_attrs = self.build_attrs(attrs, type=self.input_type, name=name)
+        if value != &#x27;&#x27;: final_attrs[&#x27;value&#x27;] = force_unicode(value) # Only add the &#x27;value&#x27; attribute if a value is non-empty.
+        final_attrs[&#x27;class&#x27;] = &#x27;autocomplete_widget&#x27;
+
+        fr = &#x27;&#x27; # format result
+        sh = &#x27;&#x27; # select handler
+        if self.format_result_fname:
+            fr = def_format_result % (html_id, self.format_result_fname)
+        if self.item_select_handler_fname:
+            sh = def_item_select_handler % (html_id,
+                                            self.item_select_handler_fname)
+
+        return mark_safe(AC_SNIPPET % (forms.util.flatatt(final_attrs), html_id, html_id,
+                             lookup_url,html_id, schema, html_id, html_id,
+                             html_id, html_id, html_id, html_id,
+                             html_id,html_id, html_id, fr, sh))
+#/AUTOCOMPLETE
+#/----------------------- widgets.py------------------------
+
+
+
+
+#
+#EXAMPLE APPLICATION: ---------------------------------------
+#
+# code below is a listing of files from example application 
+# that uses AutocompleteWidget, you don&#x27;t have to create these
+# files! Only thing you need to put into your application 
+# is code from above: widgets.py
+
+
+#----------------------- test_ajax.html -------------------
+&lt;html&gt;
+&lt;head&gt;
+  &lt;!-- yui --&gt;
+  &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{{ MEDIA_URL }}base/js/yui/assets/skins/sam/autocomplete.css&quot; /&gt;
+  &lt;script type=&quot;text/javascript&quot; src=&quot;{{ MEDIA_URL }}base/js/yui/utilities/utilities.js&quot;&gt;&lt;/script&gt;
+  &lt;script type=&quot;text/javascript&quot; src=&quot;{{ MEDIA_URL }}base/js/yui/autocomplete/autocomplete-min.js&quot;&gt;&lt;/script&gt;
+  &lt;script type=&quot;text/javascript&quot; src=&quot;{{ MEDIA_URL }}base/js/yui/datasource/datasource-beta-min.js&quot;&gt;&lt;/script&gt;
+&lt;!-- /yui--&gt;  
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div class=&quot;yui-skin-sam&quot;&gt;
+    &lt;form&gt;
+    {{ user_form.as_p }}
+    &lt;/form&gt;
+  &lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+#/----------------------- test_ajax.html -------------------
+
+
+#----------------------- views.py------------------------
+# -*- coding: utf-8 -*-
+from &lt;SOMEWHERE: http://www.djangosnippets.org/snippets/154/&gt; import JsonResponse
+
+from django.contrib.auth.models import User
+from django.template import RequestContext
+import django.db.models
+from django.shortcuts import render_to_response
+from django import newforms as forms
+from widgets import AutoCompleteWidget
+
+def test_ajax_ac(request):
+    &quot;&quot;&quot; returns data displayed at autocomplete list - this function is accessed by AJAX calls
+    &quot;&quot;&quot;
+    limit = 10
+    query = request.GET.get(&#x27;query&#x27;, None)
+    qargs = []
+    # it is up to you how query looks
+    if query:
+        qargs = [django.db.models.Q(first_name__startswith=query) | \
+                 django.db.models.Q(last_name__startswith=query) | \
+                 django.db.models.Q(email__startswith=query)]
+    users = User.objects.filter(django.db.models.Q(*qargs)).order_by(&#x27;first_name&#x27;)[:limit]
+    results = []
+    for user in users:
+        results.append({&#x27;id&#x27;:user.pk,
+                        &#x27;name&#x27;:user.get_full_name(),
+                        &#x27;email&#x27;:user.email})
+    ret_dict = {&#x27;resultset&#x27;:{&#x27;totalResultsReturned&#x27;:len(results),
+                             &#x27;results&#x27;:results}}
+    return JsonResponse(ret_dict)
+
+
+class UserForm(forms.Form):
+    username = forms.CharField(max_length=100)
+    
+    def __init__(self, *args, **kwargs):
+        super(UserForm, self).__init__(*args, **kwargs)
+        
+        n_lookup_url = reverse(&#x27;test_ajax_ac&#x27;)  
+        n_schema = &#x27;[&quot;resultset.results&quot;, &quot;name&quot;, &quot;email&quot;]&#x27;
+        self.fields[&#x27;username&#x27;].widget = \
+                      AutoCompleteWidget(lookup_url = n_lookup_url,
+                                         schema = n_schema)
+        
+
+def test_ajax(request):
+    &quot;&quot;&quot; Displays user form
+    &quot;&quot;&quot;
+    user_form = UserForm()
+    return render_to_response(&#x27;test_ajax.html&#x27;,
+                              {&#x27;user_form&#x27;:user_form},
+                              context_instance=RequestContext(request))
+#/----------------------- views.py------------------------
+
+#------------------------ urls.py-------------------------
+from django.conf.urls.defaults import *
+from django.conf import settings
+
+urlpatterns = patterns(&#x27;views&#x27;,
+    url(r&#x27;^test_ajax/$&#x27;, &#x27;test_ajax&#x27;, name=&#x27;test_ajax&#x27;),
+    url(r&#x27;^test_ajax_ac/$&#x27;, &#x27;test_ajax_ac&#x27;, name=&#x27;test_ajax_ac&#x27;),
+)
+#/------------------------ urls.py-------------------------</pre>

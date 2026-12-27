@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1860</title>
+<pre>Inside main template:
+
+{% block step_1 %}
+    &lt;!-- Step 1: Item Details --&gt;
+    {% with wizard.step_1 as step %}
+        {% decorate &quot;item/wizard/ajax_step_decorator.html&quot; %}
+            {% localblock step_ready_js %}
+                $(this).standardWizardStepFormBind(step, formId);
+            {% endlocalblock %}
+        {% enddecorate %}
+    {% endwith %}
+    &lt;!-- / Step 1 --&gt;
+{% endblock %}
+
+{% block step_2 %}
+    &lt;!-- Step 2: Category Select --&gt;
+    {% with wizard.step_2 as step %}
+        {% decorate &quot;item/wizard/ajax_step_decorator.html&quot; %}
+            {% localblock step_ready_js %}
+                $(this).categorySelectLiveQueryActions();
+            {% endlocalblock %}
+        {% enddecorate %}
+    {% endwith %}
+    &lt;!-- / Step 2 --&gt;
+{% endblock %}
+
+
+Decorator: item/wizard/ajax_step_decorator.html
+
+{% load conversation %}
+{% load common_webdesign %}
+
+&lt;form id=&quot;{{ step.get_form_id }}&quot; name=&quot;{{ step.get_form_name }}&quot; action=&quot;{{ step.get_action }}&quot; method=&quot;POST&quot; class=&quot;standard-form&quot;&gt;{% cid_hidden %}
+    &lt;div id=&quot;{{ step.get_div_id }}&quot;&gt;
+        &lt;div id=&quot;{{ step.get_inner_div_id }}&quot;&gt;
+        {% if step.available %}
+            {% localblock step_available_body %}
+                {% include step.template_name %}
+            {% endlocalblock %}
+        {% else %}
+            {% localblock step_unavailable_body %}
+                {% include &quot;item/wizard/disabled_step_block.html&quot; %}
+            {% endlocalblock %}
+        {% endif %}
+        &lt;/div&gt;
+    &lt;/div&gt;
+&lt;/form&gt;
+
+&lt;script language=&quot;javascript&quot;&gt;
+    $(this).ready(function() {
+        // Provides: step, formName, formId &amp; disabledId
+        {% include &quot;item/wizard/step_javascript_vars.html&quot; %}
+
+        {% localblock step_ready_js %}{% endlocalblock %}
+    });
+&lt;/script&gt;
+
+Implementation (templatetags):
+
+def decorate(parser, token):
+    nodelist = parser.parse((&#x27;enddecorate&#x27;,))
+    parser.delete_first_token()
+
+    try:
+        tag_name, template_name = token.split_contents()
+    except ValueError:
+        raise TemplateSyntaxError, &quot;%r tag requires one argument&quot; % \
+            token.contents.split()[0]
+
+    decorateNode = DecorateNode(nodelist, parser.compile_filter(template_name))
+
+    return decorateNode
+
+class DecorateNode(Node):
+    def __init__(self, nodelist, template_name):
+        self.nodelist = nodelist
+        self.template_name = template_name
+        self.blocks = dict([(n.name, n) for n in nodelist.get_nodes_by_type(LocalBlockNode)])
+
+    def render(self, context):
+        template_name = self.template_name.resolve(context)
+        t = get_template(template_name)
+        context[&#x27;localblock&#x27;] = self.blocks
+
+        return t.render(context)
+
+class LocalBlockNode(Node):
+    def __init__(self, name, nodelist, parent=None):
+        self.name, self.nodelist, self.parent = name, nodelist, parent
+
+    def __repr__(self):
+        return &quot;&lt;LocalBlock Node: %s. Contents: %r&gt;&quot; % (self.name, self.nodelist)
+
+    def render(self, context):
+        try:
+            if self.name and &#x27;localblock&#x27; in context:
+                local_blocks = context[&#x27;localblock&#x27;]
+                if local_blocks and self.name in local_blocks:
+                    block = local_blocks[self.name]
+                    return block.nodelist.render(context)
+        except Except, e:
+            logger.error(&quot;Failed to render LocalBlockNode&quot;)
+            logger.error(e)
+            raise
+
+        # Failed to render contextual element, render this one:
+        return self.nodelist.render(context)
+
+def localblock(parser, token):
+    &quot;&quot;&quot;
+    Define a block that can be overridden by child templates.
+    &quot;&quot;&quot;
+    bits = token.contents.split()
+    if len(bits) != 2:
+        raise TemplateSyntaxError, &quot;&#x27;%s&#x27; tag takes only one argument&quot; % bits[0]
+    block_name = bits[1]
+    nodelist = parser.parse((&#x27;endlocalblock&#x27;, &#x27;endlocalblock %s&#x27; % block_name))
+    parser.delete_first_token()
+    return LocalBlockNode(block_name, nodelist)
+
+register.tag(localblock)
+register.tag(decorate)
+</pre>

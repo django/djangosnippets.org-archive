@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2291</title>
+<pre>from django.contrib.auth import authenticate, login
+from django.contrib.syndication.views import Feed
+from django.http import HttpResponse
+import base64
+
+class HTTPAuthFeed(Feed):
+    basic_auth_realm = &#x27;My Page&#x27;
+    
+    def __call__(self, request, *args, **kwargs):
+        # HTTP auth check inspired by http://djangosnippets.org/snippets/243/
+        if request.user.is_authenticated():
+            # already logged in
+            return super(HTTPAuthFeed, self).__call__(request, *args, **kwargs)
+    
+        # check HTTP auth credentials
+        if &#x27;HTTP_AUTHORIZATION&#x27; in request.META:
+            auth = request.META[&#x27;HTTP_AUTHORIZATION&#x27;].split()
+            if len(auth) == 2:
+                # only basic auth is supported
+                if auth[0].lower() == &quot;basic&quot;:
+                    uname, passwd = base64.b64decode(auth[1]).split(&#x27;:&#x27;)
+                    user = authenticate(username=uname, password=passwd)
+                    if user is not None:
+                        if user.is_active:
+                            login(request, user)
+                            request.user = user
+                            return super(HTTPAuthFeed, self).__call__(request, *args, **kwargs)
+        
+        # missing auth header or failed authentication results in 401
+        response = HttpResponse()
+        response.status_code = 401
+        response[&#x27;WWW-Authenticate&#x27;] = &#x27;Basic realm=&quot;%s&quot;&#x27; % self.basic_auth_realm
+        return response
+</pre>

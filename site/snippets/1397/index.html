@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Authenticate against Active Directory - LDAP (my version)</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Authenticate against Active Directory - LDAP (my version)</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Authenticate against Active Directory - LDAP (my version)</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/trebor74hr/">trebor74hr</a></dd>
+    <dt>Posted:</dt>
+    <dd>March 26, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/auth/">auth</a> <a href="/tags/ldap/">ldap</a> <a href="/tags/active-directory/">active-directory</a> <a href="/tags/backend/">backend</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1397/download.txt" download="1397.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1397/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This is based on <a href="http://www.djangosnippets.org/snippets/501/">snippet 501</a>, with some corrections:</p>
+<ol>
+<li>if user doesn't exist and AD.authenticate passes, then create new user - don't store password - prevent default django auth backend authentication </li>
+<li>if user exists and AD.authenticate passes - django User object is updated</li>
+<li>various error handling</li>
+<li>fixes (some mentioned in original snippet)</li>
+<li>some settings removed from settings to backend module</li>
+<li>other changes (ADUser class, re-indent, logging etc.)</li>
+<li>ignores problem with search_ext_s (DSID-0C090627)</li>
+<li>caching connection - when invalid then re-connect and try again</li>
+</ol>
+<p>Note that there is also ldaps:// (SSL version) django auth backend on <a href="http://www.djangosnippets.org/snippets/901/">snippet 901</a>.</p>
+<p>Possible improvements: </p>
+<ol>
+<li>define new settings param - use secured - then LDAPS (snippet 901)</li>
+<li>define new settings extra ldap options - e.g. protocol version</li>
+<li>fetch more data from AD - fill in user data - maybe to make this configurable to be able to update user.get_profile() data too (some settings that has mapping AD-data -&gt; User/UserProfile data)</li>
+</ol></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># ---------------------------------------- </span>
+<span class="c">#          ActiveDirectoryBackend</span>
+<span class="c"># ---------------------------------------- </span>
+<span class="c">#</span>
+<span class="c"># Created new snippet: </span>
+<span class="c">#       http://www.djangosnippets.org/snippets/edit/1397/</span>
+<span class="c"># based on:</span>
+<span class="c">#       http://www.djangosnippets.org/snippets/501/</span>
+<span class="c"># similar snippet (ldaps:// - secured) is on: </span>
+<span class="c">#       http://www.djangosnippets.org/snippets/901/</span>
+<span class="c"># </span>
+<span class="c"># ---------- settings.py -------------------</span>
+<span class="c"># </span>
+<span class="c">#     # Active directory auth backend setup </span>
+<span class="c">#     # on win32 check env.vars:</span>
+<span class="c">#     #   USERDNSDOMAIN=EXAMPLE.COM</span>
+<span class="c">#     #   USERDOMAIN=EXAMPLE</span>
+<span class="c">#     AD_DNS_NAME = &#39;domaindnsname.local&#39;</span>
+<span class="c">#     AD_NT4_DOMAIN = &#39;DOMAINNAME&#39; # This is the NT4/Samba domain name</span>
+<span class="c">#     AD_SEARCH_DN = &#39;dc=domaindnsname,dc=local&#39;</span>
+<span class="c">#     AD_LDAP_PORT = 389</span>
+<span class="c"># </span>
+<span class="c">#     AUTHENTICATION_BACKENDS = (</span>
+<span class="c">#                               &#39;company.django.auth.ActiveDirectoryBackend&#39;,</span>
+<span class="c">#                               # if you want to have default django backend too</span>
+<span class="c">#                               &#39;django.contrib.auth.backends.ModelBackend&#39;,</span>
+<span class="c">#                               )</span>
+<span class="c">#     </span>
+<span class="kn">import</span> <span class="nn">ldap</span>
+<span class="kn">import</span> <span class="nn">logging</span>
+<span class="kn">from</span> <span class="nn">django.contrib.auth.models</span> <span class="kn">import</span> <span class="n">User</span>
+<span class="kn">from</span> <span class="nn">django.contrib.auth.backends</span> <span class="kn">import</span> <span class="n">ModelBackend</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">()</span>
+
+<span class="c"># -------------------------------------------</span>
+
+<span class="c"># general function - belongs to utils</span>
+<span class="k">def</span> <span class="nf">get_exc_str</span><span class="p">(</span><span class="n">bClear</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+   <span class="kn">import</span> <span class="nn">sys</span><span class="o">,</span> <span class="nn">traceback</span>
+   <span class="n">x</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">exc_info</span><span class="p">()</span>
+   <span class="k">if</span> <span class="ow">not</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+      <span class="k">return</span> <span class="s">&quot;No py exception&quot;</span>
+   <span class="n">out</span><span class="o">=</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">/</span><span class="si">%s</span><span class="s">/</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">str</span><span class="p">(</span><span class="n">traceback</span><span class="o">.</span><span class="n">extract_tb</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">])),</span> <span class="nb">str</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+   <span class="k">if</span> <span class="n">bClear</span><span class="p">:</span>
+      <span class="n">sys</span><span class="o">.</span><span class="n">exc_clear</span><span class="p">()</span>
+   <span class="k">return</span> <span class="n">out</span>
+
+<span class="c"># --------------------------------------------</span>
+
+<span class="k">class</span> <span class="nc">ADUser</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+
+    <span class="c"># class level, makes &quot;operational error&quot; problem by search occurs less</span>
+    <span class="n">ldap_connection</span> <span class="o">=</span> <span class="bp">None</span> 
+    <span class="n">AD_SEARCH_FIELDS</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;mail&#39;</span><span class="p">,</span><span class="s">&#39;givenName&#39;</span><span class="p">,</span><span class="s">&#39;sn&#39;</span><span class="p">,</span><span class="s">&#39;sAMAccountName&#39;</span><span class="p">]</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span> <span class="nf">get_ldap_url</span><span class="p">(</span><span class="n">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s">&#39;ldap://</span><span class="si">%s</span><span class="s">:</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_DNS_NAME</span><span class="p">,</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_LDAP_PORT</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">username</span> <span class="o">=</span> <span class="n">username</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">user_bind_name</span> <span class="o">=</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s">@</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">username</span><span class="p">,</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_NT4_DOMAIN</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">is_bound</span> <span class="o">=</span> <span class="bp">False</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">has_data</span> <span class="o">=</span> <span class="bp">False</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">first_name</span> <span class="o">=</span> <span class="bp">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">last_name</span> <span class="o">=</span> <span class="bp">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="bp">None</span>
+
+    <span class="k">def</span> <span class="nf">connect</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="n">had_connection</span> <span class="o">=</span> <span class="n">ADUser</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span>
+        <span class="n">ret</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_connect</span><span class="p">(</span><span class="n">password</span><span class="p">)</span>
+        <span class="c"># WORKAROUND: for invalid connection</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ret</span> <span class="ow">and</span> <span class="n">had_connection</span> <span class="ow">and</span> <span class="n">ADUser</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span> 
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s">&quot;AD reset connection - invalid connection, try again with new connection&quot;</span><span class="p">)</span>
+            <span class="n">ret</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_connect</span><span class="p">(</span><span class="n">password</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">ret</span>
+
+    <span class="k">def</span> <span class="nf">_connect</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">password</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">False</span> <span class="c"># Disallowing null or blank string as password</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">ADUser</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;AD auth backend ldap connecting&quot;</span><span class="p">)</span>
+                <span class="n">ADUser</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="o">=</span> <span class="n">ldap</span><span class="o">.</span><span class="n">initialize</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">get_ldap_url</span><span class="p">())</span>
+                <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">ldap_connection</span><span class="o">==</span><span class="n">ADUser</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="c"># python won&#39;t do that ;)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ldap_connection</span><span class="o">.</span><span class="n">simple_bind_s</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">user_bind_name</span><span class="p">,</span><span class="n">password</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">is_bound</span> <span class="o">=</span> <span class="bp">True</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">message</span><span class="p">)</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s">&quot;connection invalid&quot;</span><span class="p">)</span><span class="o">&gt;=</span><span class="mi">0</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s">&quot;AD reset connection - it looks like invalid: </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">),</span>  <span class="n">get_exc_str</span><span class="p">()))</span>
+                <span class="n">ADUser</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="o">=</span> <span class="bp">None</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s">&quot;AD auth backend ldap - probably bad credentials: </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">),</span>  <span class="n">get_exc_str</span><span class="p">()))</span>
+            <span class="k">return</span> <span class="bp">False</span>
+        <span class="k">return</span> <span class="bp">True</span>
+
+    <span class="k">def</span> <span class="nf">disconnect</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_bound</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;AD auth backend ldap unbind&quot;</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ldap_connection</span><span class="o">.</span><span class="n">unbind_s</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">is_bound</span><span class="o">=</span><span class="bp">False</span>
+            
+    <span class="k">def</span> <span class="nf">get_data</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">ldap_connection</span>
+            <span class="c"># NOTE: Something goes wrong in my case - ignoring this until solved :(</span>
+            <span class="c">#       {&#39;info&#39;: &#39;00000000: LdapErr: DSID-0C090627, comment: In order to perform this operation a successful bind must be completed on the connection., data 0, vece&#39;, &#39;desc&#39;: &#39;Operations error&#39;}</span>
+            <span class="n">res</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ldap_connection</span><span class="o">.</span><span class="n">search_ext_s</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_SEARCH_DN</span><span class="p">,</span>
+                                 <span class="n">ldap</span><span class="o">.</span><span class="n">SCOPE_SUBTREE</span><span class="p">,</span> 
+                                 <span class="s">&quot;sAMAccountName=</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">username</span><span class="p">,</span>
+                                 <span class="bp">self</span><span class="o">.</span><span class="n">AD_SEARCH_FIELDS</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">disconnect</span><span class="p">()</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">res</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s">&quot;AD auth ldap backend error by searching </span><span class="si">%s</span><span class="s">. No result.&quot;</span> <span class="o">%</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_SEARCH_DN</span><span class="p">)</span>
+                <span class="k">return</span> <span class="bp">False</span>
+            <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">res</span><span class="p">)</span><span class="o">&gt;=</span><span class="mi">1</span><span class="p">,</span> <span class="s">&quot;Result should contain at least one element: </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">res</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="n">res</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">disconnect</span><span class="p">()</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s">&quot;AD auth backend error by fetching ldap data: </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">),</span>  <span class="n">get_exc_str</span><span class="p">()))</span>
+            <span class="k">return</span> <span class="bp">False</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">first_name</span> <span class="o">=</span> <span class="bp">None</span>
+            <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;givenName&#39;</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">first_name</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;givenName&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+
+            <span class="bp">self</span><span class="o">.</span><span class="n">last_name</span> <span class="o">=</span> <span class="bp">None</span>
+            <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;sn&#39;</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">last_name</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;sn&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+
+            <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="bp">None</span>
+            <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;mail&#39;</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;mail&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">has_data</span> <span class="o">=</span> <span class="bp">True</span>        
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s">&quot;AD auth backend error by reading fetched data: </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">),</span>  <span class="n">get_exc_str</span><span class="p">()))</span>
+            <span class="k">return</span> <span class="bp">False</span>
+
+        <span class="k">return</span> <span class="bp">True</span>
+
+    <span class="k">def</span> <span class="nf">__del__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">disconnect</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s">&quot;AD auth backend error when disconnecting: </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">),</span>  <span class="n">get_exc_str</span><span class="p">()))</span>
+            <span class="k">return</span> <span class="bp">False</span>
+
+    <span class="k">def</span> <span class="nf">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s">&quot;AdUser(&lt;</span><span class="si">%s</span><span class="s">&gt;, connected=</span><span class="si">%s</span><span class="s">, is_bound=</span><span class="si">%s</span><span class="s">, has_data=</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">username</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ldap_connection</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_bound</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">has_data</span><span class="p">)</span>
+
+<span class="c"># -------------------------------------------</span>
+
+<span class="k">class</span> <span class="nc">ActiveDirectoryBackend</span><span class="p">(</span><span class="n">ModelBackend</span><span class="p">):</span>
+
+    <span class="k">def</span> <span class="nf">authenticate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">username</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span><span class="n">password</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;AD auth backend for </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">username</span><span class="p">)</span>
+        <span class="n">aduser</span> <span class="o">=</span> <span class="n">ADUser</span><span class="p">(</span><span class="n">username</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">aduser</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">password</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">None</span>
+
+        <span class="n">user</span> <span class="o">=</span> <span class="bp">None</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">username</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">User</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">username</span><span class="p">,</span> <span class="n">is_staff</span> <span class="o">=</span> <span class="bp">False</span><span class="p">,</span> <span class="n">is_superuser</span> <span class="o">=</span> <span class="bp">False</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">aduser</span><span class="o">.</span><span class="n">get_data</span><span class="p">():</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s">&quot;AD auth backend failed when reading data for </span><span class="si">%s</span><span class="s">. User detail data won&#39;t be updated in User model.&quot;</span> <span class="o">%</span> <span class="n">username</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c"># NOTE: update user data exchange to User model</span>
+            <span class="k">assert</span> <span class="n">user</span><span class="o">.</span><span class="n">username</span><span class="o">==</span><span class="n">aduser</span><span class="o">.</span><span class="n">username</span>
+            <span class="n">user</span><span class="o">.</span><span class="n">first_name</span><span class="o">=</span><span class="n">aduser</span><span class="o">.</span><span class="n">first_name</span>
+            <span class="n">user</span><span class="o">.</span><span class="n">last_name</span><span class="o">=</span><span class="n">aduser</span><span class="o">.</span><span class="n">last_name</span>
+            <span class="n">user</span><span class="o">.</span><span class="n">email</span><span class="o">=</span><span class="n">aduser</span><span class="o">.</span><span class="n">email</span>
+            <span class="c">#user.set_password(password)</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s">&quot;AD auth backend overwriting auth.User data with data from ldap for </span><span class="si">%s</span><span class="s">.&quot;</span> <span class="o">%</span> <span class="n">username</span><span class="p">)</span>
+        <span class="n">user</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;AD auth backend check passed for </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">username</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">user</span>
+
+    <span class="c"># NOTE: no need to implement get_user - ModelBackend.get_user is all I need</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1787" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/mkorman/">mkorman</a> (on April 7, 2009):</dt>
+          <dd class="px-2 pt-2"><p>I believe ActiveDirectoryBackend should inherit from django.contrib.auth.backends.ModelBackend, or else permissions will not work.</p>
+          <p class="px-2"><a href="#c1787">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1794" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/trebor74hr/">trebor74hr</a> (on April 10, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Thanks, now is based on ModelBackend. 
+Other things I did is: </p>
+<ul>
+<li>refactoring - reorganized</li>
+<li>ignores problem with search_ext_s - for me it happens at first connection boot (see in code "DSID-0C090627")</li>
+<li>ldap_connection is on class level - makes the problem DSID-0C090627 occurs less</li>
+<li>more error handling, more log output</li>
+</ul>
+          <p class="px-2"><a href="#c1794">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2015" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/TechnicalBard/">TechnicalBard</a> (on July 7, 2009):</dt>
+          <dd class="px-2 pt-2"><p>where does it store the log file?</p>
+          <p class="px-2"><a href="#c2015">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2458" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/pebe/">pebe</a> (on February 26, 2010):</dt>
+          <dd class="px-2 pt-2"><p>try it with </p>
+<p>ldap.set_option(ldap.OPT_REFERRALS, 0)</p>
+<p>right after importing the ldap module.</p>
+<p>This will let you override the backend auth.User data with data from ldap.</p>
+          <p class="px-2"><a href="#c2458">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Encrypted paypal buttons</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Encrypted paypal buttons</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Encrypted paypal buttons</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/grillermo/">grillermo</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 29, 2012</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>Not specified</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/paypal/">paypal</a> <a href="/tags/encrypted-button/">encrypted button</a> <a href="/tags/cart/">cart</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2697/download.txt" download="2697.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2697/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Function and usage in views and template with django-paypal to have encrypted paypal buttons with a cart(adding multiple elements).
+All credits go to Jon Atkinson, http://jonatkinson.co.uk/paypal-encrypted-buttons-django/ 
+I just added it here with a complete implementation using a cart(his example didnt include it).
+I know there is some redundancy in the data passed to the dict and the submit form, i'm just not sure what can i take out, the paypal docs are not clear about it, if you test this code without some of the data and it works, please tell me.</p>
+<p>The key parts are the cmd _s-xclick and again the cmd '_cart' both are needed.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91
+92
+93</pre></div></td><td class="code"><div class="highlight"><pre><span class="c">###### Put this in some file in your python path</span>
+
+<span class="kn">from</span> <span class="nn">M2Crypto</span> <span class="kn">import</span> <span class="n">BIO</span><span class="p">,</span> <span class="n">SMIME</span><span class="p">,</span> <span class="n">X509</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+	
+<span class="k">def</span> <span class="nf">paypal_encrypt</span><span class="p">(</span><span class="n">attributes</span><span class="p">):</span>
+    <span class="n">plaintext</span> <span class="o">=</span> <span class="s">&#39;&#39;</span>
+
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">attributes</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">plaintext</span> <span class="o">+=</span> <span class="s">u&#39;</span><span class="si">%s</span><span class="s">=</span><span class="si">%s</span><span class="se">\n</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+    <span class="n">plaintext</span> <span class="o">=</span> <span class="n">plaintext</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf-8&#39;</span><span class="p">)</span>
+
+    <span class="c"># Instantiate an SMIME object.</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">SMIME</span><span class="o">.</span><span class="n">SMIME</span><span class="p">()</span>
+
+    <span class="c"># Load signer&#39;s key and cert. Sign the buffer.</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">load_key_bio</span><span class="p">(</span><span class="n">BIO</span><span class="o">.</span><span class="n">openfile</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">MY_KEYPAIR</span><span class="p">),</span> <span class="n">BIO</span><span class="o">.</span><span class="n">openfile</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">MY_CERT</span><span class="p">))</span>
+
+    <span class="n">p7</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">sign</span><span class="p">(</span><span class="n">BIO</span><span class="o">.</span><span class="n">MemoryBuffer</span><span class="p">(</span><span class="n">plaintext</span><span class="p">),</span> <span class="n">flags</span><span class="o">=</span><span class="n">SMIME</span><span class="o">.</span><span class="n">PKCS7_BINARY</span><span class="p">)</span>
+
+    <span class="c"># Load target cert to encrypt the signed message to.</span>
+    <span class="n">x509</span> <span class="o">=</span> <span class="n">X509</span><span class="o">.</span><span class="n">load_cert_bio</span><span class="p">(</span><span class="n">BIO</span><span class="o">.</span><span class="n">openfile</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">PAYPAL_CERT</span><span class="p">))</span>
+    <span class="n">sk</span> <span class="o">=</span> <span class="n">X509</span><span class="o">.</span><span class="n">X509_Stack</span><span class="p">()</span>
+    <span class="n">sk</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="n">x509</span><span class="p">)</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">set_x509_stack</span><span class="p">(</span><span class="n">sk</span><span class="p">)</span>
+
+    <span class="c"># Set cipher: 3-key triple-DES in CBC mode.</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">set_cipher</span><span class="p">(</span><span class="n">SMIME</span><span class="o">.</span><span class="n">Cipher</span><span class="p">(</span><span class="s">&#39;des_ede3_cbc&#39;</span><span class="p">))</span>
+
+    <span class="c"># Create a temporary buffer.</span>
+    <span class="n">tmp</span> <span class="o">=</span> <span class="n">BIO</span><span class="o">.</span><span class="n">MemoryBuffer</span><span class="p">()</span>
+
+    <span class="c"># Write the signed message into the temporary buffer.</span>
+    <span class="n">p7</span><span class="o">.</span><span class="n">write_der</span><span class="p">(</span><span class="n">tmp</span><span class="p">)</span>
+
+    <span class="c"># Encrypt the temporary buffer.</span>
+    <span class="n">p7</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">encrypt</span><span class="p">(</span><span class="n">tmp</span><span class="p">,</span> <span class="n">flags</span><span class="o">=</span><span class="n">SMIME</span><span class="o">.</span><span class="n">PKCS7_BINARY</span><span class="p">)</span>
+
+    <span class="c"># Output p7 in mail-friendly format.</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">BIO</span><span class="o">.</span><span class="n">MemoryBuffer</span><span class="p">()</span>
+    <span class="n">p7</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">out</span><span class="o">.</span><span class="n">read</span><span class="p">()</span> 
+
+<span class="c">##### In your settings.py you need</span>
+
+<span class="n">MY_KEYPAIR</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ROOT_PATH</span><span class="p">,</span><span class="s">&#39;cert/my-prvkey.pem&#39;</span><span class="p">)</span> <span class="c">#$ openssl genrsa -out my-prvkey.pem 1024</span>
+<span class="n">MY_CERT</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ROOT_PATH</span><span class="p">,</span><span class="s">&#39;cert/my-pubcert.pem&#39;</span><span class="p">)</span> <span class="c">#$ openssl req -new -key my-prvkey.pem -x509 -days 365 -out my-pubcert.pem</span>
+<span class="n">PAYPAL_CERT</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ROOT_PATH</span><span class="p">,</span><span class="s">&#39;cert/paypal_cert.pem&#39;</span><span class="p">)</span>
+<span class="n">MY_CERT_ID</span> <span class="o">=</span> <span class="s">&#39;this paypal will give it to you when you upload your my-pubcert.pem&#39;</span>
+<span class="c">## https://cms.paypal.com/us/cgi-bin/?cmd=_render-content&amp;content_ID=developer/e_howto_html_encryptedwebpayments </span>
+
+
+
+<span class="c">##### In your view you need to build the encrypted code for the form</span>
+<span class="n">notify_url</span> <span class="o">=</span> <span class="s">&#39;http://www.yourdomain.com/yournotifyurl&#39;</span>
+<span class="n">return_url</span> <span class="o">=</span> <span class="s">&#39;http://www.yourdomain.com/yourreturnurl&#39;</span>
+<span class="n">cancel_url</span> <span class="o">=</span> <span class="s">&#39;http://www.yourdomain.com/yourcancelurl&#39;</span>
+
+
+<span class="n">paypal_dict</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;item_id_1&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;666&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;item_name_1&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;evil book&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;amount_1&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;666&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;item_id_2&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;333&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;item_name_2&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;holly book&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;amount_2&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;333&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;business&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">your</span><span class="nd">@email.paypal.com</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;currency_code&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;US&#39;</span> <span class="c">#dollars</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">u&#39;invoice&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span> <span class="c">#it has to be unique for each purchase</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">u&#39;custom&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;pass here whatever you want, paypal will return it, max_length=256&#39;</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">u&#39;cert_id&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">MY_CERT_ID</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;upload&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;notify_url&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">notify_url</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;return_url&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">return_url</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;cancel_url&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">cancel_url</span>
+<span class="n">paypal_dict</span><span class="p">[</span><span class="s">&#39;cmd&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="s">&#39;_cart&#39;</span>
+<span class="n">context</span><span class="p">[</span><span class="s">&#39;encrypted&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">paypal_encrypt</span><span class="p">(</span><span class="n">paypal_dict</span><span class="p">)</span>
+<span class="n">context</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">paypal_dict</span><span class="p">)</span>
+
+<span class="c">########## In your template</span>
+
+  <span class="o">&lt;</span><span class="n">form</span> <span class="n">class</span><span class="o">=</span><span class="s">&quot;checkout&quot;</span> <span class="n">action</span><span class="o">=</span><span class="s">&quot;http://www.paypal.com/cgi-bin/webscr&quot;</span><span class="o">&gt;</span>
+    <span class="p">{</span><span class="o">%</span> <span class="n">csrf_token</span> <span class="o">%</span><span class="p">}</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;hidden&quot;</span> <span class="n">name</span><span class="o">=</span><span class="s">&quot;cmd&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;_s-xclick&quot;</span> <span class="o">/&gt;</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;hidden&quot;</span> <span class="n">name</span><span class="o">=</span><span class="s">&quot;encrypted&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;{{encrypted}}&quot;</span> <span class="o">/&gt;</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;hidden&quot;</span> <span class="n">name</span><span class="o">=</span><span class="s">&quot;upload&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;1&quot;</span> <span class="o">/&gt;</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;hidden&quot;</span> <span class="n">name</span><span class="o">=</span><span class="s">&quot;notify_url&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;{{notify_url}}&quot;</span> <span class="o">/&gt;</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;hidden&quot;</span> <span class="n">name</span><span class="o">=</span><span class="s">&quot;return_url&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;{{return_url}}&quot;</span> <span class="o">/&gt;</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;hidden&quot;</span> <span class="n">name</span><span class="o">=</span><span class="s">&quot;cancel_url&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;{{cancel_url}}&quot;</span> <span class="o">/&gt;</span>
+    <span class="o">&lt;</span><span class="nb">input</span> <span class="nb">type</span><span class="o">=</span><span class="s">&quot;submit&quot;</span> <span class="n">class</span><span class="o">=</span><span class="s">&quot;pay&quot;</span> <span class="n">value</span><span class="o">=</span><span class="s">&quot;Paga a trav&amp;Atilde;&amp;copy;s de PayPal&quot;</span> <span class="n">name</span><span class="o">=</span>
+    <span class="s">&quot;paypal_submit&quot;</span> <span class="o">/&gt;</span>
+  <span class="o">&lt;/</span><span class="n">form</span><span class="o">&gt;</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2434</title>
+<pre>&#x27;&#x27;&#x27;
+Please use the updated version located at http://djangosnippets.org/snippets/2596/
+
+Created on 2011-05-12
+
+@author: Daniel Sokolowski
+
+Extends django&#x27;s built in JSON serializer to support GEOJSON encoding
+
+Requirements:
+    Install and setup geodjango (django.contrib.gis)
+
+Install:
+    Add ``SERIALIZATION_MODULES = { &#x27;geojson&#x27; : &#x27;path.to.geojson_serializer&#x27; }`` to your 
+    project&#x27;s ``settings.py`` file.
+    
+Usage:
+    from django.core import serializers
+    geojson = serializers.serialize(&quot;geojson&quot;, &lt;Model&gt;.objects.all())
+
+&#x27;&#x27;&#x27;
+from django.core.serializers.json import DjangoJSONEncoder
+from django.core.serializers.json import Serializer as OverloadedSerializer
+from django.utils import simplejson
+from django.contrib.gis.db.models.fields import GeometryField
+from django.contrib.gis.geos.geometry import GEOSGeometry
+from django.utils import simplejson as json
+
+
+class Serializer(OverloadedSerializer):
+    def handle_field(self, obj, field):
+        &quot;&quot;&quot;
+        If field is of GeometryField than encode otherwise call parent&#x27;s method
+        &quot;&quot;&quot;
+        value = field._get_val_from_obj(obj)
+        if isinstance(field, GeometryField):
+            self._current[field.name] = value
+        else:
+            super(Serializer, self).handle_field(obj, field)
+
+    
+    def end_serialization(self):
+        simplejson.dump(self.objects, self.stream, cls=DjangoGEOJSONEncoder, **self.options)
+
+class DjangoGEOJSONEncoder(DjangoJSONEncoder):
+    &quot;&quot;&quot;
+    DjangoGEOJSONEncoder subclass that knows how to encode GEOSGeometry value
+    &quot;&quot;&quot;
+    
+    def default(self, o):
+        &quot;&quot;&quot; overload the default method to process any GEOSGeometry objects otherwise call original method &quot;&quot;&quot; 
+        print(type(o))
+        if isinstance(o, GEOSGeometry):
+            return json.loads(o.geojson)
+        else:
+            super(DjangoGEOJSONEncoder, self).default(o)
+
+
+</pre>

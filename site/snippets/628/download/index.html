@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 628</title>
+<pre>import math
+from django.core.paginator import \
+    ObjectPaginator as DjangoPaginator,\
+    InvalidPage
+from django.http import Http404
+
+class Paginator(object):
+    &quot;&quot;&quot;
+    Much like Django&#x27;s ``ObjectPaginator`` (which it uses), but always
+    represents a specific current page instead of just providing an interface
+    to the data. Based on the active page it makes a number of properties
+    available which mostly work exactly like the context that the
+    ``object_list`` generic view provides.
+
+    ``__init__`` takes the same arguments as ``ObjectPaginator``, plus an
+    additional parameter ``page`` to initialize the active page number. It does
+    not need to be an int, i.e. it can come directly from ``request.GET``; if
+    conversion to an integer fails, a ``Http404`` exception is raised.
+    
+    You can also later assign to to ``page`` attribute.
+    
+    &gt;&gt;&gt; items = range(1,6789)
+    &gt;&gt;&gt; paginator = Paginator(items, num_per_page=10, page=3)
+    &gt;&gt;&gt; paginator.items
+    [21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+    &gt;&gt;&gt; paginator.is_paginated
+    True
+    &gt;&gt;&gt; paginator.results_per_page
+    10
+    &gt;&gt;&gt; paginator.has_next
+    True
+    &gt;&gt;&gt; paginator.has_previous
+    True
+    &gt;&gt;&gt; paginator.page
+    3
+    &gt;&gt;&gt; paginator.page0
+    2
+    &gt;&gt;&gt; paginator.next
+    4
+    &gt;&gt;&gt; paginator.previous
+    2
+    &gt;&gt;&gt; paginator.last_on_page
+    30
+    &gt;&gt;&gt; paginator.first_on_page
+    21
+    &gt;&gt;&gt; paginator.pages
+    679
+    &gt;&gt;&gt; paginator.hits
+    6788
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        page = kwargs.pop(&#x27;page&#x27;, 1)
+        self._paginator = DjangoPaginator(*args, **kwargs)
+        
+        # Resolve the page number; this is similar to what the Django
+        # ``object_list`` generic view is doing.
+        try:
+            self.page = int(page)
+        except ValueError:
+            if page == &#x27;last&#x27;: self.page = self._paginator.pages
+            else: raise Http404
+        
+    def _set_page(self, new_page):
+        self.__page = new_page
+        try:
+            self.object_list = self._paginator.get_page(new_page-1)
+        except InvalidPage:
+            if new_page != -1: raise Http404
+            else: self.object_list = []   # allow empty
+        self.items = self.object_list # alias
+        # update all exposed info for the new page number
+        self.update_attrs()
+    def _get_page(self): return self.__page
+    page = property(_get_page, _set_page)
+
+    def update_attrs(self):
+        &quot;&quot;&quot;Override in descendants to set custom fields.&quot;&quot;&quot;
+        self.page0 = self.page-1
+        self.is_paginated = self._paginator.pages &gt; 1
+        self.results_per_page = self._paginator.num_per_page
+        self.has_next = self._paginator.has_next_page(self.page-1)
+        self.has_previous = self._paginator.has_previous_page(self.page-1)
+        self.next = self.page+1
+        self.previous = self.page-1
+        self.last_on_page = self._paginator.last_on_page(self.page-1)
+        self.first_on_page = self._paginator.first_on_page(self.page-1)
+        self.pages = self._paginator.pages
+        self.hits = self._paginator.hits
+        self.page_range = self._paginator.page_range
+    
+class DiggPaginator(Paginator):
+    &quot;&quot;&quot;
+    Adds attributes to enable Digg-style formatting, with a leading block of
+    pages, an optional middle block, and another block at the end of the page
+    range. They are available as attributes, to be used in the same manner
+    as the default:
+    
+    {% for page in paginator.leading_range %} ...
+    {% for page in paginator.main_range %} ...
+    {% for page in paginator.trailing_range %} ...
+    
+    Additionally, ``page_range`` contains a nun-numeric ``False`` element
+    for every transition between two ranges.
+    
+    {% for page in paginator.page_range %}
+        {% if not page %} ...
+        {% else %}{{ page }}
+        {% endif %}
+    {% endfor %}
+    
+    Additional arguments passed to the constructor allow customization of
+    how those bocks are constructed:
+    
+    body=5, tail=2
+    
+    [1] 2 3 4 5 ... 91 92
+    |_________|     |___|
+    body            tail
+              |_____|
+              margin
+    
+    body=5, tail=2, padding=2
+    
+    1 2 ... 6 7 [8] 9 10 ... 91 92
+            |_|     |__|
+             ^padding^
+    |_|     |__________|     |___|
+    tail    body             tail
+    
+    ``margin`` is the minimum number of pages required between two ranges; if
+    there are less, they are combined into one.
+    
+    # odd body length
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, page=1)
+    1 2 3 4 5 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, page=100)
+    1 2 ... 96 97 98 99 100
+    
+    # even body length
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=6, page=1)
+    1 2 3 4 5 6 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=6, page=100)
+    1 2 ... 95 96 97 98 99 100
+    
+    # leading range and main range are combined when close; note how
+    # we have varying body and padding values, and their effect.
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=2, margin=2, page=3)
+    1 2 3 4 5 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=6, padding=2, margin=2, page=4)
+    1 2 3 4 5 6 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=1, margin=2, page=6)
+    1 2 3 4 5 6 7 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=2, margin=2, page=7)
+    1 2 ... 5 6 7 8 9 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=1, margin=2, page=7)
+    1 2 ... 5 6 7 8 9 ... 99 100
+    
+    # the trailing range works the same
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=2, margin=2, page=98)
+    1 2 ... 96 97 98 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=6, padding=2, margin=2, page=97)
+    1 2 ... 95 96 97 98 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=1, margin=2, page=95)
+    1 2 ... 94 95 96 97 98 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=2, margin=2, page=94)
+    1 2 ... 92 93 94 95 96 ... 99 100
+    &gt;&gt;&gt; print DiggPaginator(range(1,1000), 10, body=5, padding=1, margin=2, page=94)
+    1 2 ... 92 93 94 95 96 ... 99 100
+    
+    # all three ranges may be combined as well
+    &gt;&gt;&gt; print DiggPaginator(range(1,151), 10, body=6, padding=2, page=7)
+    1 2 3 4 5 6 7 8 9 ... 14 15
+    &gt;&gt;&gt; print DiggPaginator(range(1,151), 10, body=6, padding=2, page=8)
+    1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+    &gt;&gt;&gt; print DiggPaginator(range(1,151), 10, body=6, padding=1, page=8)
+    1 2 3 4 5 6 7 8 9 ... 14 15
+    
+    # no leading or trailing ranges might be required if there are only
+    # a very small number of pages
+    &gt;&gt;&gt; print DiggPaginator(range(1,80), 10, body=10, page=1)
+    1 2 3 4 5 6 7 8
+    &gt;&gt;&gt; print DiggPaginator(range(1,80), 10, body=10, page=8)
+    1 2 3 4 5 6 7 8
+    &gt;&gt;&gt; print DiggPaginator(range(1,12), 10, body=5, page=1)
+    1 2
+    
+    # padding: default value
+    &gt;&gt;&gt; DiggPaginator(range(1,1000), 10, body=10).padding
+    4
+
+    # padding: automatic reduction
+    &gt;&gt;&gt; DiggPaginator(range(1,1000), 10, body=5).padding
+    2
+    &gt;&gt;&gt; DiggPaginator(range(1,1000), 10, body=6).padding
+    2
+
+    # padding: sanity check
+    &gt;&gt;&gt; DiggPaginator(range(1,1000), 10, body=5, padding=3)
+    Traceback (most recent call last):
+    ValueError: padding too large for body (max 2)
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        self.body = kwargs.pop(&#x27;body&#x27;, 10)
+        self.tail = kwargs.pop(&#x27;tail&#x27;, 2)
+        self.margin = kwargs.pop(&#x27;margin&#x27;, 4)  # todo: make default relative to body?
+        # validate padding value
+        max_padding = int(math.ceil(self.body/2.0)-1)
+        self.padding = kwargs.pop(&#x27;padding&#x27;, min(4, max_padding))
+        if self.padding &gt; max_padding:
+            raise ValueError(&#x27;padding too large for body (max %d)&#x27;%max_padding)
+        super(DiggPaginator, self).__init__(*args, **kwargs)
+        
+    def update_attrs(self):
+        super(DiggPaginator, self).update_attrs()
+        # easier access
+        page, pages, body, tail, padding, margin = \
+            self.page, self.pages, self.body, self.tail, self.padding,\
+            self.margin
+
+        # put active page in middle of main range
+        main_range = map(int, [
+            math.floor(page-body/2.0)+1,  # +1 = shift odd body to right
+            math.floor(page+body/2.0)])
+        # adjust bounds
+        if main_range[0] &lt; 1:
+            main_range = map(abs(main_range[0]-1).__add__, main_range)
+        if main_range[1] &gt; pages:
+            main_range = map((pages-main_range[1]).__add__, main_range)
+            
+        # Determine leading and trailing ranges; if possible and appropriate,
+        # combine them with the main range, in which case the resulting main
+        # block might end up considerable larger than requested. While we
+        # can&#x27;t guarantee the exact size in those cases, we can at least try
+        # to come as close as possible: we can reduce the other boundary to
+        # max padding, instead of using half the body size, which would
+        # otherwise be the case. If the padding is large enough, this will
+        # of course have no effect.
+        # Example:
+        #     total pages=100, page=4, body=5, (default padding=2)
+        #     1 2 3 [4] 5 6 ... 99 100
+        #     total pages=100, page=4, body=5, padding=1
+        #     1 2 3 [4] 5 ... 99 100
+        # If it were not for this adjustment, both cases would result in the
+        # first output, regardless of the padding value.
+        if main_range[0] &lt;= tail+margin:
+            leading = []
+            main_range = [1, max(body, min(page+padding, main_range[1]))]
+            main_range[0] = 1
+        else:
+            leading = range(1, tail+1)
+        # basically same for trailing range...
+        if main_range[1] &gt;= pages-(tail+margin)+1:
+            trailing = []
+            if not leading:
+                # ... but handle the special case of neither leading nor
+                # trailing ranges; otherwise, we would now modify the main
+                # range low bound, which we just set in the previous section,
+                # again.
+                main_range = [1, pages]
+            else:
+                main_range = [min(pages-body+1, max(page-padding, main_range[0])), pages]
+        else:
+            trailing = range(pages-tail+1, pages+1)
+            
+        # finally, normalize values that are out of bound; this basically fixes
+        # all the things the above code screwed up in the simple case of few
+        # enough pages where one range would suffice.
+        main_range = [max(main_range[0], 1), min(main_range[1], pages)]
+            
+        # set attributes
+        self.main_range = range(main_range[0], main_range[1]+1)
+        self.leading_range = leading
+        self.trailing_range = trailing
+        self.page_range = reduce(lambda x, y: x+((x and y) and [False])+y,
+            [self.leading_range, self.main_range, self.trailing_range])
+        
+    def __str__(self):
+        return &quot; ... &quot;.join(filter(None, [
+                            &quot; &quot;.join(map(str, self.leading_range)),
+                            &quot; &quot;.join(map(str, self.main_range)),
+                            &quot; &quot;.join(map(str, self.trailing_range))]))
+
+if __name__ == &quot;__main__&quot;:
+    import doctest
+    doctest.testmod()</pre>

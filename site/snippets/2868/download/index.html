@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2868</title>
+<pre>import csv
+from django.http import HttpResponse
+ 
+ 
+def prep_field(obj, field):
+    &quot;&quot;&quot; Returns the field as a unicode string. If the field is a callable, it
+    attempts to call it first, without arguments.
+    &quot;&quot;&quot;
+    if &#x27;__&#x27; in field:
+        bits = field.split(&#x27;__&#x27;)
+        field = bits.pop()
+ 
+        for bit in bits:
+            obj = getattr(obj, bit, None)
+ 
+            if obj is None:
+                return &quot;&quot;
+ 
+    attr = getattr(obj, field)
+    output = attr() if callable(attr) else attr
+    return unicode(output).encode(&#x27;utf-8&#x27;) if output else &quot;&quot;
+ 
+ 
+def export_csv_action(description=&quot;Export as CSV&quot;, fields=None, exclude=None, header=True):
+    &quot;&quot;&quot; This function returns an export csv action. &quot;&quot;&quot;
+    def export_as_csv(modeladmin, request, queryset):
+        &quot;&quot;&quot; Generic csv export admin action.
+        Based on http://djangosnippets.org/snippets/2712/
+        &quot;&quot;&quot;
+        opts = modeladmin.model._meta
+        field_names = [field.name for field in opts.fields]
+        labels = []
+ 
+        if exclude:
+            field_names = [f for f in field_names if f not in exclude]
+ 
+        elif fields:
+            field_names = [field for field, _ in fields]
+            labels = [label for _, label in fields]
+ 
+        response = HttpResponse(mimetype=&#x27;text/csv&#x27;)
+        response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s.csv&#x27; % (
+                unicode(opts).replace(&#x27;.&#x27;, &#x27;_&#x27;)
+            )
+ 
+        writer = csv.writer(response)
+ 
+        if header:
+            writer.writerow(labels if labels else field_names)
+ 
+        for obj in queryset:
+            writer.writerow([prep_field(obj, field) for field in field_names])
+        return response
+    export_as_csv.short_description = description
+    return export_as_csv
+
+
+## Example Usage
+
+from django.contrib import admin
+
+ 
+class ExampleModelAdmin(admin.ModelAdmin):
+    raw_id_fields = (&#x27;field1&#x27;,)
+    list_display = (&#x27;field1&#x27;, &#x27;field2&#x27;, &#x27;field3&#x27;,)
+    actions = [
+        export_csv_action(&quot;Export Sepecial Report&quot;,
+            fields=[
+                (&#x27;field1&#x27;, &#x27;label1&#x27;),
+                (&#x27;foreign_key1__foreign_key2__name&#x27;, &#x27;label2&#x27;),
+                (&#x27;field3&#x27;, &#x27;label3&#x27;),
+            ],
+            header=True
+        ),
+    ]
+ 
+admin.site.register(ExampleMode, ExampleModelAdmin)</pre>

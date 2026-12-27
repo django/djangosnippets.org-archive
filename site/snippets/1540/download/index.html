@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1540</title>
+<pre>#-*- coding:utf-8 -*-
+from django.http  import  HttpResponseRedirect
+import re,pdb
+
+class CookielessSessionMiddleware(object):
+    def __init__(self):
+
+        self._re_links = re.compile(r&#x27;&lt;a(?P&lt;pre_href&gt;[^&gt;]*?)href=[&quot;\&#x27;](?P&lt;in_href&gt;[^&quot;\&#x27;]*?)(?P&lt;anchor&gt;#\S+)?[&quot;\&#x27;](?P&lt;post_href&gt;[^&gt;]*?)&gt;&#x27;, re.I)
+
+        self._re_forms = re.compile(&#x27;&lt;/form&gt;&#x27;, re.I)
+
+    def _prepare_url(self, url):
+        patt = None
+        if url.find(&#x27;?&#x27;) == -1:
+            patt = &#x27;%s?&#x27;
+        else:
+            patt = &#x27;%s&amp;amp;&#x27;
+        return patt % (url,)
+
+    def process_request(self, request):
+        if not request.COOKIES.has_key(&#x27;sessionid&#x27;):
+            value = None
+            if hasattr(request, &#x27;POST&#x27;) and request.POST.has_key(&#x27;sessionid&#x27;):
+                value = request.POST[&#x27;sessionid&#x27;]
+            elif hasattr(request, &#x27;GET&#x27;) and request.GET.has_key(&#x27;sessionid&#x27;):
+                value = request.GET[&#x27;sessionid&#x27;]
+            if value:
+                request.COOKIES[&#x27;sessionid&#x27;] = value        
+
+    def process_response(self, request, response):
+
+        if not request.path.startswith(&quot;/admin&quot;)  and response.cookies.has_key(&#x27;sessionid&#x27;):
+            try:
+                sessionid = response.cookies[&#x27;sessionid&#x27;].coded_value
+                if type(response) is HttpResponseRedirect:
+
+                    if not sessionid: sessionid = &quot;&quot;
+                    redirect_url = [x[1] for x in response.items() if x[0] == &quot;Location&quot;][0]
+                    redirect_url = self._prepare_url(redirect_url)
+                    return HttpResponseRedirect(&#x27;%ssessionid=%s&#x27; % (redirect_url,sessionid,)) 
+
+
+                def new_url(m):
+                    anchor_value = &quot;&quot;
+                    if m.groupdict().get(&quot;anchor&quot;): anchor_value = m.groupdict().get(&quot;anchor&quot;)
+                    return_str = &#x27;&lt;a%shref=&quot;%ssessionid=%s%s&quot;%s&gt;&#x27; % \
+                         (m.groupdict()[&#x27;pre_href&#x27;],
+                         self._prepare_url(m.groupdict()[&#x27;in_href&#x27;]),
+                         sessionid,
+                         anchor_value,
+                         m.groupdict()[&#x27;post_href&#x27;])
+                    return return_str                                 
+                response.content = self._re_links.sub(new_url, response.content)
+
+
+                repl_form = &#x27;&lt;div&gt;&lt;input type=&quot;hidden&quot; name=&quot;sessionid&quot; value=&quot;%s&quot; /&gt;&lt;/div&gt;&#x27; + \
+                    &#x27;&lt;/form&gt;&#x27;
+                repl_form = repl_form % (sessionid,)
+                response.content = self._re_forms.sub(repl_form, response.content)
+
+                return response
+            except:
+
+                return response
+        else:
+            return response        
+</pre>

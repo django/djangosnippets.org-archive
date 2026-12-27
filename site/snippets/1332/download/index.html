@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1332</title>
+<pre># for suggestions please fork &amp; improve @ http://gist.github.com/67724
+
+from django.db import models
+from django.conf import settings
+from django.utils.html import linebreaks, urlize
+from django.utils.safestring import mark_safe
+
+PLAIN_TEXT, HTML, MARKDOWN, REST, TEXTILE = range(5)
+MARKUP_TYPES = (
+    (PLAIN_TEXT, &#x27;plain&#x27;),
+    (HTML, &#x27;html&#x27;),
+)
+
+try:
+    import markdown
+    MARKUP_TYPES += ( (MARKDOWN, &#x27;markdown&#x27;), )
+except ImportError:
+    pass
+
+try:
+    from docutils.core import publish_parts
+    MARKUP_TYPES += ( (REST, &#x27;restructuredtext&#x27;), )
+except ImportError:
+    pass
+
+try:
+    import textile
+    MARKUP_TYPES += ( (TEXTILE, &#x27;textile&#x27;), )
+except ImportError:
+    pass
+
+_rendered_field_name = lambda name: &#x27;%s_rendered&#x27; % name
+_markup_type_field_name = lambda name: &#x27;%s_markup_type&#x27; % name
+
+class MarkupField(models.TextField):
+    def __init__(self, *args, **kwargs):
+        super(MarkupField, self).__init__(*args, **kwargs)
+
+    def contribute_to_class(self, cls, name):
+        markup_type_field = models.PositiveIntegerField(choices=MARKUP_TYPES, default=PLAIN_TEXT)
+        rendered_field = models.TextField(editable=False)
+        cls.add_to_class(_markup_type_field_name(name), markup_type_field)
+        cls.add_to_class(_rendered_field_name(name), rendered_field)
+        super(MarkupField, self).contribute_to_class(cls, name)
+
+        def as_html(self):
+            return mark_safe(getattr(self, _rendered_field_name(name)))
+        cls.add_to_class(&#x27;%s_as_html&#x27; % name, property(as_html))
+
+    def pre_save(self, model_instance, add):
+        markup_type = getattr(model_instance, _markup_type_field_name(self.attname))
+        markup = getattr(model_instance, self.attname)
+
+        if markup_type == MARKDOWN:
+            rendered = markdown.markdown(markup)
+        elif markup_type == REST:
+            docutils_settings = getattr(settings, &quot;RESTRUCTUREDTEXT_FILTER_SETTINGS&quot;, {})
+            parts = publish_parts(source=markup, writer_name=&quot;html4css1&quot;, settings_overrides=docutils_settings)
+            rendered = parts[&quot;fragment&quot;]
+        elif markup_type == TEXTILE:
+            rendered = textile.textile(markup, encoding=&#x27;utf-8&#x27;, output=&#x27;utf-8&#x27;)
+        elif markup_type == PLAIN_TEXT:
+            rendered = urlize(linebreaks(markup))
+        else:
+            rendered = markup
+
+        setattr(model_instance, _rendered_field_name(self.attname), rendered)
+
+        return markup</pre>

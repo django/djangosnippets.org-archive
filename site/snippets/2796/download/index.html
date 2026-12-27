@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2796</title>
+<pre>import re
+import operator
+
+def q_to_function(q):
+    &quot;&quot;&quot;
+    Takes a Django Q object (which represents a query)
+    and converts it to a lambda expression that takes an
+    object and returns True or False based on whether the
+    object passes the query.
+
+    Limitations: 
+
+      - Doesn&#x27;t support the &#x27;search&#x27; field lookup.
+
+      - Aggregations are not supported.
+
+      - the regex field lookup uses the syntax of python&#x27;s re module,
+        not whatever DB backend you are using.
+
+      - Doesn&#x27;t do any of Django&#x27;s type magic - ie 1230 != &quot;1230&quot;,
+        unlike in Django.
+
+    
+    Example usage:
+
+    &gt;&gt;&gt; class Article(Model):
+    ...    title = CharField(max_length=60)
+    ...    body = TextField()
+    ...    created = DateTimeField(auto_now_add=True)
+    ...    num_words = IntField()
+
+    &gt;&gt;&gt; article1 = Article(title=&quot;A simple sample&quot;,
+    ...                  body=&quot;It&#x27;s not a real article, you know.&quot;,
+    ...                  created=datetime.datetime(2012, 7, 1, 12, 30),
+    ...                  num_words=7)
+    
+    &gt;&gt;&gt; article2 = Article(title=&quot;Another article&quot;,
+    ...                  body=&quot;This one is shorter.&quot;,
+    ...                  created=datetime.datetime(2012, 5, 15, 12, 00),
+    ...                  num_words=4)
+
+    &gt;&gt;&gt; query = Q(title__icontains=&quot;sample&quot;, num_words__lt=10)
+    &gt;&gt;&gt; query_as_function = q_to_function(query)
+    &gt;&gt;&gt; query_as_function(article1)
+      True
+
+    &gt;&gt;&gt; query_as_function(article2)
+      False
+
+    &gt;&gt;&gt; complicated_query = (Q(title__istartswith(&quot;a&quot;)) | Q(title__startswith=&quot;b&quot;)) &amp; Q(num_words__gt=3) &amp; Q(created_at__gt=datetime.datetime(2012, 6, 1))
+    &gt;&gt;&gt; complicated_query_as_function = q_to_function(complicated_query)
+    &gt;&gt;&gt; complicated_query_as_function(article1)
+      True
+
+    &gt;&gt;&gt; complicated_query_as_function(article2)
+      False
+    &quot;&quot;&quot;
+    field_lookup_map = {
+        &quot;exact&quot;: operator.eq,
+        &quot;iexact&quot;: lambda str1, str2: str1.lower() == str2.lower(),
+        &quot;contains&quot;: operator.contains,
+        &quot;icontains&quot;: lambda str1, str2: str2.lower() in str1.lower(),
+        &quot;startswith&quot;: lambda str1, str2: str1.startswith(str2),
+        &quot;istartswith&quot;: lambda str1, str2: str1.lower().startswith(str2.lower()),
+        &quot;endswith&quot;: lambda str1, str2: str1.endwith(str2),
+        &quot;iendswith&quot;: lambda str1, str2: str1.lower().endswith(str2.lower()),
+        &quot;in&quot;: lambda obj, iterator: obj in iterator,
+        &quot;gt&quot;: operator.gt,
+        &quot;gte&quot;: operator.ge,
+        &quot;lt&quot;: operator.lt,
+        &quot;lte&quot;: operator.le,
+        &quot;range&quot;: lambda val, given_range: val &gt;= given_range[0] and val &lt;= given_range[1],
+        &quot;year&quot;: lambda date, year: date.year == year,
+        &quot;month&quot;: lambda date, month: date.month == month,
+        &quot;day&quot;: lambda date, day: date.day == day,
+        &quot;week_day&quot;: lambda date, week_day: (date.isoweekday() + 1) % 7 == week_day,
+        &quot;isnull&quot;: lambda obj, boolean: (obj is None) == boolean,
+        &quot;regex&quot;: lambda string, pattern: re.match(pattern, string),
+        }
+
+    field_lookup_map
+    if isinstance(q, tuple):
+        field, target_value = q
+
+        def apply_query(obj):
+            &quot;&quot;&quot; Checks whether obj.value satisfies field. field is
+            specified using django&#x27;s syntax.&quot;&quot;&quot;
+            split_fields = field.split(&quot;__&quot;)
+        
+            last_field = split_fields[-1]
+
+            # Last field is the operator. If it isn&#x27;t specified, then
+            # exact matching is implied.
+            if last_field in field_lookup_map:
+                field_operator = field_lookup_map[last_field]
+                split_fields = split_fields[:-1]
+            else:
+                field_operator = operator.eq
+        
+            # All remaning are related-field lookups. Pop these till we
+            # get the field which we actually apply the operator to.
+
+            split_fields.reverse()
+            while len(split_fields) &gt; 0:
+                field_name = split_fields.pop()
+                field_value = getattr(obj, field_name)
+
+            try:
+                return field_operator(field_value, target_value)
+            except AttributeError:
+                raise TypeError(&quot;Field &#x27;%s&#x27; does not support the &#x27;%s&#x27; lookup.&quot; % (field_name, last_field))
+            except TypeError:
+                raise TypeError(&quot;Field &#x27;%s&#x27; does not support the &#x27;%s&#x27; lookup.&quot; % (field_name, last_field))
+        return apply_query
+
+    else:
+        children = q.children
+        if q.connector == &#x27;AND&#x27;:
+            return lambda obj: all(q_to_function(child)(obj) for child in children)
+        elif q.connector == &quot;OR&quot;:
+            return lambda obj: any(q_to_function(child)(obj) for child in children)</pre>

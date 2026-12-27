@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2510</title>
+<pre># -*- coding: UTF-8 -*-
+import os
+from random import randint
+from django.db import models
+from django.db.models.fields.files import FileField
+from django.utils.translation import ugettext_lazy as _
+from django import forms
+from django.core.files.storage import FileSystemStorage
+
+class WhitelistedFileField(FileField):
+    &quot;&quot;&quot;Allows white listing of file extensions
+    @var ext_whitelist: [tuple] with the endings of the Files e.g. (&quot;.wav&quot;,)
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        &quot;&quot;&quot;whitelisting
+        http://www.djangosnippets.org/snippets/977/&quot;&quot;&quot;
+        ext_whitelist = kwargs.pop(&quot;ext_whitelist&quot;)
+        self.ext_whitelist = [i.lower() for i in ext_whitelist]
+        super(WhitelistedFileField, self).__init__(*args, **kwargs)
+
+    def clean(self, *args, **kwargs):
+        &quot;&quot;&quot;whitelisting&quot;&quot;&quot;
+        data = super(WhitelistedFileField, self).clean(*args, **kwargs)
+        filename = data.name
+        ext = os.path.splitext(filename)[1]
+        ext = ext.lower()
+        if ext not in self.ext_whitelist:
+            raise forms.ValidationError(&quot;Not allowed filetype!&quot;)
+        else:
+            return data
+
+
+class OverwritingFileSystemStorage(FileSystemStorage):
+    &quot;&quot;&quot;Overwrites the existing file with the target name 
+    
+    Take care of the Django development stage
+    see: http://groups.google.com/group/django-developers/browse_thread/thread/491619541ba6ac75
+    this is going to be updated in further Django versions
+    &quot;&quot;&quot;
+    def _save(self, name, *args):
+        if self.exists(name):
+            self.delete(name)
+        return super(OverwritingFileSystemStorage, self)._save(name, *args)
+    def get_available_name(self, name):
+        return name
+
+AUDIO_FILE_ROOT= &#x27;/tmp/django&#x27;
+fs = OverwritingFileSystemStorage(location=AUDIO_FILE_ROOT) #change the originally MEDIA.ROOT
+WHITELIST       = (&#x27;mp3&#x27;,)
+def get_uploadTo_place(instance, naturalFilename):
+        &quot;&quot;&quot;Option for FileFields upload directory &amp; name
+        Prepares file subDirectory and fileName and returns 
+        the whole subpath based on:
+        http://adil.2scomplement.com/2009/01/django-playing-with-upload_to-field/
+        &quot;&quot;&quot;
+        fileType=       instance.mytype
+        try: #try to fetch the fileExtension
+            fileExtension =  naturalFilename.rsplit(&#x27;.&#x27;,1)[1]
+        except IndexError:
+            fileExtension = &#x27;unknown&#x27;
+        
+        
+        ###Associate admin-filetypes to a path and filetypes to a filename
+        #&#x27;file_type&#x27;:&#x27;path&#x27;
+        subDirs = {&#x27;music&#x27;   : &quot;foo_music&quot;, 
+                   &#x27;ringtone&#x27;: &quot;foo_ringtone&quot;, 
+                   &#x27;others&#x27;: &quot;sounds&quot;,}
+        #&#x27;file_type&#x27;:&#x27;file_name&#x27;
+        fileNames= {&#x27;others&#x27; : &quot;%i_%s.%s&quot; % (randint(1000,9999), fileType, fileExtension),
+                     }
+        
+        ###Lookup for concrete paths and filenames
+        &quot;&quot;&quot;prepare subDir&quot;&quot;&quot;
+        if fileType in subDirs: subDir = subDirs[fileType]
+        else: subDir = subDirs[&#x27;others&#x27;]
+        &quot;&quot;&quot;prepare fileName&quot;&quot;&quot;
+        if fileType in fileNames: fileName = fileNames[fileType]
+        else: 
+            fileName = fileNames[&#x27;others&#x27;]
+        
+        return &quot;%s/%s&quot; % (subDir, fileName)
+
+
+&quot;&quot;&quot;USAGE&quot;&quot;&quot;
+CHOICE_filetype = (
+    (&quot;music&quot;,      _(&quot;music&quot;)),
+    (&quot;ringtone&quot;,   _(&quot;ringtone&quot;)),
+)
+class Foosystem(models.Model):
+    mytype            = models.CharField(_(&quot;audio type&quot;), max_length=15, choices=CHOICE_filetype, )
+    audio_file      = WhitelistedFileField(upload_to= get_uploadTo_place, \
+                          storage       = fs, \
+                          ext_whitelist = WHITELIST, \
+                          help_text     = _(&quot;Accepted file types are&quot;)+ (&#x27;: %s&#x27; % (&#x27;, &#x27;.join(WHITELIST)) ), \
+                          verbose_name  = _(&quot;Audio File&quot;))</pre>

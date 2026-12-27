@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 661</title>
+<pre>from django import template
+from django.conf import settings
+from django.template import Node, TemplateSyntaxError
+from django.utils.safestring import mark_safe
+from django.utils.datastructures import SortedDict
+from itertools import ifilter, takewhile
+import re
+
+register = template.Library()
+
+SETTINGS_PREFIX = &#x27;SEARCH_&#x27;
+SETTINGS_DEFAULTS = {
+    &#x27;CONTEXT_WORDS&#x27;: 10,
+    &#x27;IGNORE_CASE&#x27;: True,
+    &#x27;WORD_BOUNDARY&#x27;: False,
+    &#x27;HIGHLIGHT_CLASS&#x27;: &quot;highlight&quot;
+}
+
+def get_setting(name):
+    return getattr(settings, SETTINGS_PREFIX + name, SETTINGS_DEFAULTS[name])
+
+def searchexcerpt(text, phrases, context_words=None, ignore_case=None, word_boundary=None):
+    if isinstance(phrases, basestring):
+        phrases = [phrases]
+    if context_words is None:
+        context_words = get_setting(&#x27;CONTEXT_WORDS&#x27;)
+    if ignore_case is None:
+        ignore_case = get_setting(&#x27;IGNORE_CASE&#x27;)
+    if word_boundary is None:
+        word_boundary = get_setting(&#x27;WORD_BOUNDARY&#x27;)
+    
+    phrases = map(re.escape, phrases)
+    flags = ignore_case and re.I or 0
+    exprs = [re.compile(r&quot;^%s$&quot; % p, flags) for p in phrases]
+    whitespace = re.compile(r&#x27;\s+&#x27;)
+    
+    re_template = word_boundary and r&quot;\b(%s)\b&quot; or r&quot;(%s)&quot;
+    pieces = re.compile(re_template % &quot;|&quot;.join(phrases), flags).split(text)
+    matches = {}
+    word_lists = []
+    index = {}
+    for i, piece in enumerate(pieces):
+        word_lists.append(whitespace.split(piece))
+        if i % 2:
+            index[i] = expr = ifilter(lambda e: e.match(piece), exprs).next()
+            matches.setdefault(expr, []).append(i)
+    
+    def merge(lists):
+        merged = []
+        for words in lists:
+            if merged:
+                merged[-1] += words[0]
+                del words[0]
+            merged.extend(words)
+        return merged
+    
+    i = 0
+    merged = []
+    for j in map(min, matches.itervalues()):
+        merged.append(merge(word_lists[i:j]))
+        merged.append(word_lists[j])
+        i = j + 1
+    merged.append(merge(word_lists[i:]))
+    
+    output = []
+    for i, words in enumerate(merged):
+        omit = None
+        if i == len(merged) - 1:
+            omit = slice(max(1, 2 - i) * context_words + 1, None)
+        elif i == 0:
+            omit = slice(-context_words - 1)
+        elif not i % 2:
+            omit = slice(context_words + 1, -context_words - 1)
+        if omit and words[omit]:
+            words[omit] = [&quot;...&quot;]
+        output.append(&quot; &quot;.join(words))
+    
+    return dict(original=text, excerpt=&quot;&quot;.join(output), hits=len(index))
+
+class FunctionProxyNode(Node):
+    def __init__(self, nodelist, args, variable_name=None):
+        self.nodelist = nodelist
+        self.args = args
+        self.variable_name = variable_name
+    
+    def render(self, context):
+        args = [arg.resolve(context) for arg in self.args]
+        text = self.nodelist.render(context)
+        value = self.get_value(text, *args)
+        if self.variable_name:
+            context[self.variable_name] = value
+            return &quot;&quot;
+        else:
+            return self.string_value(value)
+    
+    def get_value(self, *args):
+        raise NotImplementedError
+    
+    def string_value(self, value):
+        return value
+
+class SearchContextNode(FunctionProxyNode):
+    def get_value(self, *args):
+        return searchexcerpt(*args)
+    
+    def string_value(self, value):
+        return value[&#x27;excerpt&#x27;]
+
+@register.tag(name=&#x27;searchexcerpt&#x27;)
+def searchexcerpt_tag(parser, token):
+    &quot;&quot;&quot;
+        {% searchexcerpt search_terms [context_words] [ignore_case] [word_boundary] [as name] %}
+        ...text...
+        {% endsearchexcerpt %}
+    &quot;&quot;&quot;
+    bits = list(token.split_contents())
+    if not 3 &lt;= len(bits) &lt;= 8:
+        usage = searchexcerpt_tag.__doc__.strip()
+        raise TemplateSyntaxError(&quot;%r expected usage: %s&quot; % (bits[0], usage))
+    
+    if len(bits) &gt; 4 and bits[-2] == &quot;as&quot;:
+        args, name = bits[1:-2], bits[-1]
+    else:
+        args, name = bits[1:], None
+    
+    nodelist = parser.parse((&#x27;endsearchexcerpt&#x27;,))
+    parser.delete_first_token()
+    return SearchContextNode(nodelist, map(parser.compile_filter, args), name)
+
+@register.filter(name=&#x27;searchexcerpt&#x27;)
+def searchexcerpt_filter(value, arg):
+    return searchexcerpt(value, arg)[&#x27;excerpt&#x27;]
+searchexcerpt_filter.is_safe = True
+
+def highlight(text, phrases, ignore_case=None, word_boundary=None, class_name=None):
+    if isinstance(phrases, basestring):
+        phrases = [phrases]
+    if ignore_case is None:
+        ignore_case = get_setting(&#x27;IGNORE_CASE&#x27;)
+    if word_boundary is None:
+        word_boundary = get_setting(&#x27;WORD_BOUNDARY&#x27;)
+    if class_name is None:
+        class_name = get_setting(&#x27;HIGHLIGHT_CLASS&#x27;)
+        
+    phrases = map(re.escape, phrases)
+    flags = ignore_case and re.I or 0
+    re_template = word_boundary and r&quot;\b(%s)\b&quot; or r&quot;(%s)&quot;
+    expr = re.compile(re_template % &quot;|&quot;.join(phrases), flags)
+    template = &#x27;&lt;span class=&quot;%s&quot;&gt;%%s&lt;/span&gt;&#x27; % class_name
+    matches = []
+    
+    def replace(match):
+        matches.append(match)
+        return template % match.group(0)
+    
+    highlighted = mark_safe(expr.sub(replace, text))
+    count = len(matches)
+    return dict(original=text, highlighted=highlighted, hits=count)
+
+class HighlightNode(FunctionProxyNode):
+    def get_value(self, *args):
+        return highlight(*args)
+    
+    def string_value(self, value):
+        return value[&#x27;highlighted&#x27;]
+
+@register.tag(name=&#x27;highlight&#x27;)
+def highlight_tag(parser, token):
+    &quot;&quot;&quot;
+        {% highlight search_terms [ignore_case] [word_boundary] [class_name] [as name] %}
+        ...text...
+        {% endhighlight %}
+    &quot;&quot;&quot;
+    bits = list(token.split_contents())
+    if not 2 &lt;= len(bits) &lt;= 7:
+        usage = highlight_tag.__doc__.strip()
+        raise TemplateSyntaxError(&quot;%r expected usage: %s&quot; % (bits[0], usage))
+    
+    if len(bits) &gt; 3 and bits[-2] == &quot;as&quot;:
+        args, name = bits[1:-2], bits[-1]
+    else:
+        args, name = bits[1:], None
+    
+    nodelist = parser.parse((&#x27;endhighlight&#x27;,))
+    parser.delete_first_token()
+    return HighlightNode(nodelist, map(parser.compile_filter, args), name)
+
+@register.filter(name=&#x27;highlight&#x27;)
+def highlight_filter(value, arg):
+    return highlight(value, arg)[&#x27;highlighted&#x27;]
+
+def hits(text, phrases, ignore_case=None, word_boundary=None):
+    if isinstance(phrases, basestring):
+        phrases = [phrases]
+    if ignore_case is None:
+        ignore_case = get_setting(&#x27;IGNORE_CASE&#x27;)
+    if word_boundary is None:
+        word_boundary = get_setting(&#x27;WORD_BOUNDARY&#x27;)    
+
+    phrases = map(re.escape, phrases)
+    flags = ignore_case and re.I or 0
+    re_template = word_boundary and r&quot;\b(%s)\b&quot; or r&quot;(%s)&quot;
+    expr = re.compile(re_template % &quot;|&quot;.join(phrases), flags)
+    return len(expr.findall(text))
+
+class HitsNode(FunctionProxyNode):
+    def get_value(self, *args):
+        return hits(*args)
+    
+    def string_value(self, value):
+        return &quot;%d&quot; % value
+
+@register.tag(name=&#x27;hits&#x27;)
+def hits_tag(parser, token):
+    &quot;&quot;&quot;
+        {% hits search_terms [ignore_case] [word_boundary] [as name] %}
+        ...text...
+        {% endhits %}
+    &quot;&quot;&quot;
+    bits = list(token.split_contents())
+    if not 2 &lt;= len(bits) &lt;= 6:
+        usage = hits_tag.__doc__.strip()
+        raise TemplateSyntaxError(&quot;%r expected usage: %s&quot; % (bits[0], usage))
+    
+    if len(bits) &gt; 3 and bits[-2] == &quot;as&quot;:
+        args, name = bits[1:-2], bits[-1]
+    else:
+        args, name = bits[1:], None
+    
+    nodelist = parser.parse((&#x27;endhits&#x27;,))
+    parser.delete_first_token()
+    return HitsNode(nodelist, map(parser.compile_filter, args), name)
+
+@register.filter(name=&#x27;hits&#x27;)
+def hits_filter(value, arg):
+    return hits(value, arg)
+hits.is_safe = True</pre>

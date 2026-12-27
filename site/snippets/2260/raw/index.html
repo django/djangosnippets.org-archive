@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2260</title>
+<pre>from django.contrib.admin.filterspecs import RelatedFilterSpec
+
+class FKFilterSpec(RelatedFilterSpec):
+    &quot;&quot;&quot;
+    This code allows you to add a filter on a property of a foreign
+    key related model to your model&#x27;s Django Admin changelist. E.g. if
+    you have a model called Book, with a field &quot;type&quot;, and you have
+    another model called Author, with a FK field &quot;book&quot; to Book, then
+    you can add a filter on the Author changelist, by book type.
+
+    Put the code in a file and import it in urls.py, so the filter is
+    registered.
+
+    In your app&#x27;s admin.py, define your model&#x27;s ModelAdmin class, and
+    specify the field in the related model you want to filter.
+
+    For example, using the Book and Author models, you need to define
+
+    class AuthorAdmin(admin.ModelAdmin):
+        ....
+        book_fk_filter_by = &#x27;type&#x27;
+        book_fk_filter_name = &#x27;type&#x27;
+        ...
+        list_filter = (..., &#x27;book&#x27;, ...)
+        ...
+    
+    The &lt;fieldname&gt;_fk_filter_by attribute in ModelAdmin specifies the
+    related model property that you want to filter on. The
+    &lt;fieldname&gt;_fk_filter_name attribute specifies what is shown on
+
+    the filter sidebar.
+
+    You can also follow more than one relationship. E.g.:
+
+        book_fk_filter_by = &#x27;type__id&#x27;
+        book_fk_filter_display_field = &#x27;type__type&#x27;
+        book_fk_filter_name = &#x27;type&#x27;
+
+    Here I am assuming from Book model, there is a field &#x27;type&#x27; that&#x27;s
+    a FK to a Type model, and the Type model has a field &#x27;id&#x27; and a
+    field &#x27;type&#x27;.
+
+    &lt;fieldname&gt;_fk_filter_display_field specifies which field contains
+    values that you want to show on the filter list. For example, as
+    shown above, it is a good practice to filter by Type.id in the URL
+    and SQL query, but list Type.type in the UI.
+
+    Note that you don&#x27;t have to change the model to specify the filter
+    using a field property. I always find it weird that for something
+    that&#x27;s Django Admin specific, you have to include a line in the
+    model to specify the filter.
+
+    FKFilterSpec subclasses from RelatedFilterSpec, and in fact
+    replaces RelatedFilterSpec (it&#x27;s registered ahead of
+    RelatedFilterSpec). If you just want to have the default filter by
+    a foreign key field (which filters by FK object, not by a property
+    on the FK related model), FKFilterSpec still provides that
+    behavior.
+
+    When filtering by foreign key field, FKFilterSpec can also limit
+    the filtering options (i.e. what is listed in the filter UI) to
+
+    only those FK objects that are related to your model. This works
+    for all FK relationships, but not generic relationships from
+    Django ContentType package.
+
+    For example, if you have an Author model with a FK to Institution
+    model, you can configure Author&#x27;s changelist to include a filter
+    on Institution, but only allow you to select institutions that
+    have authors. Institutions that do not have authors won&#x27;t show up
+    on the list.
+
+    To enable this, in your model&#x27;s ModelAdmin class, set
+
+        &lt;fieldname&gt;_fk_filter_related_only=True
+        &lt;fieldname&gt;_fk_filter_display_field=&lt;display this field of the related m
+odel in filter list&gt;
+
+    For example, in your AuthorAdmin class, you can do
+
+        institution_fk_filter_related_only=True
+        institution_fk_filter_display_field=&#x27;name&#x27;
+
+    You can also further limit the filters, based on certain
+    criterias. E.g.:
+
+        def more_filter(self,queryset):
+            return queryset.filter(institution__country=&quot;US&quot;)
+        institution_fk_filter_criteria_fn=more_filter
+
+    Note that if _fk_filter_related_only is NOT set to True OR if the
+    relationship is a generic relationship from Django ContentType,
+    then the function filters a queryset on the model of the FK field.
+
+    Otherwise, if _fk_filter_related_only is True, then the function
+    filters a queryset on your model, not the model of the FK field.
+    So how define the filter function depends on the
+    _fk_filter_related_only setting.
+
+    If you use _fk_filter_criteria_fn, you mostly likely will want to
+    augment the query string used in the URLs in the filters, so that
+    when you click on a filter option, the correct criteria are all
+    present. By default, Django Admin only adds the _pk criteria. For
+    example, using the Author and Book models, you can define the
+    following in AuthorAdmin:
+
+        book_fk_filter_by = &#x27;type__id&#x27;
+        book_fk_filter_display_field = &#x27;type__type&#x27;
+        book_fk_filter_name = &#x27;type&#x27;
+        def filter_published(self,queryset):
+            return queryset.filter(book__published=1)
+        book_fk_filter_criteria_fn=filter_published
+        book_fk_filter_query_string={ &#x27;book__published&#x27; : 1 }
+
+    If you don&#x27;t specify the _fk_filter_query_string option, then when
+    user clicks on a book type, say &quot;Science Fiction&quot;, they will see
+    all authors of that category, including those authors from
+    unpublished books, even though you can limited the types to only
+    types of published books.
+
+
+    &quot;&quot;&quot;
+
+    def __init__(self, f, request, params, model, model_admin):
+        filter_by_key = f.name+&#x27;_fk_filter_by&#x27;
+        filter_by_val = getattr(model_admin, filter_by_key, None)
+            
+        filter_related_key = f.name+&#x27;_fk_filter_related_only&#x27;
+        filter_related_val = getattr(model_admin, filter_related_key, False)
+
+        filter_nf_key = f.name+&#x27;_fk_filter_display_field&#x27;
+        if filter_by_val != None:
+            filter_nf_val = getattr(model_admin, filter_nf_key, filter_by_val)
+        else:
+            filter_nf_val = getattr(model_admin, filter_nf_key, &#x27;pk&#x27;)
+
+        filter_crit_key = f.name+&#x27;_fk_filter_criteria_fn&#x27;
+        filter_crit_fn = getattr(model_admin, filter_crit_key, None)
+
+        filter_qs_key = f.name+&#x27;_fk_filter_query_string&#x27;
+        self.filter_qs_val = getattr(model_admin, filter_qs_key, {})
+
+        if filter_by_val != None:
+            self.fk_filter_on = True
+            # we call FilterSpec constructor, not RelatedFilterSpec
+            # constructor; RelatedFilterSpec constructor will try to
+            # get all the pk values on the related models, which we
+            # won&#x27;t need.
+            FilterSpec.__init__(self, f, request, params, model, model_admin)
+
+            filter_name_key = f.name+&#x27;_fk_filter_name&#x27;
+            filter_name_val = getattr(model_admin, filter_name_key, None)
+
+            if filter_name_val == None:
+
+                self.lookup_title = f.verbose_name
+            else:
+                self.lookup_title = f.verbose_name+&#x27; &#x27;+filter_name_val
+
+            self.lookup_kwarg = f.name+&#x27;__&#x27;+filter_by_val+&#x27;__exact&#x27;
+            self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+
+            if filter_related_val:
+                try:
+                    qs = model_admin.queryset(request)
+                    if filter_crit_fn != None:
+                        qs = filter_crit_fn(qs)
+                    qs = qs.values_list(f.name+&#x27;__&#x27;+filter_by_val,f.name+&#x27;__&#x27;+fi
+lter_nf_val).order_by(f.name+&#x27;__&#x27;+filter_nf_val).distinct()
+                except Exception as e:
+                    # Django QuerySet can&#x27;t follow generic
+                    # relationships using __, so we have to use
+                    # f.rel.to.objects
+                    qs = f.rel.to.objects
+                    if filter_crit_fn != None:
+                        qs = filter_crit_fn(qs)
+                    qs = qs.values_list(filter_by_val, filter_nf_val).distinct()
+            else:
+                qs = f.rel.to.objects
+                if filter_crit_fn != None:
+                    qs = filter_crit_fn(qs)
+                qs = qs.values_list(filter_by_val, filter_nf_val).distinct()
+
+            self.lookup_choices = list(qs)
+            # if there was a further limiting criteria, then we want
+            # to make sure we still display the filter even if there
+
+            # is only one option
+            if filter_crit_fn != None and len(self.lookup_choices) == 1:
+                self.lookup_choices = self.lookup_choices+[(&#x27;&#x27;,&#x27;&#x27;),]
+
+        else:
+            self.fk_filter_on = False
+            RelatedFilterSpec.__init__(self, f, request, params, model, model_ad
+min)
+
+            if filter_related_val:
+                qs = model_admin.queryset(request)
+                if filter_crit_fn != None:
+                    qs = filter_crit_fn(qs)
+                qs = qs.values_list(f.name+&#x27;__pk&#x27;,f.name+&#x27;__&#x27;+filter_nf_val).ord
+er_by(f.name+&#x27;__&#x27;+filter_nf_val).distinct()
+                self.lookup_choices = list(qs)
+
+    def choices(self, cl):
+        qs_all = self.filter_qs_val.keys()
+        qs_all.append(self.lookup_kwarg)
+        yield {&#x27;selected&#x27;: self.lookup_val is None,
+               &#x27;query_string&#x27;: cl.get_query_string({}, qs_all),
+               &#x27;display&#x27;: _(&#x27;All&#x27;)}
+        for pk_val,val in self.lookup_choices:
+            qs = self.filter_qs_val
+            qs[self.lookup_kwarg] = pk_val
+            yield {&#x27;selected&#x27;: self.lookup_val == smart_unicode(pk_val),
+                   &#x27;query_string&#x27;: cl.get_query_string(qs),
+                   &#x27;display&#x27;: val}
+
+FilterSpec.filter_specs.insert(0, (lambda f: bool(f.rel), FKFilterSpec))
+</pre>

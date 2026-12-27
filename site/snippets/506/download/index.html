@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 506</title>
+<pre>#!/usr/bin/env python
+# -*- coding:utf-8 -*-
+# Copyright (c) 2007, Dima Dogadaylo (www.mysoftparade.com)
+
+import re
+import sha
+import pickle
+import base64
+import time
+from random import randint
+from django import newforms as forms
+from django.conf import settings
+
+class MathCaptchaForm(forms.Form):
+    &quot;&quot;&quot;Lightweight mathematical captcha where human is asked to solve
+    a simple mathematical calculation like 3+5=?. It don&#x27;t use database
+    and don&#x27;t require external libraries.
+        
+    From concatenation of time, question, answer, settings.SITE_URL and
+    settings.SECRET_KEY is built hash that is validated on each form
+    submission. It makes impossible to &quot;record&quot; valid captcha form
+    submission and &quot;replay&quot; it later - form will not be validated
+    because captcha will be expired.
+    
+    For more info see:
+    http://www.mysoftparade.com/blog/improved-mathematical-captcha/
+    &quot;&quot;&quot;
+    A_RE = re.compile(&quot;^(\d+)$&quot;)
+    
+    captcha_answer = forms.CharField(max_length = 2, required=True,
+        widget = forms.TextInput(attrs={&#x27;size&#x27;:&#x27;2&#x27;}))
+    captcha_token = forms.CharField(max_length=200, required=True,
+        widget=forms.HiddenInput())
+    
+    def __init__(self, *args, **kwargs):
+        &quot;&quot;&quot;Initalise captcha_question and captcha_token for the form.&quot;&quot;&quot;
+        super(MathCaptchaForm, self).__init__(*args, **kwargs)
+        # reset captcha for unbound forms
+        if not self.data:
+            self.reset_captcha()
+
+    def reset_captcha(self):
+        &quot;&quot;&quot;Generate new question and valid token
+        for it, reset previous answer if any.&quot;&quot;&quot;
+        q, a = self._generate_captcha()
+        expires = time.time() +\
+        getattr(settings, &#x27;CAPTCHA_EXPIRES_SECONDS&#x27;, 60*60)
+        token = self._make_token(q, a, expires)
+        self.initial[&#x27;captcha_token&#x27;] = token
+        self._plain_question = q
+        # reset captcha fields for bound form
+        if self.data:                   
+            def _reset():
+                self.data[&#x27;captcha_token&#x27;] = token
+                self.data[&#x27;captcha_answer&#x27;] = &#x27;&#x27;
+            if hasattr(self.data, &#x27;_mutable&#x27;) and not self.data._mutable:
+                self.data._mutable = True
+                _reset()
+                self.data._mutable = False
+            else:
+                _reset()
+
+    def _generate_captcha(self):
+        &quot;&quot;&quot;Generate question and return it along with correct answer.&quot;&quot;&quot;
+        a, b = randint(1,9), randint(1,9)
+        return (&quot;%s+%s&quot; % (a,b), a+b)
+
+    def _make_token(self, q, a, expires):
+        data = base64.urlsafe_b64encode(\
+            pickle.dumps({&#x27;q&#x27;: q, &#x27;expires&#x27;: expires}))
+        return self._sign(q, a, expires) + data
+    
+    def _sign(self, q, a, expires):
+        plain = [getattr(settings, &#x27;SITE_URL&#x27;, &#x27;&#x27;), settings.SECRET_KEY,\
+                 q, a, expires]
+        plain = &quot;&quot;.join([str(p) for p in plain])
+        return sha.new(plain).hexdigest()
+    
+    @property
+    def plain_question(self):
+        return self._plain_question
+    
+    @property
+    def knotty_question(self):
+        &quot;&quot;&quot;Wrap plain_question in some invisibe for humans markup with random
+        nonexisted classes, that makes life of spambots a bit harder because
+        form of question is vary from request to request.&quot;&quot;&quot;
+        digits = self._plain_question.split(&#x27;+&#x27;)
+        return &quot;+&quot;.join([&#x27;&lt;span class=&quot;captcha-random-%s&quot;&gt;%s&lt;/span&gt;&#x27; %\
+                         (randint(1,9), d) for d in digits])
+
+    def clean_captcha_token(self):
+        t = self._parse_token(self.cleaned_data[&#x27;captcha_token&#x27;])
+        if time.time() &gt; t[&#x27;expires&#x27;]:
+            raise forms.ValidationError(&quot;Captcha is expired.&quot;)
+        self._plain_question = t[&#x27;q&#x27;]
+        return t
+        
+    def _parse_token(self, t):
+        try:
+            sign, data = t[:40], t[40:]
+            data = pickle.loads(base64.urlsafe_b64decode(str(data)))
+            return {&#x27;q&#x27;: data[&#x27;q&#x27;],
+                    &#x27;expires&#x27;: float(data[&#x27;expires&#x27;]),
+                    &#x27;sign&#x27;: sign} 
+        except Exception, e:
+            import sys
+            sys.stderr.write(&quot;Captcha error: %r\n&quot; % e)
+            raise forms.ValidationError(&quot;Invalid captcha!&quot;)
+        
+    def clean_captcha_answer(self):
+        a = self.A_RE.match(self.cleaned_data.get(&#x27;captcha_answer&#x27;))
+        if not a:
+            raise forms.ValidationError(&quot;Number is expected!&quot;)
+        return int(a.group(0))
+        
+    def clean(self):
+        &quot;&quot;&quot;Check captcha answer.&quot;&quot;&quot;
+        cd = self.cleaned_data
+        # don&#x27;t check captcha if no answer
+        if &#x27;captcha_answer&#x27; not in cd:
+            return cd
+
+        t = cd.get(&#x27;captcha_token&#x27;)
+        if t:
+            form_sign = self._sign(t[&#x27;q&#x27;], cd[&#x27;captcha_answer&#x27;],
+                                   t[&#x27;expires&#x27;])
+            if form_sign != t[&#x27;sign&#x27;]:
+                self._errors[&#x27;captcha_answer&#x27;] = [&quot;Are you human?&quot;]
+        else:
+            self.reset_captcha()
+        return super(MathCaptchaForm, self).clean()
+</pre>

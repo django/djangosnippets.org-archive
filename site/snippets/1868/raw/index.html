@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1868</title>
+<pre>from django import forms
+import datetime
+
+import base64
+import hmac, sha, simplejson
+
+&quot;&quot;&quot;
+http://developer.amazonwebservices.com/connect/entry.jspa?externalID=1434
+
+&lt;input type=&quot;hidden&quot; name=&quot;key&quot; value=&quot;uploads/${filename}&quot;&gt;
+&lt;input type=&quot;hidden&quot; name=&quot;AWSAccessKeyId&quot; value=&quot;YOUR_AWS_ACCESS_KEY&quot;&gt; 
+&lt;input type=&quot;hidden&quot; name=&quot;acl&quot; value=&quot;private&quot;&gt; 
+&lt;input type=&quot;hidden&quot; name=&quot;success_action_redirect&quot; value=&quot;http://localhost/&quot;&gt;
+&lt;input type=&quot;hidden&quot; name=&quot;policy&quot; value=&quot;YOUR_POLICY_DOCUMENT_BASE64_ENCODED&quot;&gt;
+&lt;input type=&quot;hidden&quot; name=&quot;signature&quot; value=&quot;YOUR_CALCULATED_SIGNATURE&quot;&gt;
+&lt;input type=&quot;hidden&quot; name=&quot;Content-Type&quot; value=&quot;image/jpeg&quot;&gt;
+&quot;&quot;&quot;
+
+class S3UploadForm(forms.Form):
+    key = forms.CharField(widget = forms.HiddenInput)
+    AWSAccessKeyId = forms.CharField(widget = forms.HiddenInput)
+    acl = forms.CharField(widget = forms.HiddenInput)
+    success_action_redirect = forms.CharField(widget = forms.HiddenInput)
+    policy = forms.CharField(widget = forms.HiddenInput)
+    signature = forms.CharField(widget = forms.HiddenInput)
+    Content_Type = forms.CharField(widget = forms.HiddenInput)
+    file = forms.FileField()
+    
+    def __init__(self, aws_access_key, aws_secret_key, bucket, key,
+            expires_after = datetime.timedelta(days = 30),
+            acl = &#x27;public-read&#x27;,
+            success_action_redirect = None,
+            content_type = &#x27;&#x27;,
+            min_size = 0,
+            max_size = None
+        ):
+        self.aws_access_key = aws_access_key
+        self.aws_secret_key = aws_secret_key
+        self.bucket = bucket
+        self.key = key
+        self.expires_after = expires_after
+        self.acl = acl
+        self.success_action_redirect = success_action_redirect
+        self.content_type = content_type
+        self.min_size = min_size
+        self.max_size = max_size
+        
+        policy = base64.b64encode(self.calculate_policy())
+        signature = self.sign_policy(policy)
+        
+        initial = {
+            &#x27;key&#x27;: self.key,
+            &#x27;AWSAccessKeyId&#x27;: self.aws_access_key,            
+            &#x27;acl&#x27;: self.acl,
+            &#x27;policy&#x27;: policy,
+            &#x27;signature&#x27;: signature,
+            &#x27;Content-Type&#x27;: self.content_type,
+        }
+        if self.success_action_redirect:
+            initial[&#x27;success_action_redirect&#x27;] = self.success_action_redirect
+        
+        super(S3UploadForm, self).__init__(initial = initial)
+        
+        # We need to manually rename the Content_Type field to Content-Type
+        self.fields[&#x27;Content-Type&#x27;] = self.fields[&#x27;Content_Type&#x27;]
+        del self.fields[&#x27;Content_Type&#x27;]
+        
+        # Don&#x27;t show success_action_redirect if it&#x27;s not being used
+        if not self.success_action_redirect:
+            del self.fields[&#x27;success_action_redirect&#x27;]
+    
+    def as_html(self):
+        &quot;&quot;&quot;
+        Use this instead of as_table etc, because S3 requires the file field
+        come AFTER the hidden fields, but Django&#x27;s normal form display methods
+        position the visible fields BEFORE the hidden fields.
+        &quot;&quot;&quot;
+        html = &#x27;&#x27;.join(map(unicode, self.hidden_fields()))
+        html += unicode(self[&#x27;file&#x27;])
+        return html
+    
+    def as_form_html(self, prefix=&#x27;&#x27;, suffix=&#x27;&#x27;):
+        html = &quot;&quot;&quot;
+        &lt;form action=&quot;%s&quot; method=&quot;post&quot; enctype=&quot;multipart/form-data&quot;&gt;
+        &lt;p&gt;%s &lt;input type=&quot;submit&quot; value=&quot;Upload&quot;&gt;&lt;/p&gt;
+        &lt;/form&gt;
+        &quot;&quot;&quot;.strip() % (self.action(), self.as_html())
+        return html
+    
+    def is_multipart(self):
+        return True
+    
+    def action(self):
+        return &#x27;https://%s.s3.amazonaws.com/&#x27; % self.bucket
+    
+    def calculate_policy(self):
+        conditions = [
+            {&#x27;bucket&#x27;: self.bucket},
+            {&#x27;acl&#x27;: self.acl},
+            [&#x27;starts-with&#x27;, &#x27;$key&#x27;, self.key.replace(&#x27;${filename}&#x27;, &#x27;&#x27;)],
+            [&quot;starts-with&quot;, &quot;$Content-Type&quot;, self.content_type],
+        ]
+        if self.success_action_redirect:
+            conditions.append(
+                {&#x27;success_action_redirect&#x27;: self.success_action_redirect},
+            )
+        
+        policy_document = {
+            &quot;expiration&quot;: (
+                datetime.datetime.now() + self.expires_after
+            ).isoformat().split(&#x27;.&#x27;)[0] + &#x27;Z&#x27;,
+            &quot;conditions&quot;: conditions,
+        }
+        return simplejson.dumps(policy_document, indent=2)
+    
+    def sign_policy(self, policy):
+        return base64.b64encode(
+            hmac.new(self.aws_secret_key, policy, sha).digest()
+        )
+</pre>

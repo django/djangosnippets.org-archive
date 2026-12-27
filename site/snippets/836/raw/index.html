@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 836</title>
+<pre>from django import template
+from django.conf import settings
+import os
+
+register = template.Library()
+
+def add_vid_to_filename(filename, vid=os.getenv(&#x27;CURRENT_VERSION_ID&#x27;, None)):
+    &quot;&quot;&quot;
+    Add current version id to passed filename in form:
+    filename.ext -&gt; filename.VID.ext
+    &quot;&quot;&quot;
+    if not vid:
+        return filename
+    file_ext = filename.rsplit(&#x27;.&#x27;,1)
+    if len(file_ext) &lt; 2:
+        return file_ext[0]+&#x27;.&#x27;+vid
+    return &#x27;.&#x27;.join((file_ext[0],vid, file_ext[1]))
+
+def css(parser, token):
+    &quot;&quot;&quot;
+    This will use merged css files on production or original ones on development server.
+
+    Usage::
+
+        {% load cssjs %}
+        {% css media all.css cssfile1 [cssfile2] .. %} 
+
+    If the code is working on development server, the tag will create several links
+    with cssfile1 [cssfile2] etc.
+    
+    If the code is run on production server, the tag will use all.css and will insert
+    version id before file exension.
+    
+    The HTML output for this will be::
+
+        &lt;link media=&quot;all&quot; rel=&quot;stylesheet&quot; href=&quot;/media/all.1.1.css&quot; type=&quot;text/css&quot; /&gt;
+    &quot;&quot;&quot;
+    tokens = token.contents.split()
+    if len(tokens) &lt; 4:
+        raise template.TemplateSyntaxError(u&quot;&#x27;%r&#x27; tag requires at least 3 arguments.&quot; % tokens[0])
+    if &#x27;Dev&#x27; in os.getenv(&#x27;SERVER_SOFTWARE&#x27;):
+        return template.TextNode(&#x27;\n&#x27;.join([&#x27;&lt;link media=&quot;%s&quot; rel=&quot;stylesheet&quot; href=&quot;%s%s&quot; type=&quot;text/css&quot; /&gt;&#x27; % (tokens[1], settings.MEDIA_URL, css) for css in tokens[3:]]))
+    else:
+        return template.TextNode(&#x27;&lt;link media=&quot;%s&quot; rel=&quot;stylesheet&quot; href=&quot;%s%s&quot; type=&quot;text/css&quot; /&gt;&#x27; % (tokens[1], settings.MEDIA_URL, add_vid_to_filename(tokens[2])))
+
+def js(parser, token):
+    &quot;&quot;&quot;
+    This will use merged js files on production or original ones on development server.
+
+    Usage::
+
+        {% load cssjs %}
+        {% js all.js jsfile1 [jsfile2] .. %} 
+
+    If the code is working on development server, the tag will create several links
+    with cssfile1 [cssfile2] etc.
+    
+    If the code is run on production server, the tag will use all.js and will insert
+    version id before file extension.
+    
+    The HTML output for this will be::
+    
+        &lt;script type=&quot;text/javascript&quot; src=&quot;/media/all.1.1.js&quot;&gt;&lt;/script&gt;
+    &quot;&quot;&quot;
+    tokens = token.contents.split()
+    if len(tokens) &lt; 3:
+        raise template.TemplateSyntaxError(u&quot;&#x27;%r&#x27; tag requires at least 2 arguments.&quot; % tokens[0])
+    if &#x27;Dev&#x27; in os.getenv(&#x27;SERVER_SOFTWARE&#x27;):
+        return template.TextNode(&#x27;\n&#x27;.join([&#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;%s%s&quot;&gt;&lt;/script&gt;&#x27; % (settings.MEDIA_URL, css) for css in tokens[2:]]))
+    else:
+        return template.TextNode(&#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;%s%s&quot;&gt;&lt;/script&gt;&#x27; % (settings.MEDIA_URL, add_vid_to_filename(tokens[1])))
+
+register.tag(&#x27;css&#x27;, css)
+register.tag(&#x27;js&#x27;, js)</pre>

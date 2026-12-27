@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2704</title>
+<pre># Authors: Guglielmo Celata &lt;guglielmo.celata at gmail.com&gt;
+#          
+# File: &lt;your project&gt;/filters.py
+
+from django.db import models
+from django.utils.encoding import smart_unicode
+from django.utils.translation import ugettext as _
+from django.contrib.admin.filterspecs import FilterSpec
+
+class IsLinkedFilterSpec(FilterSpec):
+    &quot;&quot;&quot;
+    Adds filtering by existence of at least one related object.
+
+    Note: this is a temporary hack.
+    Django 1.4 implements a proper mechanism to define custom filters
+    
+    * Add this code in filters.py
+    * Import the class in your models
+    * set `my_model_field.is_linked_filter = True` for the given field in the class specification
+    * add &#x27;my_model_field&#x27; to the **list_filter** tuple in admin.py
+    &quot;&quot;&quot;
+    
+    def __init__(self, f, request, params, model, model_admin, field_path=None):
+        super(IsLinkedFilterSpec, self).__init__(f, request, params, model,
+                                                 model_admin, field_path)
+        self.lookup_kwarg = &#x27;%s__isnull&#x27; % self.field_path
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+    
+    
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val == None,
+               &#x27;query_string&#x27;: cl.get_query_string({},[self.lookup_kwarg]),
+               &#x27;display&#x27;: _(&#x27;Any&#x27;)}
+        
+        yield {&#x27;selected&#x27;: self.lookup_val == &#x27;False&#x27;,
+               &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: False}),
+               &#x27;display&#x27;: _(&#x27;Yes&#x27;)}
+        
+        yield {&#x27;selected&#x27;: self.lookup_val == &#x27;True&#x27;,
+               &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: True}),
+               &#x27;display&#x27;: _(&#x27;No&#x27;)}
+        
+    
+    
+    def title(self):
+        return &quot;Linked&quot;
+    
+
+
+# registering the filter
+FilterSpec.filter_specs.insert(0, (lambda f: getattr(f, &#x27;is_linked_filter&#x27;, False),
+                                   IsLinkedFilterSpec))</pre>

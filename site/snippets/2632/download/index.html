@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2632</title>
+<pre># file: settings.py
+
+MIDDLEWARE_CLASSES = (
+    &#x27;django.middleware.common.CommonMiddleware&#x27;,
+    &#x27;yourapp.middleware.SqlProfilingMiddleware&#x27;,
+    ...
+)
+
+
+
+# file: yourapp/midddlware.py
+
+from django.db import connection
+import time
+
+class SqlProfilingMiddleware(object):
+    Queries = []
+
+    def process_request(self, request):
+        return None
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        return None
+    def process_template_response(self, request, response):
+        self._add_sql_queries(request)
+        return response
+    def process_response(self, request, response):
+        self._add_sql_queries(request)
+        return response
+    def process_exception(self, request, exception):
+        return None
+
+    def _add_sql_queries(self, request):
+        for q in connection.queries:
+            q[&quot;time&quot;] = time.time() + float(q[&quot;time&quot;])
+            SqlProfilingMiddleware.Queries.insert(0, q)
+            # add request info as a separator
+        SqlProfilingMiddleware.Queries.insert(0, {&quot;time&quot;: time.time(), &quot;path&quot; : request.path})
+
+
+
+# file: yourapp/views.py
+
+from yourapp.middleware import SqlProfilingMiddleware
+
+def profiling(request):
+    return render_to_response(&quot;profiling.html&quot;, {&quot;queries&quot;: SqlProfilingMiddleware.Queries})
+
+
+
+# file: urls.py
+
+urlpatterns = patterns(&#x27;&#x27;,
+  (r&#x27;^profiling/$&#x27;, &#x27;yourapp.views.profiling&#x27;),
+)
+
+
+
+# file: yourapp/templates/profiling.html
+
+
+        &lt;div id=&quot;profiling&quot;&gt;
+            &lt;h2&gt;SQL queries&lt;/h2&gt;
+            &lt;table cellpadding=&quot;0&quot; cellspacing=&quot;0&quot;&gt;
+                &lt;thead&gt;
+                    &lt;tr&gt;
+                       &lt;th&gt;Time&lt;/th&gt;
+                       &lt;th&gt;SQL&lt;/th&gt;
+                    &lt;/tr&gt;
+                &lt;/thead&gt;
+                &lt;tbody&gt;
+                {% for q in queries %}
+                    {% if q.path %}
+                    &lt;tr class=&quot;path&quot;&gt;
+                        &lt;td &gt;{{ q.time }}&lt;/td&gt;
+                        &lt;td&gt;{{ q.path }}&lt;/td&gt;
+                    &lt;/tr&gt;
+                    {% else %}
+                    &lt;tr class=&quot;sql&quot;&gt;
+                        &lt;td &gt;{{ q.time }}&lt;/td&gt;
+                        &lt;td&gt;{{ q.sql }}&lt;/td&gt;
+                    &lt;/tr&gt;
+                    {% endif %}
+                {% endfor %}
+                &lt;/tbody&gt;
+            &lt;/table&gt;
+        &lt;/div&gt;
+</pre>

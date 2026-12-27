@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1785</title>
+<pre>import subprocess
+
+from django.conf import settings
+
+from compress.filter_base import FilterBase, FilterError
+
+BINARY = getattr(settings, &#x27;COMPRESS_CLOSURE_BINARY&#x27;, &#x27;java -jar compiler.jar&#x27;)
+JS_ARGUMENTS = getattr(settings, &#x27;COMPRESS_CLOSURE_JS_ARGUMENTS&#x27;, &#x27;&#x27;)
+
+class GoogleClosureCompilerFilter(FilterBase):
+
+    def filter_common(self, content, arguments):
+        command = BINARY
+        for argument in arguments:
+            command += &#x27; --&#x27; + argument + &#x27; &#x27; + arguments[argument]
+
+        if self.verbose:
+            command += &#x27; --verbose&#x27;
+
+        p = subprocess.Popen(command, shell = True, stdout = subprocess.PIPE, stdin = subprocess.PIPE, stderr = subprocess.PIPE)
+        p.stdin.write(content)
+        p.stdin.close()
+
+        filtered_css = p.stdout.read()
+        p.stdout.close()
+
+        err = p.stderr.read()
+        p.stderr.close()
+
+        if p.wait() != 0:
+            if not err:
+                err = &#x27;Unable to apply Google Closure Compiler filter&#x27;
+
+            raise FilterError(err)
+
+        if self.verbose:
+            print err
+
+        return filtered_css
+
+    def filter_js(self, js):
+        return self.filter_common(js, JS_ARGUMENTS)
+</pre>

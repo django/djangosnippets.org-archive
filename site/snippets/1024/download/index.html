@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1024</title>
+<pre>from django.conf import settings
+from django.db.models import Model, ForeignKey, ManyToManyField, OneToOneField
+
+def get_all_models():
+    all_models = set()
+    
+    for app in settings.INSTALLED_APPS:
+        try:
+            models = __import__(app + &#x27;.models&#x27;, {}, {}, &#x27;models&#x27;)
+        except ImportError:
+            continue
+        for attr in dir(models):
+            obj = getattr(models, attr)
+            if isinstance(obj, object) and \
+               hasattr(obj, &#x27;__bases__&#x27;) and \
+               Model in obj.__bases__:
+                    all_models.add(obj)
+    return all_models
+
+def get_relns(all_models):
+    foreignkeys = []
+    one_to_one = []
+    many_to_many = []
+    
+    for model in all_models:
+        for field in model._meta.fields:
+            if isinstance(field, OneToOneField): # must come before FK
+                to = field.rel.to
+                if to not in all_models:
+                    raise ValueError
+                print &quot;%s o2o to %s&quot; % (repr(model), repr(to))
+                one_to_one.append((model, to))
+            elif isinstance(field, ForeignKey):
+                to = field.rel.to
+                if to not in all_models:
+                    raise ValueError
+                print &quot;%s fk to %s&quot; % (repr(model), repr(to))
+                foreignkeys.append((model, to))
+            elif isinstance(field, ManyToManyField):
+                to = field.rel.to
+                if to not in all_models:
+                    raise ValueError
+                print &quot;%s m2m to %s&quot; % (repr(model), repr(to))
+                many_to_many.append((model, to))
+    return foreignkeys, one_to_one, many_to_many
+                   
+def class_name(cls):
+    name = repr(cls)
+    name = name[name.index(&quot;&#x27;&quot;)+1:]
+    name = name[:name.index(&quot;&#x27;&quot;)]
+    return quoted(name)
+
+# A lot of code below this line is copied from some stuff I wrote for my paper.
+# Should probably be cleaned up.
+
+import os, collections
+
+BG_COLOR = &#x27;black&#x27;
+FG_COLOR = &#x27;white&#x27;
+
+RED    = &#x27;&quot;#B30000&quot;&#x27;
+GREEN  = &#x27;&quot;#008F00&quot;&#x27;
+PURPLE = &#x27;&quot;#24006B&quot;&#x27;
+YELLOW = &#x27;&quot;#B38F00&quot;&#x27;
+GREY   = &#x27;&quot;#8F8F8F&quot;&#x27;
+COLORS = [YELLOW, GREEN, PURPLE, RED]
+
+def quoted(s):
+    return &#x27;&quot;%s&quot;&#x27; % str(s)
+    
+def nodename(state):
+    return quoted(state[1]) if (state[1] != &#x27;&#x27;) else quoted(&#x27;start&#x27;)
+
+def attrs_string(attrs):
+    return &#x27;[%s]&#x27; %  &#x27;, &#x27;.join([&quot;%s=%s&quot; % (k, v) for k, v in attrs.iteritems()])
+    
+def model_attrs_string(model, extra_node_attrs, labels):
+    attrs = {}
+    attrs[&#x27;color&#x27;] = GREEN if &#x27;django&#x27; in repr(model) else PURPLE
+    if not labels:
+        attrs[&#x27;label&#x27;] = &#x27;&quot;&quot;&#x27;
+    
+    attrs.update(extra_node_attrs.get(model, {}))
+    return attrs_string(attrs)
+
+def edge_attrs_string(c):
+    return attrs_string({
+        &#x27;label&#x27;: quoted(c),
+     })
+
+def fg_attrs_string(extra={}):
+    attrs = {
+        &#x27;color&#x27;: FG_COLOR,
+        &#x27;fontcolor&#x27;: FG_COLOR
+      }
+    attrs.update(extra)
+    return attrs_string(attrs)
+
+def relns_to_dot(models, foreignkeys, one_to_one, many_to_many, extra_node_attrs={}, **kwargs):
+    edge_len = kwargs.pop(&#x27;edgelen&#x27;, 3)
+    labels = kwargs.pop(&#x27;labels&#x27;, True)
+    result = []
+    result.append(&#x27;digraph django_model_relationships {&#x27;)
+    result.append(&#x27;    graph [bgcolor=%s];&#x27; % BG_COLOR)
+    result.append(&#x27;    node %s;&#x27; % fg_attrs_string())
+    result.append(&#x27;    edge %s;&#x27; % fg_attrs_string({&#x27;len&#x27;: 3}))
+    result.append(&#x27;    rankdir=LR;&#x27;)
+    result.append(&#x27;    size=&quot;30,20!&quot;;&#x27;)   
+    for model in sorted(models):
+        result.append(&#x27;    %s %s;&#x27; % (class_name(model), model_attrs_string(model, extra_node_attrs, labels)))
+    for source, dest in foreignkeys:
+        edge_label = &#x27;fk&#x27;
+        result.append(&#x27;    %s -&gt; %s %s;&#x27; % (class_name(source), class_name(dest), edge_attrs_string(edge_label)))
+    for source, dest in one_to_one:
+        edge_label = &#x27;o2o&#x27;
+        result.append(&#x27;    %s -&gt; %s %s;&#x27; % (class_name(source), class_name(dest), edge_attrs_string(edge_label)))
+    for source, dest in many_to_many:
+        edge_label = &#x27;m2m&#x27;
+        result.append(&#x27;    %s -&gt; %s %s;&#x27; % (class_name(source), class_name(dest), edge_attrs_string(edge_label)))
+    result.append(&#x27;}&#x27;)
+    return &#x27;\n&#x27;.join(result)
+
+def write_dot(dot, filename, neato_options={}, *args, **kwargs):
+    program = kwargs.pop(&#x27;program&#x27;, &#x27;dot&#x27;)
+    f = open(filename, &#x27;w&#x27;)
+    f.write(dot.encode(&#x27;utf-8&#x27;))
+    f.close()
+    neato_options_str = &#x27; &#x27;.join(&quot;-G%s=%s&quot; % pair for pair in neato_options.iteritems())
+    cmd = &quot;%s %s %s -T png -o %s.png&quot; % (program, filename, neato_options_str, filename)
+    os.system(cmd)
+
+def main():
+    filename = &#x27;/tmp/model_graph.dot&#x27;
+    models = get_all_models()
+    relns = get_relns(models)
+    dot = relns_to_dot(models, *relns)
+    write_dot(dot, filename)
+
+if __name__ == &#x27;__main__&#x27;:
+    main()
+    </pre>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1648</title>
+<pre>&quot;&quot;&quot;feedgenerator.py
+Provides basic Feed implementation for generating a MediaRSS feed for photologue galleries
+
+Sample usage (in urls.py):
+
+from feedgenerator import PhotologueFeed
+
+class MyPhotoFeed(PhotologueFeed):
+    title = &#x27;My Photologue Galleries&#x27;
+    description = &#x27;Latest updates to My Photologue Galleries&#x27;
+    title_template = &#x27;feeds/gallery_feed_title.html&#x27;
+    description_template = &#x27;feeds/gallery_feed_description.html&#x27;    
+
+photofeeds = {
+    &#x27;gallery&#x27;: MyPhotoFeed,
+}
+
+urlpatterns += patterns(&#x27;&#x27;,
+    url(r&#x27;^photologue/feeds/(?P&lt;url&gt;.*)/$&#x27;, &#x27;django.contrib.syndication.views.feed&#x27;, {&#x27;feed_dict&#x27;: photofeeds}),
+)
+
+&quot;&quot;&quot;
+from django.core.urlresolvers import reverse
+from django.contrib.syndication.feeds import Feed
+from django.contrib.sites.models import Site
+from django.utils.feedgenerator import Rss201rev2Feed
+from django.utils.http import urlquote
+
+from photologue.models import Gallery
+
+class MediaRSSFeed(Rss201rev2Feed):
+    &quot;&quot;&quot;Basic implementation of Yahoo Media RSS (mrss)
+    http://video.search.yahoo.com/mrss
+
+    Includes these elements in the Item feed:
+    media:content
+        url, width, height
+    media:thumbnail
+        url, width, height
+    media:description
+    media:title
+    media:keywords
+    &quot;&quot;&quot;
+    def rss_attributes(self):
+        attrs = super(MediaRSSFeed, self).rss_attributes()
+        attrs[&#x27;xmlns:media&#x27;] = &#x27;http://search.yahoo.com/mrss/&#x27;
+        attrs[&#x27;xmlns:atom&#x27;] = &#x27;http://www.w3.org/2005/Atom&#x27;
+        return attrs
+
+    def add_item_elements(self, handler, item):
+        &quot;&quot;&quot;Callback to add elements to each item (item/entry) element.&quot;&quot;&quot;
+        super(MediaRSSFeed, self).add_item_elements(handler, item)
+
+        if &#x27;media:title&#x27; in item:
+            handler.addQuickElement(u&quot;media:title&quot;, item[&#x27;title&#x27;])
+        if &#x27;media:description&#x27; in item:
+            handler.addQuickElement(u&quot;media:description&quot;, item[&#x27;description&#x27;])
+
+        if &#x27;content_url&#x27; in item:
+            content = dict(url=item[&#x27;content_url&#x27;])
+            if &#x27;content_width&#x27; in item:
+                content[&#x27;width&#x27;] = str(item[&#x27;content_width&#x27;])
+            if &#x27;content_height&#x27; in item:
+                content[&#x27;height&#x27;] = str(item[&#x27;content_height&#x27;])
+            handler.addQuickElement(u&quot;media:content&quot;, &#x27;&#x27;, content)
+        
+        if &#x27;thumbnail_url&#x27; in item:
+            thumbnail = dict(url=item[&#x27;thumbnail_url&#x27;])
+            if &#x27;thumbnail_width&#x27; in item:
+                thumbnail[&#x27;width&#x27;] = str(item[&#x27;thumbnail_width&#x27;])
+            if &#x27;thumbnail_height&#x27; in item:
+                thumbnail[&#x27;height&#x27;] = str(item[&#x27;thumbnail_height&#x27;])
+            handler.addQuickElement(u&quot;media:thumbnail&quot;, &#x27;&#x27;, thumbnail)
+
+        if &#x27;keywords&#x27; in item:
+            handler.addQuickElement(u&quot;media:keywords&quot;, item[&#x27;keywords&#x27;])
+                                
+
+class PhotologueFeed(Feed):
+    &quot;&quot;&quot;Basic Feed implementation for generating a MediaRSS feed for photologue galleries
+    To customize, subclass and override these attributes:
+        title
+        description
+        title_template
+        description_template
+        item_limit
+    &quot;&quot;&quot;
+    feed_type = MediaRSSFeed
+
+    sitename = Site.objects.get_current().name
+
+    title = &#x27;%s Gallery&#x27; % (sitename,)
+    description = &#x27;%s Photo Gallery&#x27; % (sitename,)
+    title_template = &#x27;gallery_feed_title.html&#x27;
+    description_template = &#x27;gallery_feed_description.html&#x27;
+    item_limit = 10
+
+    def get_object(self, bits):
+        &quot;&quot;&quot;
+        Returns objects based on slug fed through URL
+        e.g.
+        &lt;url-slug&gt;/gallery-title-slug/
+        returns photos in gallery-title-slug
+        
+        &lt;url-slug&gt;/
+        returns latest 10 galleries with sample photos.
+            links are to gallery feeds
+        &quot;&quot;&quot;
+
+        if len(bits) == 0:
+            return None
+        elif len(bits) &gt; 1:
+            return ObjectDoesNotExist
+        else:
+            return Gallery.objects.get(title_slug__exact=bits[0])
+
+    def link(self, gallery):
+        &quot;&quot;&quot;Returns link to either the archive list URL or specific gallery URL&quot;&quot;&quot;
+        if gallery is None:
+            return reverse(&#x27;pl-gallery-archive&#x27;)
+        else:
+            return gallery.get_absolute_url()
+
+    def items(self, gallery):
+        &quot;&quot;&quot;Returns up to &#x27;item_limit&#x27; public Gallery items or &#x27;item_limit&#x27; public photos in a specified Gallery (default=10)
+        &quot;&quot;&quot;
+        if gallery is None:
+            return Gallery.objects.filter(is_public=True)[:self.item_limit]
+        else:
+            return gallery.public()[:self.item_limit]
+
+    def item_pubdate(self, obj):
+        return obj.date_added
+
+    def item_extra_kwargs(self, obj):
+        &quot;&quot;&quot;Return a dictionary to the feedgenerator for each item to be added to the feed.
+        If the object is a Gallery, uses a random sample image for use as the feed Item
+        &quot;&quot;&quot;
+        if isinstance(obj, Gallery):
+            photo = obj.sample(1)[0]
+            photo.caption = obj.description
+        else:
+            photo = obj
+
+        item = {&#x27;media:title&#x27;: photo.title,
+                &#x27;media:description&#x27;: photo.caption,
+                &#x27;content_url&#x27;: photo.get_display_url(),
+                &#x27;content_width&#x27;: photo.get_display_size()[0],
+                &#x27;content_height&#x27;: photo.get_display_size()[1],
+                &#x27;thumbnail_url&#x27;: photo.get_thumbnail_url(),
+                &#x27;thumbnail_width&#x27;: photo.get_thumbnail_size()[0],
+                &#x27;thumbnail_height&#x27;: photo.get_thumbnail_size()[1],
+               }
+
+        if len(photo.tags) &gt; 0:
+           keywords = &#x27;,&#x27;.join(photo.tags.split())
+           item[&#x27;keywords&#x27;] = keywords
+
+        return item
+
+# Convenience for supplying feed_dict to django.contrib.syndication.views.feed in url
+photofeeds = {
+    &#x27;gallery&#x27;: PhotologueFeed,
+}</pre>

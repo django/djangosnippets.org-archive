@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1659</title>
+<pre>from email.MIMEBase import MIMEBase
+from email.Utils import formatdate
+from email.message import Message
+from M2Crypto import BIO, SMIME, X509, Rand
+
+from django.utils.encoding import smart_str
+from django.core.mail import EmailMessage, SafeMIMEText, SafeMIMEMultipart, make_msgid, forbid_multi_line_headers
+from django.conf import settings
+
+class SafeMessage(Message):
+    def __setitem__(self, name, val):
+        name, val = forbid_multi_line_headers(name, val)
+        Message.__setitem__(self, name, val)
+
+class SecureEmailMessage(EmailMessage):
+    cert = &#x27;recipient.pem&#x27;
+    
+    def __init__(self, *args, **kwargs):
+        if &#x27;cert&#x27; in kwargs:
+            self.cert = kwargs[&#x27;cert&#x27;]
+            del kwargs[&#x27;cert&#x27;]
+        super(SecureEmailMessage, self).__init__(*args, **kwargs)
+    
+    def message(self):
+        encoding = self.encoding or settings.DEFAULT_CHARSET
+        msg = SafeMIMEText(smart_str(self.body, settings.DEFAULT_CHARSET),
+                           self.content_subtype, encoding)
+        if self.attachments:
+            body_msg = msg
+            msg = SafeMIMEMultipart(_subtype=self.multipart_subtype)
+            if self.body:
+                msg.attach(body_msg)
+            for attachment in self.attachments:
+                if isinstance(attachment, MIMEBase):
+                    msg.attach(attachment)
+                else:
+                    msg.attach(self._create_attachment(*attachment))
+        
+        buf = BIO.MemoryBuffer(msg.as_string())
+        # Seed the PRNG.
+        Rand.load_file(&#x27;randpool.dat&#x27;, -1)
+    
+        # Instantiate an SMIME object.
+        s = SMIME.SMIME()
+        
+        # Load target cert to encrypt to.
+        x509 = X509.load_cert(self.cert)
+        sk = X509.X509_Stack()
+        sk.push(x509)
+        s.set_x509_stack(sk)
+        
+        # Set cipher: 3-key triple-DES in CBC mode.
+        s.set_cipher(SMIME.Cipher(&#x27;des_ede3_cbc&#x27;))
+        
+        # Encrypt the buffer.
+        p7 = s.encrypt(buf)
+        
+        out = BIO.MemoryBuffer()
+        s.write(out, p7)
+        headers, body = out.read().split(&#x27;\n\n&#x27;, 1)
+        for line in headers.splitlines():
+            key, value = line.split(&#x27;: &#x27;)
+            self.extra_headers[key] = value
+        
+        # Save the PRNG&#x27;s state.
+        Rand.save_file(&#x27;randpool.dat&#x27;)
+        
+        msg = SafeMessage()
+        msg.set_payload(body)
+        msg[&#x27;Subject&#x27;] = self.subject
+        msg[&#x27;From&#x27;] = self.from_email
+        msg[&#x27;To&#x27;] = &#x27;, &#x27;.join(self.to)
+
+        # Email header names are case-insensitive (RFC 2045), so we have to
+        # accommodate that when doing comparisons.
+        header_names = [key.lower() for key in self.extra_headers]
+        if &#x27;date&#x27; not in header_names:
+            msg[&#x27;Date&#x27;] = formatdate()
+        if &#x27;message-id&#x27; not in header_names:
+            msg[&#x27;Message-ID&#x27;] = make_msgid()
+        for name, value in self.extra_headers.items():
+            msg[name] = value
+        return msg
+</pre>

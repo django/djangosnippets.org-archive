@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 994</title>
+<pre>urls.py
+===
+# The main url to kick it all off:
+(r&#x27;^massupdate/$&#x27;,&#x27;scents.massupdate.views.drawMassUpdatePage&#x27;),
+# Called by Ajax:
+url(r&#x27;^doit/$&#x27;,&#x27;scents.massupdate.views.doit&#x27;,name=&quot;doit&quot;),
+# Called by Ajax to pull status:
+url(r&#x27;^getCount/$&#x27;,&#x27;scents.massupdate.views.getCount&#x27;,name=&quot;getcount&quot;),
+	
+
+views.py
+===
+from django.http import HttpResponse
+from django.shortcuts import render_to_response
+from django.utils import simplejson
+
+import time
+
+def drawMassUpdatePage( request ):
+	request.session[&#x27;count&#x27;] = 0
+	request.session[&#x27;done&#x27;] = False
+	request.session.modified = True # May not need this.
+	return render_to_response(&quot;massupdate/testajax.html&quot;) # template at end
+
+# Kicks off the update. After this starts jquery will call
+# getCount periodically to &#x27;pull&#x27; results.
+def doit( request ):
+	# Do something long and slow
+	for i in range(0,5000):
+		request.session[&#x27;count&#x27;] = i
+		request.session.save() # Had to do this to actually use the session in getCount.
+		#time.sleep(2) # Can make it even slower with this.
+
+	request.session[&#x27;done&#x27;] = True
+	
+	# This one is talking to a different func in the js.
+	return HttpResponse(&#x27;All done.&#x27;,mimetype=&#x27;text/plain&#x27;)
+
+# This one is being pulled by $.ajax in the js.
+def getCount( request ):
+	i =  request.session.get(&#x27;count&#x27;, 0 ) # Fetch the count or 0
+	isitdone = request.session.get(&#x27;done&#x27;, False) # Fetch the status or False
+	if isitdone:
+		# It&#x27;s all finished, so send a flag.
+		d= {&quot;done&quot;:True}
+		j = simplejson.dumps(d)
+		return HttpResponse( j, mimetype=&#x27;application/javascript&#x27; )
+	else:
+		# It&#x27;s busy, so send a flag and a count
+		d= {&quot;done&quot;:False,&quot;count&quot;:i}
+		j = simplejson.dumps(d)
+		return HttpResponse( j, mimetype=&#x27;application/javascript&#x27; )
+	
+template: testajax.html
+===
+&lt;html&gt;
+&lt;head&gt;
+	&lt;script type=&quot;text/javascript&quot; src=&quot;/media/js/jquery/jquery-1.2.6.pack.js&quot;&gt;&lt;/script&gt;
+&lt;/head&gt;
+&lt;body&gt;
+
+&lt;script type=&quot;text/javascript&quot;&gt;
+$(document).ready(function() { 
+
+		// The func that calls getCount
+		function pull() {
+		// I use $.ajax. getJSON seems to cache the last data on ie6. Firefox work tho.
+		$.ajax ({
+			type: &quot;GET&quot;,
+			url: &quot;{% url getcount %}&quot;,
+			dataType: &quot;json&quot;,
+			cache: false, //VITAL line: the getJON func does not prevent caching!
+			success: updater //Call this func when we have some data
+		})
+		}
+
+		// Func to use the data fetched
+		function updater( data, success ) {
+			if (data) {
+				// If done flag sent, say so.
+				if (data.done) {
+					txt = &quot;DONE&quot;;
+				} else { 
+					// We are busy, get the count and...
+					txt = data.count;
+					// set this to start again in 2 seconds:
+					window.setTimeout( pull, 2000 );
+				}
+				// Display out count/message
+				$(&#x27;#msg&#x27;).text( &quot;SETTING TO:&quot; + txt );
+			}
+		} //end updater
+
+		// You can start it automagically like this:
+		//$(&#x27;#muffin&#x27;).load(&quot;{% url doit %}&quot;);
+		
+		//Or with an anchor
+		$(&quot;#go&quot;).click(function() {
+				$(this).hide(); // Hide the anchor
+				// Call doit func in Django view
+				$(&#x27;#muffin&#x27;).load(&quot;{% url doit%}&quot;);
+				// Start the pull function in 1 second:
+				window.setTimeout( pull, 1000);
+			});
+	}); //end ready
+&lt;/script&gt;
+
+&lt;a id=&quot;go&quot; href=&quot;#&quot;&gt;Start&lt;/a&gt;
+&lt;div id=&quot;muffin&quot;&gt;DARN&lt;/div&gt;
+&lt;div id=&quot;msg&quot; style=&quot;border:1px solid red;&quot;&gt;NUMBER&lt;/div&gt;
+
+&lt;/body&gt;
+&lt;/html&gt;</pre>

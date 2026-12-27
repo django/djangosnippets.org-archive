@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Simple Age Verification Middleware</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Simple Age Verification Middleware</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Simple Age Verification Middleware</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/eculver/">eculver</a></dd>
+    <dt>Posted:</dt>
+    <dd>July 31, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/session/">session</a> <a href="/tags/age-verification/">age-verification</a> <a href="/tags/session-backed/">session-backed</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1661/download.txt" download="1661.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1661/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Simple middleware+decorator to handle age verification. Modeled after <code>django.contrib.sessions.middleware</code> to add an attribute to <code>request.user</code> called <code>is_age_verified</code> with consideration to <a href="http://www.djangosnippets.org/snippets/1002/">snippet 1002</a>. Decorator modeled after <code>django.contrib.auth.decorators.login_required</code></p>
+<p>Installation:</p>
+<pre><code>Create `verify_age` URLconf in `urls.py`
+Create age verification page that URLconf points to
+Define `settings.VERIFY_AGE_URL` based on URLconf
+Add `age_verification.AgeVerificationMiddleware` to `MIDDLEWARE_CLASSES`
+Import both `age_verification_required` and `REDIRECT_FIELD_NAME` in `views.py`
+Implement `age_verification.AgeVerification.verify` somewhere to set session attribute on successful verification.
+Use `@age_verification_required` decorator for views requiring age verification
+</code></pre>
+<p>Example urls.py:</p>
+<pre><code>urlpatterns += patterns('mahalo.answers.views',
+    ...
+    url(r'^verify_age/?$', 'verify_age', name="verify_age"),
+    ...
+</code></pre>
+<p>Example settings.py:</p>
+<pre><code>...
+VERIFY_URL = '/verify_age/'
+...
+MIDDLEWARE_CLASSES += (
+    ...
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'myproject.contrib.middleware.age_verification.AgeVerificationMiddleware',
+    ...
+</code></pre>
+<p>Example views.py:</p>
+<pre><code>from myproject.contrib.decorators import age_verification_required, REDIRECT_FIELD_NAME
+from myproject.contrib.middleware.age_verification import AgeVerification
+...
+@age_verification_required
+def some_view(request):
+    return render_to_response("index.html", {})
+
+def verify_age(request):
+    # project specific
+    template_vars = default_template(request)
+
+    # form was posted
+    if request.POST.has_key("month") and request.POST.has_key("day") and \
+        request.POST.has_key("year"):
+
+        # "verify" user
+        av = AgeVerification(request.session)
+        av.verify()
+
+        if request.POST.has_key(REDIRECT_FIELD_NAME):
+            return HttpResponseRedirect(request.POST[REDIRECT_FIELD_NAME])
+        else:
+            return HttpResponseRedirect(reverse("root"))
+
+    # no form posted, show it
+    else:
+        if request.GET.has_key(REDIRECT_FIELD_NAME):
+            template_vars["next"] = request.GET[REDIRECT_FIELD_NAME]
+
+        return render_to_response("verify_age.html", template_vars)
+</code></pre>
+<p>These examples assume <code>age_verification.py</code> lives in <code>myproject/contrib/middleware/</code> and <code>decorators.py</code> lives in <code>myproject/contrib/</code></p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91
+92
+93
+94
+95
+96</pre></div></td><td class="code"><div class="highlight"><pre><span class="n">age_verification</span><span class="o">.</span><span class="n">py</span><span class="p">:</span>
+
+<span class="k">class</span> <span class="nc">AgeVerificationMiddleware</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+  <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">  Sets the age_verified request.user attribute </span>
+<span class="sd">  &quot;&quot;&quot;</span>
+  <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+      <span class="sd">&quot;&quot;&quot;sets the age_verified request.user attribute&quot;&quot;&quot;</span>
+      <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">__class__</span><span class="o">.</span><span class="n">is_age_verified</span> <span class="o">=</span> <span class="n">AgeVerification</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">)</span>
+      <span class="k">return</span> <span class="bp">None</span>
+    
+<span class="k">class</span> <span class="nc">AgeVerification</span><span class="p">:</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">session</span> <span class="o">=</span> <span class="n">session</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">SESSION_VARIABLE</span> <span class="o">=</span> <span class="s">&#39;_age_verified&#39;</span>
+
+    <span class="k">def</span> <span class="nf">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get</span><span class="p">()</span>
+
+    <span class="k">def</span> <span class="nf">_get</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">SESSION_VARIABLE</span><span class="p">,</span> <span class="p">[])</span>
+
+    <span class="k">def</span> <span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        sets the session flag, determining age verification</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">SESSION_VARIABLE</span><span class="p">]</span> <span class="o">=</span> <span class="bp">True</span>
+
+<span class="n">decorators</span><span class="o">.</span><span class="n">py</span><span class="p">:</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="kn">from</span> <span class="nn">functools</span> <span class="kn">import</span> <span class="n">update_wrapper</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="kn">from</span> <span class="nn">django.utils.functional</span> <span class="kn">import</span> <span class="n">update_wrapper</span>  <span class="c"># Python 2.3, 2.4 fallback.</span>
+
+<span class="kn">from</span> <span class="nn">django.http</span> <span class="kn">import</span> <span class="n">HttpResponseRedirect</span>
+<span class="kn">from</span> <span class="nn">django.utils.http</span> <span class="kn">import</span> <span class="n">urlquote</span>
+
+<span class="n">REDIRECT_FIELD_NAME</span> <span class="o">=</span> <span class="s">&quot;next&quot;</span>
+
+<span class="k">def</span> <span class="nf">user_passes_test</span><span class="p">(</span><span class="n">test_func</span><span class="p">,</span> <span class="n">verify_age_url</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">redirect_field_name</span><span class="o">=</span><span class="n">REDIRECT_FIELD_NAME</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Decorator for views that checks that the user passes the given test,</span>
+<span class="sd">    redirecting to the age verification page if necessary. The test should be a callable</span>
+<span class="sd">    that takes the user object and returns True if the user passes.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">decorate</span><span class="p">(</span><span class="n">view_func</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_CheckAgeVerification</span><span class="p">(</span><span class="n">view_func</span><span class="p">,</span> <span class="n">test_func</span><span class="p">,</span> <span class="n">verify_age_url</span><span class="p">,</span> <span class="n">redirect_field_name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">decorate</span>
+
+<span class="k">def</span> <span class="nf">age_verification_required</span><span class="p">(</span><span class="n">function</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">redirect_field_name</span><span class="o">=</span><span class="n">REDIRECT_FIELD_NAME</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Decorator for views that checks that the user is age verified, redirecting</span>
+<span class="sd">    to the age verification page if necessary.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">actual_decorator</span> <span class="o">=</span> <span class="n">user_passes_test</span><span class="p">(</span>
+        <span class="k">lambda</span> <span class="n">u</span><span class="p">:</span> <span class="n">u</span><span class="o">.</span><span class="n">is_age_verified</span><span class="p">(),</span>
+        <span class="n">redirect_field_name</span><span class="o">=</span><span class="n">redirect_field_name</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">function</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">actual_decorator</span><span class="p">(</span><span class="n">function</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">actual_decorator</span>
+
+<span class="k">class</span> <span class="nc">_CheckAgeVerification</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;    </span>
+<span class="sd">    Class that checks that the user passes the given test, redirecting to</span>
+<span class="sd">    the age verification page if necessary. If the test is passed, the view function</span>
+<span class="sd">    is invoked. The test should be a callable that takes the user object</span>
+<span class="sd">    and returns True if the user passes.</span>
+
+<span class="sd">    We use a class here so that we can define __get__. This way, when a</span>
+<span class="sd">    _CheckAgeVerification object is used as a method decorator, the view function</span>
+<span class="sd">    is properly bound to its instance.</span>
+<span class="sd">    </span>
+<span class="sd">    Modeled after django.auth.decorators to be consistent</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">view_func</span><span class="p">,</span> <span class="n">test_func</span><span class="p">,</span> <span class="n">verify_age_url</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">redirect_field_name</span><span class="o">=</span><span class="n">REDIRECT_FIELD_NAME</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">verify_age_url</span><span class="p">:</span>
+            <span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+            <span class="n">verify_age_url</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">VERIFY_AGE_URL</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">view_func</span> <span class="o">=</span> <span class="n">view_func</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">test_func</span> <span class="o">=</span> <span class="n">test_func</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">verify_age_url</span> <span class="o">=</span> <span class="n">verify_age_url</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">redirect_field_name</span> <span class="o">=</span> <span class="n">redirect_field_name</span>
+        <span class="n">update_wrapper</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">view_func</span><span class="p">)</span>
+        
+    <span class="k">def</span> <span class="nf">__get__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">cls</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+        <span class="n">view_func</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">view_func</span><span class="o">.</span><span class="n">__get__</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">cls</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_CheckAgeVerification</span><span class="p">(</span><span class="n">view_func</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">test_func</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">verify_age_url</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">redirect_field_name</span><span class="p">)</span>
+    
+    <span class="k">def</span> <span class="nf">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">test_func</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">view_func</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">urlquote</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">get_full_path</span><span class="p">())</span>
+        <span class="n">tup</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">verify_age_url</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">redirect_field_name</span><span class="p">,</span> <span class="n">path</span>
+        <span class="k">return</span> <span class="n">HttpResponseRedirect</span><span class="p">(</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">?</span><span class="si">%s</span><span class="s">=</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">tup</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

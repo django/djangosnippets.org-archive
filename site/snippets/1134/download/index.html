@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1134</title>
+<pre>try:
+    frozenset
+except NameError:
+    # Import from the sets module for python 2.3
+    from sets import Set as set
+    from sets import ImmutableSet as frozenset
+
+from datetime import datetime, timedelta
+from threading import Thread
+import time
+
+from django.shortcuts import render_to_response
+from django.http import (
+Http404, HttpResponse, HttpResponseRedirect,
+HttpResponsePermanentRedirect, HttpResponseGone, HttpResponseNotAllowed,
+HttpResponseForbidden, HttpResponseBadRequest, HttpResponseNotModified,
+HttpResponseServerError
+)
+from django.template import RequestContext
+from django.core.urlresolvers import reverse
+from django.conf import settings
+
+class View(object):
+    &quot;&quot;&quot;
+        View class that lets you do at least 90% of what you can do in a normal
+        view function, but without having to import all the normal boilerplate
+        code first since this class wraps methods around most if not all the
+        HttpResponse types
+    &quot;&quot;&quot;
+    context = {}
+    template = None
+    allowed_methods = frozenset([&#x27;GET&#x27;, &#x27;POST&#x27;, &#x27;HEAD&#x27;, &#x27;OPTIONS&#x27;, &#x27;PUT&#x27;,
+        &#x27;DELETE&#x27;, &#x27;TRACE&#x27;, &#x27;CONNECT&#x27;])
+    build_response = False
+    mimetype = None
+    
+    def __call__(self, request, *args, **kwargs):
+        &quot;&quot;&quot;
+            This is the meat of the class, it lets it act as a callable
+            Thus allowing the url handler to call the correct view
+            
+            Whats happening is it first sets the class request attribute,
+            so it can be accessed via the other class methods
+            Second it checks to make sure the requests method (GET, POST, etc)
+            is in the allowed types list, if it is not then retuns a not allowed
+            page
+            Next it check to see if you want to build your own response (False by default), 
+            thus setting self.response to an empty HttpResponse that you can
+            use to manualy build up your response. If you just want the normal
+            way of using render_to_response it sets self.response to self.http_response
+            
+            Finnaly it attempts to call render without sending it the request object
+            Since render will have access to the request object via self.request
+            this should be the normal way of sending it, BUT if you need to 
+            decorate render with somnething like @login_required, then it needs
+            to pass the request object along with it so it can be used by the
+            decorator
+        &quot;&quot;&quot;
+        self.request = request
+        
+        if self.request.method not in self.allowed_methods:
+            return self.not_allowed(self.allowed_methods)
+            
+        if self.build_response:
+            self.response = HttpResponse()
+        else:
+            self.response = self.http_response
+        
+        try:
+            return self.render(*args, **kwargs)
+        except TypeError:
+            return self.render(request, *args, **kwargs)
+        
+    def render(self, *args, **kwargs):
+        &quot;&quot;&quot;
+            This is the method that gets called when your view gets called
+            So this is the method you need to override in your subclass
+        &quot;&quot;&quot;
+        return HttpResponse(&quot;This View is not yet Implimented!&quot;)
+        
+    def http_response(self):
+        &quot;&quot;&quot;
+            Wrapper around the render_to_response shortcut. It uses the classes
+            self.template, self.context, and self.mimetype and ensures that you 
+            get a normal request_context
+        &quot;&quot;&quot;
+        return render_to_response(self.template, self.context,
+            context_instance=RequestContext(self.request), mimetype=self.mimetype)
+    
+    def raw_response(self, msg, **kwargs):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponse object so you can deal with a raw
+            response instead of being forced to use the render_to_response            
+        &quot;&quot;&quot;
+        return HttpResponse(msg, **kwargs)
+        
+    def redirect(self, url, reverse=True):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseRedirect class. Takes a url, and assumes
+            that you want to use reverse to find the actual url
+        &quot;&quot;&quot;
+        if reverse:
+            url = reverse(url)
+        return HttpResponseRedirect(url)    
+    
+    def permanent_redirect(self, url, reverse=True):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponsePermanentRedirect class. Takes a url, and assumes
+            that you want to use reverse to find the actual url
+        &quot;&quot;&quot;
+        if reverse:
+            url = reverse(url)
+        return HttpResponsePermanentRedirect(url)   
+    
+    def gone(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseGone class.
+        &quot;&quot;&quot;
+        return HttpResponseGone()
+        
+    def not_allowed(self, methods):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseNotAllowed class.
+        &quot;&quot;&quot;
+        return HttpResponseNotAllowed(methods)
+        
+    def forbidden(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseForbidden class.
+        &quot;&quot;&quot;
+        return HttpResponseForbidden()
+        
+    def server_error(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseServerError class.
+        &quot;&quot;&quot;
+        return self.Http500()
+    
+    def not_found(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseNotFound class.
+        &quot;&quot;&quot;
+        self.Http404()    
+    
+    def bad(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseBadRequest class.
+        &quot;&quot;&quot;
+        return HttpResponseBadRequest()
+        
+    def unmodified(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseNotModified class.
+        &quot;&quot;&quot;
+        return HttpResponseNotModified()
+    
+    def Http404(self):
+        &quot;&quot;&quot;
+            Raises the 404 exception
+        &quot;&quot;&quot;
+        raise Http404
+    
+    def Http500(self):
+        &quot;&quot;&quot;
+            Wrapper around the HttpResponseServerError class.
+        &quot;&quot;&quot;
+        return HttpResponseServerError()
+        
+    def is_ajax(self):
+        &quot;&quot;&quot;
+            Wrapper around the request.is_ajax method
+            Should work on 0.96 as well if anyone is still using that
+        &quot;&quot;&quot;        
+        try:
+            return self.request.is_ajax()
+        except:
+            idx = self.request.META[&#x27;HTTP_X_REQUESTED_WITH&#x27;].find(&#x27;XMLHttpRequest&#x27;)
+            if idx &gt; -1:
+                return True
+        
+        return False
+            
+    def is_secure(self):
+        &quot;&quot;&quot;
+            Wrapper around the request.is_secure method
+        &quot;&quot;&quot;        
+        return self.request.is_secure()
+        
+        
+class StatefulView(View):
+    &quot;&quot;&quot;
+        This is a StatefulView class that maintains its state across page loads
+        This is especialy useful for ajax type calls where you wish to maintain
+        some form of state while the use is doing something but do not wish to
+        make DB calls and do not wish to polute the session with trivial things
+        
+        NOTE: On my system it maintains state across browsers and computers as it is
+        not tied to the session, BUT for this to happen all requests must be handled
+        by the same proccess. So requests going to a differing process with not have
+        the state maintained.
+    &quot;&quot;&quot;
+    def __new__(cls, *args, **kwds):
+        it = cls.__dict__.get(&quot;__it__&quot;)
+        if it is not None:
+            return it
+        cls.__it__ = it = object.__new__(cls)
+        it.init(*args, **kwds)
+        return it
+    def init(self, *args, **kwds):
+        pass
+
+&quot;&quot;&quot;
+from apps.utils.views import View, StatefulView
+
+class Home(View):
+    template = &#x27;index.html&#x27;
+    
+    def render(self):
+        return self.response()
+        
+class Test(StatefulView):
+    counter = 0
+    build_response = True
+    
+    def render(self):
+        self.counter += 1
+        self.response.write(&quot;You have viewed this page %d times&quot; % (self.counter,))
+        return self.response
+
+index = Home()
+test = Test()
+&quot;&quot;&quot;</pre>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10594</title>
+<pre>import os
+import pygeoip
+from django.conf import settings
+from django.utils import translation
+from django.utils.deprecation import MiddlewareMixin
+
+class LanguageMiddleware(MiddlewareMixin):
+    &quot;&quot;&quot;Django translation middleware
+        * https://github.com/codingforentrepreneurs/Guides/blob/master/all/Django_Translation.md
+    &quot;&quot;&quot;
+
+    def get_client_ip(self, request):
+        &quot;&quot;&quot;
+        Get Client IP.
+        Refference: http://stackoverflow.com/a/4581997/6396981
+        &quot;&quot;&quot;
+        x_forwarded_for = request.META.get(&#x27;HTTP_X_FORWARDED_FOR&#x27;)
+        if x_forwarded_for:
+            ip = x_forwarded_for.split(&#x27;,&#x27;)[0]
+        else:
+            ip = request.META.get(&#x27;REMOTE_ADDR&#x27;)
+        return ip
+
+    def process_request(self, request):
+        geoipdb = os.path.join(settings.BASE_DIR, &#x27;yourproject/geoipdb/GeoIP.dat&#x27;)
+        gi = pygeoip.GeoIP(geoipdb)
+
+        client_ip = self.get_client_ip(request)
+        client_country_code = gi.country_code_by_name(client_ip).lower()
+
+        if &#x27;lang&#x27; in request.GET:
+            translation.activate(request.GET.get(&#x27;lang&#x27;))
+        elif client_country_code != &#x27;id&#x27; and client_country_code != &#x27;&#x27;:
+            translation.activate(&#x27;en&#x27;)
+
+&quot;&quot;&quot;
+#1. settings.py
+MIDDLEWARE = [
+    &#x27;django.middleware.security.SecurityMiddleware&#x27;,
+    &#x27;django.contrib.sessions.middleware.SessionMiddleware&#x27;,
+    &#x27;django.middleware.common.CommonMiddleware&#x27;,
+    &#x27;django.middleware.csrf.CsrfViewMiddleware&#x27;,
+    ......
+
+    &#x27;django.middleware.locale.LocaleMiddleware&#x27;,
+    &#x27;yourproject.middleware.LanguageMiddleware&#x27;,
+]
+
+from django.utils.translation import ugettext_lazy as _
+
+LANGUAGE_CODE = &#x27;en&#x27;
+LANGUAGES = (
+    (&#x27;en&#x27;, _(&#x27;English&#x27;)),
+    (&#x27;id&#x27;, _(&#x27;Indonesia&#x27;))
+)
+DEFAULT_LANGUAGE = 1
+LOCALE_PATHS = (
+    os.path.join(BASE_DIR, &#x27;yourproject/locale&#x27;),
+)
+
+
+#2. urls.py
+from django.conf import settings
+from django.contrib import admin
+from django.conf.urls import include, url
+from django.conf.urls.static import static
+from django.views.i18n import JavaScriptCatalog
+urlpatterns = [
+    url(r&#x27;^admin/&#x27;, admin.site.urls),
+    url(r&#x27;^jsi18n/$&#x27;, JavaScriptCatalog.as_view(), name=&#x27;javascript-catalog&#x27;),
+    url(r&#x27;^i18n/&#x27;, include(&#x27;django.conf.urls.i18n&#x27;)),
+    .....
+    .....
+] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+
+
+#3. Templates
+{% load i18n %}
+&lt;form action=&quot;{% url &#x27;set_language&#x27; %}&quot; method=&quot;post&quot;&gt;
+  {% csrf_token %}
+  &lt;div class=&quot;form-group&quot;&gt;
+    &lt;select name=&quot;language&quot; onchange=&quot;javascript:form.submit()&quot;&gt;
+      &lt;option value=&quot;en&quot; {% if request.LANGUAGE_CODE == &#x27;en&#x27; %}selected=&quot;selected&quot;{% endif %}&gt;English&lt;/option&gt;
+      &lt;option value=&quot;id&quot; {% if request.LANGUAGE_CODE == &#x27;id&#x27; %}selected=&quot;selected&quot;{% endif %}&gt;Indonesia&lt;/option&gt;
+    &lt;/select&gt;
+  &lt;/div&gt;
+&lt;/form&gt;
+&quot;&quot;&quot;</pre>

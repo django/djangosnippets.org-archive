@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 808</title>
+<pre>#!/usr/bin/env python
+
+from string import split
+
+f = file(&quot;create_table.sql&quot;, &quot;r&quot;)
+all_lines = f.readlines()
+f.close()
+
+current_table_name = &quot;&quot;
+
+for each_line in all_lines:
+    
+    if each_line.find( &quot;CREATE TABLE&quot;) &gt; -1:
+        elements = split(each_line)
+        current_table_name = elements[2]
+    
+    if each_line.find( &quot;REFERENCES&quot;) &gt; -1 and each_line.find(&quot;ALTER TABLE&quot;) == -1 :
+        # Now we need to create the alter table commands
+        # The line is in the form of  &lt; `user_id` integer NOT NULL REFERENCES `auth_user` (`id`), &gt;
+        # It needs to get converted to
+        # ALTER TABLE `crm_sector` ADD CONSTRAINT industry_id_refs_id_3656de07 
+        # FOREIGN KEY (`industry_id`) REFERENCES `crm_industry` (`id`);
+
+        elements = split(each_line)
+        references_index =  elements.index(&quot;REFERENCES&quot;);
+        refering_key = elements[0]
+        refered_table = elements[references_index + 1]
+        refered_key = elements[references_index + 2]
+        if refered_key.find(&quot;,&quot;) &gt; -1:
+            refered_key = refered_key.replace(&quot;,&quot;, &quot;&quot;)
+        
+        constraint_name = &quot;fk_&quot; + current_table_name.strip(&quot;`&quot;) + &quot;_&quot; +  refering_key.strip(&quot;`&quot;)
+        
+        alter_stmt = &quot;ALTER TABLE &quot; + current_table_name + \
+                     &quot; ADD CONSTRAINT &quot; + constraint_name + \
+                     &quot; FOREIGN KEY (&quot; + refering_key + &quot;) REFERENCES &quot; +\
+                     refered_table + &quot; &quot; + refered_key;
+        
+        print alter_stmt;
+</pre>

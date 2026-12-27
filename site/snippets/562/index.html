@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Custom managers with chainable filters</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Custom managers with chainable filters</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Custom managers with chainable filters</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/itavor/">itavor</a></dd>
+    <dt>Posted:</dt>
+    <dd>January 23, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/manager/">manager</a> <a href="/tags/queryset/">queryset</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>10 (after 10 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/562/download.txt" download="562.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/562/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>The Django docs show us how to give models a custom manager. Unfortunately, filter methods defined this way cannot be chained to each other or to standard queryset filters. Try it:</p>
+<pre><code>class NewsManager(models.Manager):
+    def live(self):
+        return self.filter(state='published')
+
+    def interesting(self):
+        return self.filter(interesting=True)
+
+&gt;&gt;&gt; NewsManager().live().interesting()
+AttributeError: '_QuerySet' object has no attribute 'interesting'
+</code></pre>
+<p>So, instead of adding our new filters to the custom manager, we add them to a custom queryset. But we still want to be able to access them as methods of the manager. We could add stub methods on the manager for each new filter, calling the corresponding method on the queryset - but that would be a blatant DRY violation. A custom <code>__getattr__</code> method on the manager takes care of that problem.</p>
+<p>And now we can do:</p>
+<pre><code>&gt;&gt;&gt; NewsManager().live().interesting()
+[&lt;NewsItem: ...&gt;]
+</code></pre></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span>
+
+<span class="k">class</span> <span class="nc">NewsQuerySet</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">QuerySet</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">live</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">state</span><span class="o">=</span><span class="s">&#39;published&#39;</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">interesting</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">interesting</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+
+<span class="k">class</span> <span class="nc">NewsManager</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Manager</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">get_query_set</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span> 
+        <span class="n">model</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">get_model</span><span class="p">(</span><span class="s">&#39;news&#39;</span><span class="p">,</span> <span class="s">&#39;NewsItem&#39;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">NewsQuerySet</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">__getattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attr</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">__class__</span><span class="p">,</span> <span class="n">attr</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">AttributeError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">get_query_set</span><span class="p">(),</span> <span class="n">attr</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c673" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ep/">ep</a> (on January 26, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Thanks, looks excellent!</p>
+<p>I think you can even avoid repeating the Manager code for each of your classes by using something like:</p>
+<pre><code>class QuerySetManager(models.Manager):
+    def __init__(self, qs_class):
+        self.queryset_class = qs_class
+    def get_query_set(self):
+        return self.queryset_class(self.model)
+    def __getattr__(self, attr, *args):
+        try:
+            return getattr(self.__class__, attr, *args)
+        except AttributeError:
+            return getattr(self.get_query_set(), attr, *args)
+</code></pre>
+<p>and then setting the <code>objects</code> attribute like this:</p>
+<pre><code>class NewsItem(models.Model):
+    objects = QuerySetManager(NewsQuerySet)
+</code></pre>
+          <p class="px-2"><a href="#c673">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c685" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/itavor/">itavor</a> (on February 1, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Thanks, ep! I like your improvement. Will do it that way in my own code from now on.</p>
+          <p class="px-2"><a href="#c685">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c853" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/herion/">herion</a> (on April 20, 2008):</dt>
+          <dd class="px-2 pt-2"><p>I tried using this. In ep's approach Manager's <strong>init</strong> is overriden and it expects an additional argument compared to Django core's Manager. However, in Django code Manager's are called without arguments. So when using object.delete() and object.someothermodel_set.* methods the system tries to call the Manager without arguments and it throws an error. I don't know however, why Django is calling Manager via the Manager model and not thourgh models Manager instance (so it doesn't help if you make argument optional as class can't find the queryset then).. I found ep's approach much too hazard although you could hack it here and there..</p>
+          <p class="px-2"><a href="#c853">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1056" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/whiteinge/">whiteinge</a> (on July 13, 2008):</dt>
+          <dd class="px-2 pt-2"><p>herion, just use a default for the qs_class:</p>
+<pre><code>def __init__(self, qs_class=models.query.QuerySet):
+    self.queryset_class = qs_class
+</code></pre>
+          <p class="px-2"><a href="#c1056">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1513" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/leovitch/">leovitch</a> (on December 1, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Thanks for this snippet, it makes for really clean extensions to the Query API.</p>
+<p>ep, don't you need to be calling super's <code>__init__</code> in your improvement?</p>
+          <p class="px-2"><a href="#c1513">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2437" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/marcoslhc/">marcoslhc</a> (on February 11, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Excellent. Althougt leovitch is right. you need to call the super <strong>init</strong>.
+The code will look like this:</p>
+<pre><code>class CustomManager(models.Manager):
+def __init__(self, qs_class=models.query.QuerySet):
+    super(CustomManager,self).__init__()
+    self.queryset_class = qs_class
+
+def get_query_set(self):
+    return self.queryset_class(self.model)
+
+def __getattr__(self, attr, *args):
+    try:
+        return getattr(self.__class__, attr, *args)
+    except AttributeError:
+        return getattr(self.get_query_set(), attr, *args)
+</code></pre>
+<p>I recommend this piece since is reusable and complies better with DRY</p>
+          <p class="px-2"><a href="#c2437">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2477" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/anentropic/">anentropic</a> (on March 12, 2010):</dt>
+          <dd class="px-2 pt-2"><p>There's something horribly wrong if you try and inherit of the CustomManager though...</p>
+<p>I get errors like:
+site-packages/django/db/models/options.py", line 489, in pk_index
+    return self.fields.index(self.pk)</p>
+<p>ValueError: list.index(x): x not in list</p>
+          <p class="px-2"><a href="#c2477">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2478" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/anentropic/">anentropic</a> (on March 12, 2010):</dt>
+          <dd class="px-2 pt-2"><p>I find this works fine though, hopefully I won't burn in hell for the __class__ trick!</p>
+<pre><code>class BaseManager(models.Manager):
+    def __init__(self, qs_class=None):
+        super(BaseManager, self).__init__()
+        self.queryset_class = qs_class
+
+    def get_query_set(self):
+        qs = super(BaseManager, self).get_query_set()
+        if self.queryset_class:
+            qs.__class__ = self.queryset_class
+        return qs
+
+class SpecificCustomManager(BaseManager):
+    def get_query_set(self):
+        qs = super(SpecificCustomManager, self).get_query_set()
+        return qs.filter(some custom filters)
+
+class MyModel(Model):
+    objects = SpecificCustomManager(CustomQuerySet)
+</code></pre>
+          <p class="px-2"><a href="#c2478">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2486" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/pkoch/">pkoch</a> (on March 23, 2010):</dt>
+          <dd class="px-2 pt-2"><p>My solution:</p>
+<pre><code>def generate_chainer_manager(qs_class):
+    class ChainerManager(models.Manager):
+        def __init__(self):
+            super(ChainerManager,self).__init__()
+            self.queryset_class = qs_class
+
+        def get_query_set(self):
+            return self.queryset_class(self.model)
+
+        def __getattr__(self, attr, *args):
+            try:
+                return getattr(self.__class__, attr, *args)
+            except AttributeError:
+                return getattr(self.get_query_set(), attr, *args)
+
+    return ChainerManager()
+
+class MyModel(Model):
+    objects = generate_chainer_manager(CustomQuerySet)
+</code></pre>
+<p>Doesn't use the kwarg hack and it's still very self contained.</p>
+          <p class="px-2"><a href="#c2486">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3671" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/glic3rinu/">glic3rinu</a> (on June 8, 2011):</dt>
+          <dd class="px-2 pt-2"><p>pkoch, your solution seems the best for me since it allows use the chained manager even with reverse relations like:</p>
+<p>mymodel.myothermodel_set.mycustomfilter</p>
+<p>Thanks :)</p>
+          <p class="px-2"><a href="#c3671">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4438" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/fission6/">fission6</a> (on May 3, 2012):</dt>
+          <dd class="px-2 pt-2"><p>here is a full gist with an example
+https://gist.github.com/2587518</p>
+          <p class="px-2"><a href="#c4438">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4596" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/jwgcarlson/">jwgcarlson</a> (on August 25, 2012):</dt>
+          <dd class="px-2 pt-2"><p>The solutions listed here didn't work for me when using a custom manager on an abstract base model.  This is what I'm using instead:</p>
+<pre><code>from django.db import models
+class CustomQuerySetManager(models.Manager):
+    use_for_related_fields = True
+
+    def __init__(self, qs_class=models.query.QuerySet):
+        super(CustomQuerySetManager, self).__init__()
+        self.queryset_class = qs_class
+        self.custom_methods = [a for a in qs_class.__dict__ if not a.startswith('_')]
+
+    def get_query_set(self):
+        return self.queryset_class(self.model)
+
+    def __getattr__(self, attr, *args):
+        if attr in self.custom_methods:
+            return getattr(self.get_query_set(), attr, *args)
+        else:
+            return getattr(self.__class__, attr, *args)
+</code></pre>
+<p>Usage is exactly like the others:</p>
+<pre><code>class MyQuerySet(models.query.QuerySet):
+    def upcoming(self):
+        return self.filter(date__gt=datetime.now())
+
+class MyModel(models.Model):
+    date = models.DateTimeField()
+    objects = CustomQuerySetManager(MyQuerySet)
+</code></pre>
+<p>This has the added bonus that it only proxies the methods you add in your custom QuerySet class (in the example only the 'upcoming' method). So (for instance) MyModel.objects.delete() fails as it's supposed to.</p>
+          <p class="px-2"><a href="#c4596">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

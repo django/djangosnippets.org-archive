@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1044</title>
+<pre>#!/usr/bin/env python
+# coding: utf-8
+
+&quot;&quot;&quot;
+Standalone django model test with a &#x27;memory-only-django-installation&#x27;.
+You can play with a django model without a complete django app installation.
+    http://www.djangosnippets.org/snippets/1044/ (en)
+    http://www.jensdiemer.de/permalink/150/mein-blog/355/mini-django-db-model-test-app/ (de)
+    http://www.python-forum.de/viewtopic.php?f=3&amp;t=15649 (de)
+
+see also:
+    https://github.com/readevalprint/mini-django/
+    
+Output from this current example code:
+-------------------------------------------------------------------------------
+ *** call &#x27;syncdb&#x27;:
+Creating tables ...
+Creating table auth_permission
+Creating table auth_group_permissions
+Creating table auth_group
+Creating table auth_user_user_permissions
+Creating table auth_user_groups
+Creating table auth_user
+Creating table auth_testmodel
+Creating table django_content_type
+Installing custom SQL ...
+Installing indexes ...
+Installed 0 object(s) from 0 fixture(s)
+-------------------------------------------------------------------------------
+new instance: TestModel entry: &#x27;test&#x27;
+instance data:
+               id: None
+     date_created: None
+      last_update: None
+             user: &lt;User: test&gt;
+          content: &#x27;test&#x27;
+pk: 1
+create date: 2012-05-10T05:14:06.820967
+-------------------------------------------------------------------------------
+- END -
+-------------------------------------------------------------------------------    
+&quot;&quot;&quot;
+
+import os
+
+BASE_PATH = os.path.abspath(os.path.dirname(__file__))
+APP_LABEL = os.path.splitext(os.path.basename(__file__))[0]
+
+os.environ[&quot;DJANGO_SETTINGS_MODULE&quot;] = APP_LABEL
+
+# settings:
+DEBUG = TEMPLATE_DEBUG = True
+INSTALLED_APPS = (
+    &#x27;django.contrib.auth&#x27;,
+    &#x27;django.contrib.contenttypes&#x27;,
+    APP_LABEL,
+)
+DATABASES = {
+    &#x27;default&#x27;: {
+        &quot;ENGINE&quot;: &quot;django.db.backends.sqlite3&quot;,
+        &quot;NAME&quot;: &quot;:memory:&quot;,
+    }
+}
+
+if __name__ == &quot;__main__&quot;:
+    #______________________________________________________________________________
+    # TestModel model classes:
+
+    from django.db import models
+    from django.contrib.auth.models import User
+
+    class TestModel(models.Model):
+        date_created = models.DateTimeField(auto_now_add=True)
+        last_update = models.DateTimeField(auto_now=True)
+        user = models.ForeignKey(User, blank=True, null=True)
+        content = models.TextField()
+
+        def __unicode__(self):
+            return u&quot;TestModel entry: &#x27;%s&#x27;&quot; % self.content
+
+        class Meta:
+            app_label = &quot;auth&quot;  # Hack: Cannot use an app_label that is under South control, due to http://south.aeracode.org/ticket/520
+
+    #------------------------------------------------------------------------------
+
+    print &quot; *** call &#x27;syncdb&#x27;:&quot;
+    from django.core import management
+    management.call_command(&#x27;syncdb&#x27;, verbosity=1, interactive=False)
+    print &quot;-&quot;*79
+
+#    print &quot;_&quot;*79
+#    print &quot; *** diffsettings:&quot;
+#    management.call_command(&#x27;diffsettings&#x27;, verbosity=1, interactive=False)
+#    print
+#    print &quot;-&quot;*79
+
+    #__________________________________________________________________________
+    # play with TestModel:
+
+    user = User(username=&quot;test&quot;)
+    user.save()
+
+    instance = TestModel(content=&quot;test&quot;, user=user)
+    print &quot;new instance:&quot;, instance
+    print &quot;instance data:&quot;
+    for field in instance._meta.fields:
+        print &quot;%17s: %s&quot; % (field.name, repr(getattr(instance, field.name)))
+
+    instance.save()
+    print &quot;pk:&quot;, instance.pk
+    print &quot;create date:&quot;, instance.date_created.isoformat()
+
+    print &quot;-&quot;*79
+    print &quot;- END -&quot;
+</pre>

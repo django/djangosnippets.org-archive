@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 986</title>
+<pre>#!/usr/bin/env python
+
+# Need to ensure that the i18n framework is enabled
+from django.conf import settings
+settings.configure(USE_I18N = True)
+
+from django.utils.translation import templatize
+import re
+import os
+import sys
+import getopt
+from itertools import dropwhile
+from tempfile import mkdtemp
+from shutil import rmtree
+
+pythonize_re = re.compile(r&#x27;\n\s*//&#x27;)
+msgfmt_re = re.compile(r&#x27;((?P&lt;transl&gt;\d+) translated messages?)?((, )?(?P&lt;fuzzy&gt;\d+) fuzzy translations?)?((, )?(?P&lt;untransl&gt;\d+) untranslated messages?)?\.&#x27;)
+
+def calculate_stats():
+    localedir = None
+
+    if os.path.isdir(os.path.join(&#x27;conf&#x27;, &#x27;locale&#x27;)):
+        #localedir = os.path.abspath(os.path.join(&#x27;conf&#x27;, &#x27;locale&#x27;))
+        localedir = os.path.join(&#x27;conf&#x27;, &#x27;locale&#x27;)
+    elif os.path.isdir(&#x27;locale&#x27;):
+        #localedir = os.path.abspath(&#x27;locale&#x27;)
+        localedir = &#x27;locale&#x27;
+    else:
+        print &quot;This script should be run from the django svn tree or your project or app tree.&quot;
+        print &quot;If you did indeed run it from the svn checkout or your project or application,&quot;
+        print &quot;maybe you are just missing the conf/locale (in the django tree) or locale (for project&quot;
+        print &quot;and application) directory?.&quot;
+        sys.exit(1)
+
+    (opts, args) = getopt.getopt(sys.argv[1:], &#x27;l:d:va&#x27;)
+
+    lang = None
+    domain = &#x27;django&#x27;
+    verbose = False
+    all = False
+
+    for o, v in opts:
+        if o == &#x27;-l&#x27;:
+            lang = v
+        elif o == &#x27;-d&#x27;:
+            domain = v
+        elif o == &#x27;-v&#x27;:
+            verbose = True
+        elif o == &#x27;-a&#x27;:
+            all = True
+
+    if domain not in (&#x27;django&#x27;, &#x27;djangojs&#x27;):
+        print &quot;currently l10n-stats.py only supports domains &#x27;django&#x27; and &#x27;djangojs&#x27;&quot;
+        sys.exit(1)
+    if (lang is None and not all) or domain is None:
+        print &quot;usage: l10n-stats.py -l &lt;language&gt;&quot;
+        print &quot;   or: l10n-stats.py -a&quot;
+        sys.exit(1)
+
+    languages = []
+    if lang is not None:
+        languages.append(lang)
+    elif all:
+        languages = [el for el in os.listdir(localedir) if not el.startswith(&#x27;.&#x27;)]
+
+    if not languages:
+        sys.exit(0)
+
+    workdir = mkdtemp()
+    potfile = os.path.join(workdir, &#x27;%s.pot&#x27; % domain)
+    if os.path.exists(potfile):
+        os.unlink(potfile)
+
+    for (dirpath, dirnames, filenames) in os.walk(&quot;.&quot;):
+        for file in filenames:
+            if domain == &#x27;djangojs&#x27; and file.endswith(&#x27;.js&#x27;):
+                if verbose: sys.stdout.write(&#x27;processing file %s in %s\n&#x27; % (file, dirpath))
+                data = open(os.path.join(dirpath, file), &quot;rb&quot;).read()
+                data = pythonize_re.sub(&#x27;\n#&#x27;, data)
+                thefile = &#x27;%s.py&#x27; % file
+                open(os.path.join(dirpath, thefile), &quot;wb&quot;).write(data)
+                cmd = &#x27;xgettext %s -d %s -L Perl --keyword=gettext_noop --keyword=gettext_lazy --keyword=ngettext_lazy:1,2 --from-code UTF-8 -o - &quot;%s&quot;&#x27; % (
+                    os.path.exists(potfile) and &#x27;--omit-header&#x27; or &#x27;&#x27;, domain, os.path.join(dirpath, thefile))
+                (stdin, stdout, stderr) = os.popen3(cmd, &#x27;t&#x27;)
+                msgs = stdout.read()
+                errors = stderr.read()
+                if errors:
+                    sys.stderr.write(&#x27;errors happened while running xgettext on %s\n&#x27; % file)
+                    sys.stderr.write(errors)
+                    rmtree(workdir, True)
+                    sys.exit(8)
+                if msgs:
+                    open(potfile, &#x27;ab&#x27;).write(msgs)
+                os.unlink(os.path.join(dirpath, thefile))
+            elif domain == &#x27;django&#x27; and (file.endswith(&#x27;.py&#x27;) or file.endswith(&#x27;.html&#x27;)):
+                thefile = file
+                litfile = os.path.join(dirpath, file)
+                if file.endswith(&#x27;.html&#x27;):
+                    data = open(litfile, &quot;rb&quot;).read()
+                    thefile = &#x27;%s.py&#x27; % file
+                    litdir = os.path.join(workdir, dirpath)
+                    if not os.path.isdir(litdir):
+                        os.makedirs(litdir)
+                    litfile = os.path.join(litdir, thefile)
+                    open(litfile, &quot;wb&quot;).write(templatize(data))
+                if verbose:
+                    sys.stdout.write(&#x27;processing file %s in %s\n&#x27; % (file, dirpath))
+                cmd = &#x27;xgettext -d %s -L Python --keyword=gettext_noop --keyword=gettext_lazy --keyword=ngettext_lazy:1,2 --keyword=ugettext_noop --keyword=ugettext_lazy --keyword=ungettext_lazy:1,2 --from-code UTF-8 -o - &quot;%s&quot;&#x27; % (
+                    domain, litfile)
+                (stdin, stdout, stderr) = os.popen3(cmd, &#x27;t&#x27;)
+                msgs = stdout.read()
+                errors = stderr.read()
+                if errors:
+                    sys.stderr.write(&#x27;errors happened while running xgettext on %s\n&#x27; % file)
+                    sys.stderr.write(errors)
+                    rmtree(workdir, True)
+                    sys.exit(8)
+                if os.path.exists(potfile):
+                    # Strip the header
+                    msgs = &#x27;\n&#x27;.join(dropwhile(len, msgs.split(&#x27;\n&#x27;)))
+                else:
+                    msgs = msgs.replace(&#x27;charset=CHARSET&#x27;, &#x27;charset=UTF-8&#x27;)
+                if msgs:
+                    open(potfile, &#x27;ab&#x27;).write(msgs)
+
+    if os.path.exists(potfile):
+        (stdin, stdout, stderr) = os.popen3(&#x27;msguniq --to-code=utf-8 &quot;%s&quot;&#x27; % potfile, &#x27;b&#x27;)
+        pot_msgs = stdout.read()
+        errors = stderr.read()
+        if errors:
+            sys.stderr.write(&#x27;errors happened while running msguniqi\n&#x27;)
+            sys.stderr.write(errors)
+            rmtree(workdir, True)
+            sys.exit(8)
+        open(potfile, &#x27;w&#x27;).write(pot_msgs)
+    else:
+        sys.exit(0)
+
+    for lang in languages:
+
+        basedir = os.path.join(localedir, lang, &#x27;LC_MESSAGES&#x27;)
+        if not os.path.isdir(basedir):
+            continue
+
+        dstdir = os.path.join(workdir, basedir)
+        if not os.path.isdir(dstdir):
+            os.makedirs(dstdir)
+
+        pofile = os.path.join(basedir, &#x27;%s.po&#x27; % domain)
+        dstfile = os.path.join(dstdir, &#x27;%s.po&#x27; % domain)
+        if os.path.exists(pofile):
+            (stdin, stdout, stderr) = os.popen3(&#x27;msgmerge -q &quot;%s&quot; &quot;%s&quot;&#x27; % (pofile, potfile), &#x27;b&#x27;)
+            msgs = stdout.read()
+            errors = stderr.read()
+            if errors:
+                sys.stderr.write(&#x27;errors happened while running msgmerge\n&#x27;)
+                sys.stderr.write(errors)
+                rmtree(workdir, True)
+                sys.exit(8)
+            open(dstfile, &#x27;wb&#x27;).write(msgs)
+        else:
+            open(dstfile, &#x27;wb&#x27;).write(pot_msgs)
+
+        (stdin, stdout, stderr) = os.popen3(&#x27;LC_ALL=C msgfmt --statistics -o - &quot;%s&quot;&#x27; % dstfile, &#x27;t&#x27;)
+        dummy = stdout.read()
+        data = stderr.read()
+        mo = msgfmt_re.match(data)
+        if mo:
+            groups = mo.groupdict(&#x27;0&#x27;)
+            transl = int(groups[&#x27;transl&#x27;])
+            fuzzy = int(groups[&#x27;fuzzy&#x27;])
+            untransl = int(groups[&#x27;untransl&#x27;])
+            total = transl + fuzzy + untransl
+            print(&quot;%s: translated: %d%%, fuzzy: %d%%, untranslated: %d%%&quot; % (lang, transl*100/total, fuzzy*100/total, untransl*100/total))
+
+    #os.unlink(potfile)
+    #os.rmdir(workdir)
+    rmtree(workdir, True)
+
+if __name__ == &quot;__main__&quot;:
+    calculate_stats()
+
+</pre>

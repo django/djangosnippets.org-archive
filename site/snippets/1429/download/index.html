@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1429</title>
+<pre># -*- coding: UTF-8 -*-
+
+from django import template
+from django.conf import settings
+from django.views.decorators.cache import cache_page
+
+register = template.Library()
+
+@register.tag(name=&quot;get_delicious_links&quot;)
+def do_delicious_links(parser, token):
+    &quot;&quot;&quot;
+    {% get_delicious_lings as links%}
+
+    Get the last del.icio.us entries for the configured user in
+    DELICIOUS_USER settings.
+
+    Caches the result for 6 hours.
+    Delicious tags is based on http://www.djangosnippets.org/snippets/819/
+    &quot;&quot;&quot;
+    bits = token.contents.split()
+    if len(bits) == 3 and bits[1] == &#x27;as&#x27;:
+        return DeliciousObject(bits[2])
+    else:
+        return template.TemplateSyntaxError, &quot;Invalid sytax: use get_delicious_links as variable_name&quot;
+do_delicious_links = cache_page(do_delicious_links, 21600)
+
+class DeliciousObject(template.Node):
+    def __init__(self, context_variable):
+        self.context_variable = context_variable
+
+    def render(self, context):
+        try:
+            import feedparser
+            d = feedparser.parse(&#x27;http://del.icio.us/rss/%s&#x27;% settings.DELICIOUS_USER)
+            delicious=[]
+            for entry in d[&#x27;entries&#x27;][:min(8,len(d[&#x27;entries&#x27;]))]:
+                title=str(entry[&#x27;title&#x27;].encode(&#x27;ascii&#x27;, &#x27;xmlcharrefreplace&#x27;))
+                delicious.append({&#x27;title&#x27;:title,&#x27;link&#x27;:str(entry[&#x27;links&#x27;][0][&#x27;href&#x27;])})
+        except:
+            delicious=[]
+        context[self.context_variable] = delicious
+        return &quot;&quot;
+</pre>

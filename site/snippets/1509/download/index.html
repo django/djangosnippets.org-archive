@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1509</title>
+<pre># File: django_multihost.py
+#
+# A simple middleware component that lets you use a single Django
+# instance to server multiple distinct hosts.
+#
+# Example usage (in settings.py):
+#   MIDDLEWARE_CLASSES = (
+#      ...,
+#      &#x27;django_multihost.MultiHostMiddleware&#x27;,
+#   )
+#   MULTIHOST_URLCONF_MAP = {
+#     &#x27;domain1.com&#x27;     : &#x27;app1.urls&#x27;,
+#     &#x27;domain1.com:8080&#x27;: &#x27;app1.urls&#x27;,
+#     &#x27;domain2.com&#x27;     : &#x27;app2.urls&#x27;,
+#   }
+#
+# If a host wasn&#x27;t found, settings.ROOT_URLCONF will be used.
+#
+
+from django.conf import settings
+from django.utils.cache import patch_vary_headers
+from django.core.exceptions import MiddlewareNotUsed
+
+class MultiHostMiddleware:
+    def __init__(self):
+        if not hasattr(settings, &#x27;MULTIHOST_URLCONF_MAP&#x27;):
+            raise MiddlewareNotUsed
+
+    def process_request(self, request):
+        try:
+            host = request.META[&quot;HTTP_HOST&quot;]
+            if host[-3:] == &quot;:80&quot;:
+                host = host[:-3] # ignore default port number, if present
+            request.urlconf = settings.MULTIHOST_URLCONF_MAP[host]
+        except KeyError:
+            pass # use default urlconf (settings.ROOT_URLCONF)
+
+    def process_response(self, request, response):
+        if getattr(request, &quot;urlconf&quot;, None):
+            patch_vary_headers(response, (&#x27;Host&#x27;,))
+        return response</pre>

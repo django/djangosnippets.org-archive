@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 117</title>
+<pre>import md5
+from django.http import HttpResponse, HttpResponseNotModified, HttpResponseForbidden
+import Image, ImageFont, ImageDraw
+
+from django.conf import settings
+
+
+def text_to_image(request, fontalias, orientation, size=20):
+    orientationmap = {&#x27;normal&#x27;: 0, &#x27;left&#x27;: 90, &#x27;right&#x27;: 270}
+    fontmap = {
+            &#x27;vera&#x27;: &quot;VeraSe.ttf&quot;,
+            &#x27;pixel&#x27;: &quot;Pixel.ttf&quot;,
+            }
+
+    try:
+        orientation = orientationmap[orientation]
+    except KeyError:
+        return HttpResponseForbidden(&quot;unsupported orientation&quot;)
+
+    try:
+        fontfile = settings.MEDIA_ROOT + &#x27;ttf/&#x27; + fontmap[fontalias]
+    except KeyError:
+        return HttpResponseForbidden(&quot;font alias not supported&quot;)
+
+    if request.GET.has_key(&#x27;text&#x27;) and len(request.GET[&#x27;text&#x27;]):
+        header = request.GET[&#x27;text&#x27;]
+    else:
+        header = &#x27;I fart in your general direction&#x27;
+
+    if request.GET.has_key(&#x27;size&#x27;):
+        try:
+            size = int(request.GET[&#x27;size&#x27;])
+        except:
+            pass
+
+    etag = md5.new(header + fontalias).hexdigest()
+    if request.META.get(&quot;HTTP_IF_NONE_MATCH&quot;) == etag:
+        return HttpResponseNotModified()
+
+    palette = [
+        0,0,0,       #0 black
+        255,255,255  #1 white
+    ]
+
+    imf = ImageFont.truetype(fontfile, size)
+    size = imf.getsize(header)
+    im = Image.new(&quot;P&quot;, size, color=1)
+    im.putpalette(palette)
+
+    draw = ImageDraw.Draw(im)
+    draw.text((0, 0), header, font=imf, fill=0)
+
+    response = HttpResponse(mimetype=&quot;image/gif&quot;)
+    im = im.rotate(orientation)
+    im.save(response, &quot;GIF&quot;, transparency=1)
+    response[&quot;ETag&quot;] = etag
+    return response
+</pre>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10555</title>
+<pre>#!/usr/bin/python
+import sys
+import os
+import polib
+import json
+import cStringIO
+import collections
+
+# processing arguments
+# ---------------------
+# pomessages.py app/root locale [project:default is empty] [filename:default=django]
+# pomessages.py third/party/app/root ru projectname destinationfile
+
+# path - root of translatable project
+path = len(sys.argv) &gt; 1 and sys.argv[1] or None
+path = path and os.path.abspath(path) or None
+
+# locale to extract from
+locale = len(sys.argv) &gt; 2 and sys.argv[2] or None
+
+# project name
+project = len(sys.argv) &gt; 3 and sys.argv[3] or &#x27;&#x27;
+project = project and &#x27;%s:&#x27; % project
+
+# project name
+filename = len(sys.argv) &gt; 4 and sys.argv[4] or &#x27;django&#x27;
+
+# io - content of python file, po - po file
+io = cStringIO.StringIO()
+po = polib.POFile()
+
+
+if not path or not locale:
+    exit(&#x27;Root path not specified.&#x27;)
+
+registry = collections.OrderedDict()
+for root, dirs, files in os.walk(path):
+    for file in files:
+        if not file.endswith(&#x27;.po&#x27;):
+            continue
+
+        realroot = os.path.abspath(os.path.join(root, &#x27;../../..&#x27;)).replace(&#x27;\\&#x27;, &#x27;/&#x27;)
+        pofile = os.path.abspath(os.path.join(root, file)).replace(&#x27;\\&#x27;, &#x27;/&#x27;)
+        related = os.path.relpath(realroot, path).replace(&#x27;\\&#x27;, &#x27;/&#x27;)
+        curloc = os.path.relpath(pofile, realroot).replace(&#x27;\\&#x27;, &#x27;/&#x27;).split(&#x27;/&#x27;)[1]
+
+        if not curloc == locale:
+            continue
+
+        # get po file
+        posource = polib.pofile(pofile)
+        if not po.metadata and posource.metadata:
+            po.metadata = posource.metadata
+
+        # generate result
+        # directory title
+        _ = &#x27;\n\n# %s%s (source:%s) directory translations&#x27; % (project, related, curloc)
+        io.write(_)
+        io.write(&#x27;\n# %s&#x27; % (&#x27;-&#x27; * (len(_)-3)))
+
+        for elem in posource:
+            # add entry to result python file
+            io.write(&#x27;\n_(%s) # %s&#x27; % (
+                json.dumps(elem.msgid),
+                &#x27;, &#x27;.join([&#x27;%s%s:%s&#x27; % (project, os.path.join(related, source).replace(&#x27;\\&#x27;, &#x27;/&#x27;), line,)
+                           for source, line in elem.occurrences]),
+            ))
+
+            # add entry to po registry
+            if (elem.msgid not in registry or
+                elem.msgstr and not registry.get(elem.msgid).msgstr):
+                registry.update(**{elem.msgid: elem,})
+
+# write python polines file
+with open(os.path.join(path, &#x27;%s.py&#x27; % filename), &#x27;w&#x27;) as handler:
+    io.seek(0)
+    handler.write(io.read())
+    io.close()
+
+# write po file
+if len(registry):
+    for elem in registry.values():
+        po.append(elem)
+    po.save(os.path.join(path, &#x27;%s.po&#x27; % filename))
+</pre>

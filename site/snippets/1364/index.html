@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Pagination/Filtering Alphabetically</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Pagination/Filtering Alphabetically</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Pagination/Filtering Alphabetically</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/zain/">zain</a></dd>
+    <dt>Posted:</dt>
+    <dd>March 10, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/pagination/">pagination</a> <a href="/tags/paginator/">paginator</a> <a href="/tags/filtering/">filtering</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>9 (after 9 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1364/download.txt" download="1364.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1364/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This allows you to create an alphabetical filter for a list of objects; e.g. <code>Browse by title: A-G H-N O-Z</code>. See <a href="http://developer.yahoo.com/ypatterns/pattern.php?pattern=alphafilterlinks">this entry</a> in Yahoo's design pattern library for more info. </p>
+<p>NamePaginator works like Django's Paginator. You pass in a list of objects and how many you want per letter range ("page"). Then, it will dynamically generate the "pages" so that there are approximately <code>per_page</code> objects per page.</p>
+<p>By dynamically generating the letter ranges, you avoid having too many objects in some letter ranges and too few in some. If your list is heavy on one end of the letter range, there will be more pages for that range.</p>
+<p>It splits the pages on letter boundaries, so not all the pages will have exactly <code>per_page</code> objects. However, it will decide to overflow or underflow depending on which is closer to <code>per_page</code>.</p>
+<p><strong>NamePaginator Arguments</strong>:</p>
+<p><code>object_list</code>: A list, dictionary, QuerySet, or something similar.</p>
+<p><code>on</code>: If you specified a QuerySet, this is the field it will paginate on. In the example below, we're paginating a list of Contact objects, but the <code>Contact.email</code> string is what will be used in filtering.</p>
+<p><code>per_page</code>: How many items you want per page.</p>
+<p><strong>Examples:</strong></p>
+<pre><code>&gt;&gt;&gt; paginator = NamePaginator(Contacts.objects.all(), \
+... on="email", per_page=10)
+
+&gt;&gt;&gt; paginator.num_pages
+4
+&gt;&gt;&gt; paginator.pages
+[A, B-R, S-T, U-Z]
+&gt;&gt;&gt; paginator.count
+36
+
+&gt;&gt;&gt; page = paginator.page(2)
+&gt;&gt;&gt; page
+'B-R'
+&gt;&gt;&gt; page.start_letter
+'B'
+&gt;&gt;&gt; page.end_letter
+'R'
+&gt;&gt;&gt; page.number
+2
+&gt;&gt;&gt; page.count
+8
+</code></pre>
+<p>In your view, you have something like:</p>
+<pre><code>contact_list = Contacts.objects.all()
+paginator = NamePaginator(contact_list, \
+    on="first_name", per_page=25)
+
+try:
+    page = int(request.GET.get('page', '1'))
+except ValueError:
+    page = 1
+
+try:
+    page = paginator.page(page)
+except (InvalidPage):
+    page = paginator.page(paginator.num_pages)
+
+return render_to_response('list.html', {"page": page})
+</code></pre>
+<p>In your template, have something like: </p>
+<pre><code>{% for object in page.object_list %}
+...
+{% endfor %}
+
+&lt;div class="pagination"&gt;
+    Browse by title:
+    {% for p in page.paginator.pages %}
+
+      {% if p == page %}
+          &lt;span class="selected"&gt;{{ page }}&lt;/span&gt;
+      {% else %}
+          &lt;a href="?page={{ page.number }}"&gt;
+              {{ page }}
+          &lt;/a&gt;
+      {% endif %}
+
+    {% endfor %}
+&lt;/div&gt;
+</code></pre>
+<p>It currently only supports paginating on alphabets (not alphanumeric) and will throw an exception if any of the strings it is paginating on are blank. You can fix either of those shortcomings pretty easily, though.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">import</span> <span class="nn">string</span>
+<span class="kn">from</span> <span class="nn">django.core.paginator</span> <span class="kn">import</span> <span class="n">InvalidPage</span><span class="p">,</span> <span class="n">EmptyPage</span>
+
+<span class="k">class</span> <span class="nc">NamePaginator</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;Pagination for string-based objects&quot;&quot;&quot;</span>
+    
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">object_list</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">per_page</span><span class="o">=</span><span class="mi">25</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">object_list</span> <span class="o">=</span> <span class="n">object_list</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">count</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">object_list</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">pages</span> <span class="o">=</span> <span class="p">[]</span>
+        
+        <span class="c"># chunk up the objects so we don&#39;t need to iterate over the whole list for each letter</span>
+        <span class="n">chunks</span> <span class="o">=</span> <span class="p">{}</span>
+        
+        <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">object_list</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">on</span><span class="p">:</span> <span class="n">obj_str</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">on</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span> <span class="n">obj_str</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
+            
+            <span class="n">letter</span> <span class="o">=</span> <span class="nb">str</span><span class="o">.</span><span class="n">upper</span><span class="p">(</span><span class="n">obj_str</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+            
+            <span class="k">if</span> <span class="n">letter</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">chunks</span><span class="p">:</span> <span class="n">chunks</span><span class="p">[</span><span class="n">letter</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            
+            <span class="n">chunks</span><span class="p">[</span><span class="n">letter</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span>
+        
+        <span class="c"># the process for assigning objects to each page</span>
+        <span class="n">current_page</span> <span class="o">=</span> <span class="n">NamePage</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        
+        <span class="k">for</span> <span class="n">letter</span> <span class="ow">in</span> <span class="n">string</span><span class="o">.</span><span class="n">ascii_uppercase</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">letter</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">chunks</span><span class="p">:</span> 
+                <span class="n">current_page</span><span class="o">.</span><span class="n">add</span><span class="p">([],</span> <span class="n">letter</span><span class="p">)</span>
+                <span class="k">continue</span>
+            
+            <span class="n">sub_list</span> <span class="o">=</span> <span class="n">chunks</span><span class="p">[</span><span class="n">letter</span><span class="p">]</span> <span class="c"># the items in object_list starting with this letter</span>
+            
+            <span class="n">new_page_count</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">sub_list</span><span class="p">)</span> <span class="o">+</span> <span class="n">current_page</span><span class="o">.</span><span class="n">count</span>
+            <span class="c"># first, check to see if sub_list will fit or it needs to go onto a new page.</span>
+            <span class="c"># if assigning this list will cause the page to overflow...</span>
+            <span class="c"># and an underflow is closer to per_page than an overflow...</span>
+            <span class="c"># and the page isn&#39;t empty (which means len(sub_list) &gt; per_page)...</span>
+            <span class="k">if</span> <span class="n">new_page_count</span> <span class="o">&gt;</span> <span class="n">per_page</span> <span class="ow">and</span> \
+                    <span class="nb">abs</span><span class="p">(</span><span class="n">per_page</span> <span class="o">-</span> <span class="n">current_page</span><span class="o">.</span><span class="n">count</span><span class="p">)</span> <span class="o">&lt;</span> <span class="nb">abs</span><span class="p">(</span><span class="n">per_page</span> <span class="o">-</span> <span class="n">new_page_count</span><span class="p">)</span> <span class="ow">and</span> \
+                    <span class="n">current_page</span><span class="o">.</span><span class="n">count</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="c"># make a new page</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">pages</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">current_page</span><span class="p">)</span>
+                <span class="n">current_page</span> <span class="o">=</span> <span class="n">NamePage</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+            
+            <span class="n">current_page</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">sub_list</span><span class="p">,</span> <span class="n">letter</span><span class="p">)</span>
+        
+        <span class="c"># if we finished the for loop with a page that isn&#39;t empty, add it</span>
+        <span class="k">if</span> <span class="n">current_page</span><span class="o">.</span><span class="n">count</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">pages</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">current_page</span><span class="p">)</span>
+        
+    <span class="k">def</span> <span class="nf">page</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">num</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;Returns a Page object for the given 1-based page number.&quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pages</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">None</span>
+        <span class="k">elif</span> <span class="n">num</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">num</span> <span class="o">&lt;=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pages</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">pages</span><span class="p">[</span><span class="n">num</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">InvalidPage</span>
+    
+    <span class="nd">@property</span>
+    <span class="k">def</span> <span class="nf">num_pages</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;Returns the total number of pages&quot;&quot;&quot;</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pages</span><span class="p">)</span>
+
+<span class="k">class</span> <span class="nc">NamePage</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">paginator</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">paginator</span> <span class="o">=</span> <span class="n">paginator</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">object_list</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">letters</span> <span class="o">=</span> <span class="p">[]</span>
+    
+    <span class="nd">@property</span>
+    <span class="k">def</span> <span class="nf">count</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">object_list</span><span class="p">)</span>
+    
+    <span class="nd">@property</span>
+    <span class="k">def</span> <span class="nf">start_letter</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span> 
+            <span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="nb">str</span><span class="o">.</span><span class="n">upper</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">else</span><span class="p">:</span> <span class="k">return</span> <span class="bp">None</span>
+    
+    <span class="nd">@property</span>
+    <span class="k">def</span> <span class="nf">end_letter</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span> 
+            <span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="nb">str</span><span class="o">.</span><span class="n">upper</span><span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">else</span><span class="p">:</span> <span class="k">return</span> <span class="bp">None</span>
+    
+    <span class="nd">@property</span>
+    <span class="k">def</span> <span class="nf">number</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">paginator</span><span class="o">.</span><span class="n">pages</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
+    
+    <span class="k">def</span> <span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">new_list</span><span class="p">,</span> <span class="n">letter</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">new_list</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">object_list</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">object_list</span> <span class="o">+</span> <span class="n">new_list</span>
+        <span class="k">if</span> <span class="n">letter</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">letters</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">letter</span><span class="p">)</span>
+    
+    <span class="k">def</span> <span class="nf">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">start_letter</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">end_letter</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">start_letter</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&#39;</span><span class="si">%c</span><span class="s">-</span><span class="si">%c</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">start_letter</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">end_letter</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1750" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/HM/">HM</a> (on March 21, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Very useful. I've made it unicode-safe (replace all <code>str()</code> with <code>unicode()</code> and the <code>__repr__()</code> with <code>__unicode__()</code>, iterate on chunks sorted by key instead of iterating on <code>string.ascii_uppercase</code>, don't use <code>str().upper()</code> but <code>&lt;obj&gt;.upper()</code> instead) and more complete. Working on putting objects starting with numbers or symbols (in the unicode sense) in their own chunk too.</p>
+          <p class="px-2"><a href="#c1750">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2031" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/rm/">rm</a> (on July 14, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Thanks for the snippet and thanks to HM for the unicode-ification. Said that, there are a couple of typos in the template: need ifequal instead if and p instead of page.
+Should be:</p>
+<p><code>{% ifequal p page %}</code></p>
+<p><code>&lt;span class="selected"&gt;{{ page }}&lt;/span&gt;</code></p>
+<p><code>{% else %}</code></p>
+<p><code>&lt;a href="?page={{ p.number }}"&gt;{{ p }}&lt;/a&gt;</code></p>
+<p><code>{% endifequal %}</code></p>
+          <p class="px-2"><a href="#c2031">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2539" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/datakid23/">datakid23</a> (on April 28, 2010):</dt>
+          <dd class="px-2 pt-2"><p>How hard would it be to change the pagination a little to offer 26 pages, 1 per letter, instead of x pages, 25 (or y) entries per page (across letters)? Is this a good place to start, or should I be using another alg?</p>
+          <p class="px-2"><a href="#c2539">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3010" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/slafs/">slafs</a> (on May 18, 2010):</dt>
+          <dd class="px-2 pt-2"><p>@datakid23</p>
+<p>what You talking about is not a pagination but a filtration</p>
+          <p class="px-2"><a href="#c3010">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3011" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/slafs/">slafs</a> (on May 18, 2010):</dt>
+          <dd class="px-2 pt-2"><p>You can look at #2025 ;]</p>
+          <p class="px-2"><a href="#c3011">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3109" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/mhulse/">mhulse</a> (on June 29, 2010):</dt>
+          <dd class="px-2 pt-2"><p>HM, just curious if you ever finished working on your version of the code? If so, would you ever consider posting it for others to learn from?</p>
+          <p class="px-2"><a href="#c3109">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3241" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/vemubalu/">vemubalu</a> (on August 30, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Hi </p>
+<p>It would be good to have a configurable parameter which if specified would accordingly paginate alphabetically or in groups </p>
+<p>For example I want the whole letters to be displayed (Even return blank page if there are no objects for the alphabet searched ) </p>
+          <p class="px-2"><a href="#c3241">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3384" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/andreslucena/">andreslucena</a> (on November 21, 2010):</dt>
+          <dd class="px-2 pt-2"><p>@HM it is possible to you to update the unicode stuff?? It would be nice ;)</p>
+          <p class="px-2"><a href="#c3384">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

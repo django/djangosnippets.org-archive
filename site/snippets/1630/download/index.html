@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1630</title>
+<pre>goodjson.py: 
+
+from django.core.serializers.json import DateTimeAwareJSONEncoder
+from django.core import serializers
+from django.db.models.query import QuerySet
+from django.db.models import Model
+from django.utils import simplejson
+from django.core.serializers.python import Serializer as PythonSerializer#, Deserializer as PythonDeserializer
+from django.utils.encoding import smart_unicode
+try:
+    from cStringIO import StringIO
+except ImportError:
+    from StringIO import StringIO
+
+class ModelAwareJSONEncoder(DateTimeAwareJSONEncoder):
+    
+    def __init__(self,select_related=False,include_unicode=False,**options):
+        super(ModelAwareJSONEncoder,self).__init__(**options)
+        self.select_related = select_related
+        self.include_unicode = include_unicode
+        
+    def default(self, o):
+        
+        if self.select_related:
+            serializer_name = &#x27;goodpython&#x27;
+        else:
+            serializer_name = &#x27;python&#x27;
+        
+        if isinstance(o, QuerySet):
+            serializer = serializers.get_serializer(serializer_name)()
+            serializer.include_unicode = self.include_unicode
+            return serializer.serialize(o)
+        if isinstance(o, Model):
+            serializer = serializers.get_serializer(serializer_name)()
+            serializer.include_unicode = self.include_unicode
+            return serializer.serialize([o])[0]
+        else:
+            return super(ModelAwareJSONEncoder, self).default(o)
+        
+class Serializer(PythonSerializer):
+    def serialize(self, object, **options):
+        return simplejson.dumps(object, cls=ModelAwareJSONEncoder, **options)
+
+
+goodpython.py:
+from django.core.serializers.json import DateTimeAwareJSONEncoder
+from django.core import serializers
+from django.db.models.query import QuerySet
+from django.db.models import Model
+from django.utils import simplejson
+from django.core.serializers.python import Serializer as PythonSerializer#, Deserializer as PythonDeserializer
+from django.utils.encoding import smart_unicode
+from django.template.defaultfilters import force_escape, escapejs, mark_safe
+from core.libs.htmlfield import HtmlField
+try:
+    from cStringIO import StringIO
+except ImportError:
+    from StringIO import StringIO
+
+        
+class Serializer(PythonSerializer):
+    def end_object(self, obj):
+        fields = self._current
+        if hasattr(self,&#x27;include_unicode&#x27;) and self.include_unicode:
+            fields.update({&#x27;__unicode__&#x27;: unicode(obj)})
+        self.objects.append({
+            &quot;model&quot;  : smart_unicode(obj._meta),
+            &quot;pk&quot;     : smart_unicode(obj._get_pk_val(), strings_only=True),
+            &quot;fields&quot; : fields
+        })
+        self._current = None
+
+    def handle_fk_field(self, obj, field):
+        related = getattr(obj, field.name)
+        self._current[field.name] = self.serialize_related(related)
+
+    def handle_m2m_field(self, obj, field):
+        self._current[field.name] =  [self.serialize_related(related) for related in getattr(obj, field.name).iterator()]
+        
+    def handle_field(self, obj, field):
+        &#x27;&#x27;&#x27; The std. serialization is not suitable for the fields containing HTML. If such JSON is being output inside an inline &lt;script&gt; tag, the javascript code become invalid. This is why we need escapejs function to be applied to the contents of such fields. But after that the result is being escaped one more time. So, you need to unescape the result in your javascript with unescapejs()
+        &#x27;&#x27;&#x27;
+        if isinstance(field, HtmlField):
+            self._current[field.name] = smart_unicode(escapejs(getattr(obj, field.name) or &#x27;&#x27;), strings_only=True)
+        else:
+            self._current[field.name] = smart_unicode(getattr(obj, field.name), strings_only=True)
+
+    def serialize_related(self,related):
+        if hasattr(self, &#x27;already_serialized&#x27;) and related in self.already_serialized:
+            serializer = serializers.get_serializer(&#x27;python&#x27;)()
+        else:
+            if hasattr(self, &#x27;already_serialized&#x27;):
+                self.already_serialized.add(related)
+            else:
+                self.already_serialized = set([related])
+            serializer = serializers.get_serializer(&#x27;goodpython&#x27;)()
+            serializer.already_serialized = self.already_serialized 
+        value = None
+        serializer.include_unicode = self.include_unicode
+        if isinstance(related, QuerySet):
+            value = serializer.serialize(related,**self.options)
+        if isinstance(related, Model):
+            value = serializer.serialize([related],**self.options)[0]
+        return value
+</pre>

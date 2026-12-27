@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2750</title>
+<pre>from django.utils.functional import wraps
+from django import template
+
+# Default tag whitelist
+whitelist_tags = [
+  &#x27;comment&#x27;, &#x27;csrf_token&#x27;, &#x27;cycle&#x27;, &#x27;filter&#x27;, &#x27;firstof&#x27;, &#x27;for&#x27;, &#x27;if&#x27;,
+  &#x27;ifchanged&#x27;, &#x27;now&#x27;, &#x27;regroup&#x27;, &#x27;spaceless&#x27;, &#x27;templatetag&#x27;, &#x27;url&#x27;,
+  &#x27;widthratio&#x27;, &#x27;with&#x27;
+]
+
+# Default filter whitelist
+whitelist_filters = [
+  &#x27;add&#x27;, &#x27;addslashes&#x27;, &#x27;capfirst&#x27;, &#x27;center&#x27;, &#x27;cut&#x27;, &#x27;date&#x27;, &#x27;default&#x27;,
+  &#x27;default_if_none&#x27;, &#x27;dictsort&#x27;, &#x27;dictsortreversed&#x27;, &#x27;divisibleby&#x27;, &#x27;escape&#x27;,
+  &#x27;escapejs&#x27;, &#x27;filesizeformat&#x27;, &#x27;first&#x27;, &#x27;fix_ampersands&#x27;, &#x27;floatformat&#x27;,
+  &#x27;force_escape&#x27;, &#x27;get_digit&#x27;, &#x27;iriencode&#x27;, &#x27;join&#x27;, &#x27;last&#x27;, &#x27;length&#x27;, &#x27;length_is&#x27;,
+  &#x27;linebreaks&#x27;, &#x27;linebreaksbr&#x27;, &#x27;linenumbers&#x27;, &#x27;ljust&#x27;, &#x27;lower&#x27;, &#x27;make_list&#x27;,
+  &#x27;phone2numeric&#x27;, &#x27;pluralize&#x27;, &#x27;pprint&#x27;, &#x27;random&#x27;, &#x27;removetags&#x27;, &#x27;rjust&#x27;, &#x27;safe&#x27;,
+  &#x27;safeseq&#x27;, &#x27;slice&#x27;, &#x27;slugify&#x27;, &#x27;stringformat&#x27;, &#x27;striptags&#x27;, &#x27;time&#x27;, &#x27;timesince&#x27;,
+  &#x27;timeuntil&#x27;, &#x27;title&#x27;, &#x27;truncatewords&#x27;, &#x27;truncatewords_html&#x27;, &#x27;unordered_list&#x27;,
+  &#x27;upper&#x27;, &#x27;urlencode&#x27;, &#x27;urlize&#x27;, &#x27;urlizetrunc&#x27;, &#x27;wordcount&#x27;, &#x27;wordwrap&#x27;, &#x27;yesno&#x27;
+]
+
+# Custom libraries to add to builtins
+extra_libraries = [
+    &#x27;myproject.myapp.templatetags.extra_tags&#x27;,
+    &#x27;myproject.myapp.templatetags.extra_filters&#x27;,
+]
+
+def use_safe_templates(tags=None, filters=None, extra=None):
+  &quot;&quot;&quot;
+  Cleans the builtin template libraries before running the function (restoring
+  the builtins afterwards).
+
+  Removes any builtin tags and filters that are not enumerated in `tags` and
+  `filters`, and adds the extra library modules in `extra` to the builtins.
+
+  Does not catch any template exceptions (notably, TemplateSyntaxError and
+  TemplateDoesNotExist may be raised).
+  &quot;&quot;&quot;
+  def decorate(func):
+    @wraps(func)
+    def wrapped(*args, **kwargs):
+      # Clean out default libraries
+      # Note: template.builtins is merely a convenience import, we have to work
+      # with template.base.builtins for this to work right.
+      template.base.builtins, default_libs = [], template.base.builtins
+      try:
+        # Construct new builtin with only whitelisted tags/filters
+        whitelist = template.Library()
+        for lib in default_libs:
+          for tag in lib.tags:
+            if tag in tags:
+              whitelist.tags[tag] = lib.tags[tag]
+          for filter in lib.filters:
+            if filter in filters:
+              whitelist.filters[filter] = lib.filters[filter]
+
+        # Install whitelist library and extras as builtins
+        template.base.builtins.append(whitelist)
+        [template.add_to_builtins(e) for e in extra]
+
+        return func(*args, **kwargs)
+      finally:
+        # Restore the builtins to their former defaults
+        template.base.builtins = default_libs
+    return wrapped
+
+  if callable(tags):
+    # @use_safe_templates
+    func = tags
+    tags = whitelist_tags
+    filters = whitelist_filters
+    extra = extra_libraries
+    return decorate(func)
+  else:
+    # @use_safe_templates(...)
+    tags = tags or whitelist_tags
+    filters = filters or whitelist_filters
+    extra = extra or extra_libraries
+    return decorate
+</pre>

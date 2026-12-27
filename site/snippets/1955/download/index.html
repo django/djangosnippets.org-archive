@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1955</title>
+<pre>forms.py
+========
+    from django.forms.formsets import Form, BaseFormSet, formset_factory, \
+            ValidationError
+
+
+    class QuestionForm(Form):
+        &quot;&quot;&quot;Form for a single question on a quiz&quot;&quot;&quot;
+        def __init__(self, *args, **kwargs):
+            # CODE TRICK #1
+            # pass in a question from the formset
+            # use the question to build the form
+            # pop removes from dict, so we don&#x27;t pass to the parent
+            self.question = kwargs.pop(&#x27;question&#x27;)
+            super(QuestionForm, self).__init__(*args, **kwargs)
+
+            # CODE TRICK #2
+            # add a non-declared field to fields
+            # use an order_by clause if you care about order
+            self.answers = self.question.answer_set.all(
+                    ).order_by(&#x27;id&#x27;)
+            self.fields[&#x27;answers&#x27;] = forms.ModelChoiceField(
+                    queryset=self.answers())
+
+
+    class BaseQuizFormSet(BaseFormSet):
+        def __init__(self, *args, **kwargs):
+            # CODE TRICK #3 - same as #1:
+            # pass in a valid quiz object from the view
+            # pop removes arg, so we don&#x27;t pass to the parent
+            self.quiz = kwargs.pop(&#x27;quiz&#x27;)
+
+            # CODE TRICK #4
+            # set length of extras based on query
+            # each question will fill one &#x27;extra&#x27; slot
+            # use an order_by clause if you care about order
+            self.questions = self.quiz.question_set.all().order_by(&#x27;id&#x27;)
+            self.extra = len(self.questions)
+            if not self.extra:
+                raise Http404(&#x27;Badly configured quiz has no questions.&#x27;)
+
+            # call the parent constructor to finish __init__            
+            super(BaseQuizFormSet, self).__init__(*args, **kwargs)
+
+        def _construct_form(self, index, **kwargs):
+            # CODE TRICK #5
+            # know that _construct_form is where forms get added
+            # we can take advantage of this fact to add our forms
+            # add custom kwargs, using the index to retrieve a question
+            # kwargs will be passed to our form class
+            kwargs[&#x27;question&#x27;] = self.questions[index]
+            return super(BaseQuizFormSet, self)._construct_form(index, **kwargs)
+
+
+    QuizFormSet = formset_factory(
+        QuestionForm, formset=BaseQuizDynamicFormSet)
+
+
+views.py
+========
+
+from django.http import Http404
+
+
+    def quiz_form(request, quiz_id):
+        try:
+            quiz = Quiz.objects.get(pk=quiz_id)
+        except Quiz.DoesNotExist:
+            return Http404(&#x27;Invalid quiz id.&#x27;)
+        if request.method == &#x27;POST&#x27;:
+            formset = QuizFormSet(quiz=quiz, data=request.POST)
+            answers = []
+            if formset.is_valid():
+                for form in formset.forms:
+                    answers.append(str(int(form.is_correct())))
+                return HttpResponseRedirect(&#x27;%s?a=%s&#x27;
+                        % (reverse(&#x27;result-display&#x27;,args=[quiz_id]), &#x27;&#x27;.join(answers)))
+        else:
+            formset = QuizFormSet(quiz=quiz)
+
+        return render_to_response(&#x27;quiz.html&#x27;, locals())
+
+
+template
+========
+
+Just change this:
+    {% for form in forms %}
+to this:
+    {% for form in formset.forms %}</pre>

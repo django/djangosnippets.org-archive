@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1778</title>
+<pre># -*- coding: utf-8 -*-
+&quot;&quot;&quot;
+ pyText2Pdf - Python script to convert plain text files into Adobe
+ Acrobat PDF files.
+
+ Version 1.2.2
+
+ Author: Anand B Pillai &lt;abpillai at lycos dot com&gt;
+ With modifications from V. Sergeyev http://pythondevside.com/
+ 
+ Keywords: python, django, tools, converter, pdf, text2pdf, adobe, acrobat,
+           processing.
+
+ Copyright (C) 2003-2004 Free Software Foundation, Inc.
+
+ This file is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2, or (at your option)
+ any later version.
+
+ This file is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+    
+ You should have received a copy of the GNU General Public License
+ along with GNU Emacs; see the file COPYING.  If not, write to
+ the Free Software Foundation, Inc., 59 Temple Place - Suite 330,
+ Boston, MA 02111-1307, USA.
+    
+ Commentary:
+
+ Modification History:
+
+ Mon Feb 17 12:20:13 2003 Changed option parsing algorithm to use
+                          getopt. Use __main__ calling convention.
+                          Bug in FF character fixed.
+ Thu Apr 10 11:26:58 2003 Modified to use python style strings
+                          and function objects.
+ July 1 2003              Fixed help string errors. Added the
+                          Creator property.
+ Feb 25 2004              Rewrote argument parser to remove
+                          duplicate code.Use string.join() instead
+                          of concatenation. Modified sys.exit()
+                          calls to print messages.
+ Nov 04 2009              V.Sergeyev: Modified to act with stream objects (not files). 
+                          Usefull for producing PDF on web-sites. 
+ Example: produce PDF document from text and output it as HTTPResponse object (Django)
+    import StringIO
+    input_stream = StringIO.StringIO(text)
+    result = StringIO.StringIO()
+    
+    pdfclass = pyText2Pdf(input_stream, result)
+    pdfclass.Convert()
+    
+    response = HttpResponse(result.getvalue(), mimetype=&quot;application/pdf&quot;)
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=pdf_report.pdf&#x27;
+    
+    return response
+ 
+    Code:
+&quot;&quot;&quot;
+
+# http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/189858
+# http://code.activestate.com/recipes/189858/
+
+import sys, os
+import string
+import time
+import getopt
+
+LF_EXTRA=0
+LINE_END=&#x27;\015&#x27;
+# form feed character (^L)
+FF=chr(12)
+
+ENCODING_STR = &quot;&quot;&quot;\
+/Encoding &lt;&lt;
+/Differences [ 0 /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /space /exclam
+/quotedbl /numbersign /dollar /percent /ampersand
+/quoteright /parenleft /parenright /asterisk /plus /comma
+/hyphen /period /slash /zero /one /two /three /four /five
+/six /seven /eight /nine /colon /semicolon /less /equal
+/greater /question /at /A /B /C /D /E /F /G /H /I /J /K /L
+/M /N /O /P /Q /R /S /T /U /V /W /X /Y /Z /bracketleft
+/backslash /bracketright /asciicircum /underscore
+/quoteleft /a /b /c /d /e /f /g /h /i /j /k /l /m /n /o /p
+/q /r /s /t /u /v /w /x /y /z /braceleft /bar /braceright
+/asciitilde /.notdef /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /.notdef /.notdef
+/.notdef /.notdef /.notdef /.notdef /.notdef /.notdef
+/dotlessi /grave /acute /circumflex /tilde /macron /breve
+/dotaccent /dieresis /.notdef /ring /cedilla /.notdef
+/hungarumlaut /ogonek /caron /space /exclamdown /cent
+/sterling /currency /yen /brokenbar /section /dieresis
+/copyright /ordfeminine /guillemotleft /logicalnot /hyphen
+/registered /macron /degree /plusminus /twosuperior
+/threesuperior /acute /mu /paragraph /periodcentered
+/cedilla /onesuperior /ordmasculine /guillemotright
+/onequarter /onehalf /threequarters /questiondown /Agrave
+/Aacute /Acircumflex /Atilde /Adieresis /Aring /AE
+/Ccedilla /Egrave /Eacute /Ecircumflex /Edieresis /Igrave
+/Iacute /Icircumflex /Idieresis /Eth /Ntilde /Ograve
+/Oacute /Ocircumflex /Otilde /Odieresis /multiply /Oslash
+/Ugrave /Uacute /Ucircumflex /Udieresis /Yacute /Thorn
+/germandbls /agrave /aacute /acircumflex /atilde /adieresis
+/aring /ae /ccedilla /egrave /eacute /ecircumflex
+/edieresis /igrave /iacute /icircumflex /idieresis /eth
+/ntilde /ograve /oacute /ocircumflex /otilde /odieresis
+/divide /oslash /ugrave /uacute /ucircumflex /udieresis
+/yacute /thorn /ydieresis ]
+&gt;&gt;
+&quot;&quot;&quot;
+
+
+PROG_HELP = &quot;&quot;
+
+
+class pyText2Pdf:
+
+    def __init__(self, input_stream=None, output_stream=None, title=&quot;&quot;, font=&quot;/Courier&quot;, ptSize=10, tab=4, cols=80):
+        # version number
+        self._version=&quot;1.2.2&quot;
+        # iso encoding flag
+        self._IsoEnc=0
+        # formfeeds flag
+        self._doFFs=0
+        self._progname=&quot;PyText2Pdf&quot;
+        self._appname = &quot;&quot;.join((self._progname, &quot; Version &quot;, str(self._version)))
+        # default font
+        self._font=font
+        # default font size
+        self._ptSize=ptSize
+        # default vert space
+        self._vertSpace=12
+        self._lines=0
+        # number of characters in a row
+        self._cols=cols
+        self._columns=1
+        # page ht
+        self._pageHt=792
+        # page wd
+        self._pageWd=612
+        
+        # title 
+        self._ititle = title
+        # input file descriptor
+        self._ifs = input_stream
+        # output file descriptor
+        self._ofs = output_stream
+        # default tab width
+        self._tab = tab
+        
+        # landscape flag
+        self._landscape=0
+
+        # marker objects
+        self._curobj = 5
+        self._pageObs = [0]
+        self._locations = [0,0,0,0,0,0]
+        self._pageNo=0
+
+        # file position marker
+        self._fpos=0
+
+    def writestr(self, str):
+        &quot;&quot;&quot; Write string to output file descriptor.
+        All output operations go through this function.
+        We keep the current file position also here&quot;&quot;&quot;
+
+        # update current file position
+        self._fpos += len(str)
+        for x in range(0, len(str)):
+            if str[x] == &#x27;\n&#x27;:
+                self._fpos += LF_EXTRA
+        try:
+            self._ofs.write(str)
+        except IOError, e:
+            print e
+            return -1
+
+        return 0
+            
+    def Convert(self):
+        &quot;&quot;&quot; Perform the actual conversion &quot;&quot;&quot;
+    
+        if self._landscape:
+            # swap page width &amp; height
+            tmp = self._pageHt
+            self._pageHt = self._pageWd
+            self._pageWd = tmp
+
+        if self._lines==0:
+            self._lines = (self._pageHt - 72)/self._vertSpace
+        if self._lines &lt; 1:
+            self._lines=1
+        
+        self.WriteHeader(self._ititle)
+        self.WritePages()
+        self.WriteRest()
+
+        return 0
+
+    def WriteHeader(self, title):
+        &quot;&quot;&quot;Write the PDF header&quot;&quot;&quot;
+
+        ws = self.writestr
+
+        t=time.localtime()
+        timestr=str(time.strftime(&quot;D:%Y%m%d%H%M%S&quot;, t))
+        ws(&quot;%PDF-1.4\n&quot;)
+        self._locations[1] = self._fpos
+        ws(&quot;1 0 obj\n&quot;)
+        ws(&quot;&lt;&lt;\n&quot;)
+
+        buf = &quot;&quot;.join((&quot;/Creator (&quot;, self._appname, &quot; By Anand B Pillai )\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((&quot;/CreationDate (&quot;, timestr, &quot;)\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((&quot;/Producer (&quot;, self._appname, &quot;(\\251 Free Software Foundation, 2004))\n&quot;))
+        ws(buf)
+        
+        if title:
+            buf = &quot;&quot;.join((&quot;/Title (&quot;, title, &quot;)\n&quot;))
+            ws(buf)
+
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;endobj\n&quot;)
+    
+        self._locations[2] = self._fpos
+
+        ws(&quot;2 0 obj\n&quot;)
+        ws(&quot;&lt;&lt;\n&quot;)
+        ws(&quot;/Type /Catalog\n&quot;)
+        ws(&quot;/Pages 3 0 R\n&quot;)
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;endobj\n&quot;)
+        
+        self._locations[4] = self._fpos
+        ws(&quot;4 0 obj\n&quot;)
+        ws(&quot;&lt;&lt;\n&quot;)
+        #buf = &quot;&quot;.join((&quot;/BaseFont &quot;, str(self._font), &quot; /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font &gt;&gt;\n&quot;))
+        buf = &quot;&quot;.join((&quot;/BaseFont &quot;, str(self._font), &quot; /Encoding /Identity-H /Name /F1 /Subtype /Type1 /Type /Font &gt;&gt;\n&quot;))
+        ws(buf)
+    
+        if self._IsoEnc:
+            ws(ENCODING_STR)
+            
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;endobj\n&quot;)
+        
+        self._locations[5] = self._fpos
+        
+        ws(&quot;5 0 obj\n&quot;)
+        ws(&quot;&lt;&lt;\n&quot;)
+        ws(&quot;  /Font &lt;&lt; /F1 4 0 R &gt;&gt;\n&quot;)
+        ws(&quot;  /ProcSet [ /PDF /Text ]\n&quot;)
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;endobj\n&quot;)
+    
+    def StartPage(self):
+        &quot;&quot;&quot; Start a page of data &quot;&quot;&quot;
+
+        ws = self.writestr
+        
+        self._pageNo += 1
+        self._curobj += 1
+
+        self._locations.append(self._fpos)
+        self._locations[self._curobj]=self._fpos
+    
+        self._pageObs.append(self._curobj)
+        self._pageObs[self._pageNo] = self._curobj
+        
+        buf = &quot;&quot;.join((str(self._curobj), &quot; 0 obj\n&quot;))
+
+        ws(buf)
+        ws(&quot;&lt;&lt;\n&quot;)
+        ws(&quot;/Type /Page\n&quot;)
+        ws(&quot;/Parent 3 0 R\n&quot;)
+        ws(&quot;/Resources 5 0 R\n&quot;)
+
+        self._curobj += 1
+        buf = &quot;&quot;.join((&quot;/Contents &quot;, str(self._curobj), &quot; 0 R\n&quot;))
+        ws(buf)
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;endobj\n&quot;)
+        
+        self._locations.append(self._fpos)
+        self._locations[self._curobj] = self._fpos
+
+        buf = &quot;&quot;.join((str(self._curobj), &quot; 0 obj\n&quot;))
+        ws(buf)
+        ws(&quot;&lt;&lt;\n&quot;)
+        
+        buf = &quot;&quot;.join((&quot;/Length &quot;, str(self._curobj + 1), &quot; 0 R\n&quot;))
+        ws(buf)
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;stream\n&quot;)
+        strmPos = self._fpos
+    
+        ws(&quot;BT\n&quot;);
+        buf = &quot;&quot;.join((&quot;/F1 &quot;, str(self._ptSize), &quot; Tf\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((&quot;1 0 0 1 50 &quot;, str(self._pageHt - 40), &quot; Tm\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((str(self._vertSpace), &quot; TL\n&quot;))
+        ws(buf)
+    
+        return strmPos
+
+    def EndPage(self, streamStart):
+        &quot;&quot;&quot;End a page of data &quot;&quot;&quot;
+        
+        ws = self.writestr
+
+        ws(&quot;ET\n&quot;)
+        streamEnd = self._fpos
+        ws(&quot;endstream\n&quot;)
+        ws(&quot;endobj\n&quot;)
+    
+        self._curobj += 1
+        self._locations.append(self._fpos)
+        self._locations[self._curobj] = self._fpos
+    
+        buf = &quot;&quot;.join((str(self._curobj), &quot; 0 obj\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((str(streamEnd - streamStart), &#x27;\n&#x27;))
+        ws(buf)
+        ws(&#x27;endobj\n&#x27;)
+    
+    def WritePages(self):
+        &quot;&quot;&quot;Write pages as PDF&quot;&quot;&quot;
+        
+        ws = self.writestr
+
+        beginstream=0
+        lineNo, charNo=0,0
+        ch, column=0,0
+        padding,i=0,0
+        atEOF=0
+        
+        while not atEOF:
+            beginstream = self.StartPage()
+            column=1
+            
+            while column &lt;= self._columns:
+                column += 1
+                atFF=0
+                atBOP=0
+                lineNo=0
+            
+                while lineNo &lt; self._lines and not atFF and not atEOF:
+                    
+                    lineNo += 1
+                    ws(&quot;(&quot;)
+                    charNo=0
+                    
+                    while charNo &lt; self._cols:
+                        charNo += 1
+                        ch = self._ifs.read(1)
+                        cond = ((ch != &#x27;\n&#x27;) and not(ch==FF and self._doFFs) and (ch != &#x27;&#x27;))
+                        if not cond:
+                            break
+
+                        if ord(ch) &gt;= 32 and ord(ch) &lt;= 127:
+                            if ch == &#x27;(&#x27; or ch == &#x27;)&#x27; or ch == &#x27;\\&#x27;:
+                                ws(&quot;\\&quot;)
+                            ws(ch)
+                        else:
+                            if ord(ch) == 9:
+                                padding =self._tab - ((charNo - 1) % self._tab)
+                                for i in range(padding):
+                                    ws(&quot; &quot;)
+                                charNo += (padding -1)
+                            else:
+                                if ch != FF:
+                                    # write \xxx form for dodgy character
+                                    buf = &quot;&quot;.join((&#x27;\\&#x27;, ch))
+                                    ws(buf)
+                                else:
+                                    # dont print anything for a FF
+                                    charNo -= 1
+
+                    ws(&quot;)&#x27;\n&quot;)
+                    if ch == FF:
+                        atFF=1
+                    if lineNo == self._lines:
+                        atBOP=1
+                        
+                    if atBOP:
+                        pos=0
+                        ch = self._ifs.read(1)
+                        pos= self._ifs.tell()
+                        if ch == FF:
+                            ch = self._ifs.read(1)
+                            pos=self._ifs.tell()
+                        # python&#x27;s EOF signature
+                        if ch == &#x27;&#x27;:
+                            atEOF=1
+                        else:
+                            # push position back by one char
+                            self._ifs.seek(pos-1)
+
+                    elif atFF:
+                        ch = self._ifs.read(1)
+                        pos=self._ifs.tell()
+                        if ch == &#x27;&#x27;:
+                            atEOF=1
+                        else:
+                            self._ifs.seek(pos-1)
+
+                if column &lt; self._columns:
+                    buf = &quot;&quot;.join((&quot;1 0 0 1 &quot;,
+                                   str((self._pageWd/2 + 25)),
+                                   &quot; &quot;,
+                                   str(self._pageHt - 40),
+                                   &quot; Tm\n&quot;))
+                    ws(buf)
+
+            self.EndPage(beginstream)
+
+    def WriteRest(self):
+        &quot;&quot;&quot;Finish the file&quot;&quot;&quot;
+
+        ws = self.writestr
+        self._locations[3] = self._fpos
+    
+        ws(&quot;3 0 obj\n&quot;)
+        ws(&quot;&lt;&lt;\n&quot;)
+        ws(&quot;/Type /Pages\n&quot;)
+        buf = &quot;&quot;.join((&quot;/Count &quot;, str(self._pageNo), &quot;\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((&quot;/MediaBox [ 0 0 &quot;, str(self._pageWd), &quot; &quot;, str(self._pageHt), &quot; ]\n&quot;))
+        ws(buf)
+        ws(&quot;/Kids [ &quot;)
+    
+        for i in range(1, self._pageNo+1):
+            buf = &quot;&quot;.join((str(self._pageObs[i]), &quot; 0 R &quot;))
+            ws(buf)
+
+        ws(&quot;]\n&quot;)
+        ws(&quot;&gt;&gt;\n&quot;)
+        ws(&quot;endobj\n&quot;)
+        
+        xref = self._fpos
+        ws(&quot;xref\n&quot;)
+        buf = &quot;&quot;.join((&quot;0 &quot;, str((self._curobj) + 1), &quot;\n&quot;))
+        ws(buf)
+        buf = &quot;&quot;.join((&quot;0000000000 65535 f &quot;, str(LINE_END)))
+        ws(buf)
+
+        for i in range(1, self._curobj + 1):
+            val = self._locations[i]
+            buf = &quot;&quot;.join((string.zfill(str(val), 10), &quot; 00000 n &quot;, str(LINE_END)))
+            ws(buf)
+
+        ws(&quot;trailer\n&quot;)
+        ws(&quot;&lt;&lt;\n&quot;)
+        buf = &quot;&quot;.join((&quot;/Size &quot;, str(self._curobj + 1), &quot;\n&quot;))
+        ws(buf)
+        ws(&quot;/Root 2 0 R\n&quot;)
+        ws(&quot;/Info 1 0 R\n&quot;)
+        ws(&quot;&gt;&gt;\n&quot;)
+        
+        ws(&quot;startxref\n&quot;)
+        buf = &quot;&quot;.join((str(xref), &quot;\n&quot;))
+        ws(buf)
+        ws(&quot;%%EOF\n&quot;)
+</pre>

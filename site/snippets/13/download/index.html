@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 13</title>
+<pre>from django import template
+from django.utils.translation import gettext_lazy as _
+import re
+
+register = template.Library()
+
+r_identifers = re.compile(r&#x27;[\w.]+&#x27;)
+class PyCallNode(template.Node):
+    def __init__(self, expr_string, var_name):
+        self.expr_string = expr_string
+        self.var_name = var_name
+
+    def __repr__(self):
+        return &quot;&lt;PyCall node&gt;&quot;
+
+    def render(self, context):
+        clist = list(context)
+        clist.reverse()
+        d = {}
+        d[&#x27;_&#x27;] = _
+        for c in clist:
+            d.update(c)
+        m = r_identifers.match(self.expr_string)
+        if m:
+            module, func = m.group().rsplit(&#x27;.&#x27;, 1)
+            funcstring = self.expr_string[len(module) + 1:]
+            mod = __import__(module, {}, {}, [&#x27;&#x27;])
+            d[func] = getattr(mod, func)
+        else:
+            raise template.TemplateSyntaxError, &quot;The arguments of %r tag should be module.function(...)&quot; % &#x27;pycall&#x27;
+            
+        if self.var_name:
+            context[self.var_name] = eval(funcstring, d)
+            return &#x27;&#x27;
+        else:
+            return str(eval(funcstring, d))
+
+def do_pycall(parser, token):
+    try:
+        tag_name, arg = token.contents.split(None, 1)
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires arguments&quot; % token.contents[0]
+    
+    m = re.search(r&#x27;(.*?)\s+as\s+(\w+)&#x27;, arg)
+    if m:
+        expr_string, var_name = m.groups()
+    else:
+        if not arg:
+            raise template.TemplateSyntaxError, &quot;The arguments of %r tag should be module.function(...)&quot; % tag_name
+            
+        expr_string, var_name = arg, None
+            
+    return PyCallNode(expr_string, var_name)
+do_pycall = register.tag(&quot;pycall&quot;, do_pycall)</pre>

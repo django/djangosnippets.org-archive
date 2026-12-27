@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Using reverse() to do redirects</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Using reverse() to do redirects</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Using reverse() to do redirects</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/ubernostrum/">ubernostrum</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 24, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/urls/">urls</a> <a href="/tags/reverse/">reverse</a> <a href="/tags/redirects/">redirects</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>5 (after 5 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/385/download.txt" download="385.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/385/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>When I initially set up my blog, I put together the archives with URL patterns like so:</p>
+<ul>
+<li><code>/weblog/2007/</code> goes to <code>archive_year</code></li>
+<li><code>/weblog/2007/08/</code> goes to <code>archive_month</code></li>
+<li><code>/weblog/2007/08/24/</code> goes to <code>archive_day</code></li>
+<li><code>/weblog/2007/08/24/some-slug</code> goes to <code>object_detail</code></li>
+</ul>
+<p>The same patterns held for links, only the prefix was <code>/links/</code> instead of <code>/weblog/</code>.</p>
+<p>For a forthcoming redesign/rewrite, I'm switching to using abbreviated month names (e.g., "aug", "sep", "oct", etc.) in the URLs, which means I need to redirect from the old-style URLs to the new. This snippet is the solution I hit upon. Two things are notable here:</p>
+<ol>
+<li>Each one of these views uses <a href="http://www.djangoproject.com/documentation/url_dispatch/#reverse">reverse()</a>, called with the appropriate arguments, to generate the URL to redirect to. This means URLs don't have to be hard-coded in.</li>
+<li>Each view takes an argument -- <code>object_type</code> -- which is used to generate the view name to pass to <code>reverse</code>, meaning that only one set of redirect views had to be written to handle both entries and links.</li>
+</ol>
+<p>This is just one of many handy tricks <code>reverse</code> can do :)</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.core.urlresolvers</span> <span class="kn">import</span> <span class="n">reverse</span>
+<span class="kn">from</span> <span class="nn">django.http</span> <span class="kn">import</span> <span class="n">HttpResponsePermanentRedirect</span>
+
+
+<span class="n">MONTH_DICT</span> <span class="o">=</span> <span class="p">{</span> <span class="s">&#39;01&#39;</span><span class="p">:</span> <span class="s">&#39;jan&#39;</span><span class="p">,</span>
+               <span class="s">&#39;02&#39;</span><span class="p">:</span> <span class="s">&#39;feb&#39;</span><span class="p">,</span>
+               <span class="s">&#39;03&#39;</span><span class="p">:</span> <span class="s">&#39;mar&#39;</span><span class="p">,</span>
+               <span class="s">&#39;04&#39;</span><span class="p">:</span> <span class="s">&#39;apr&#39;</span><span class="p">,</span>
+               <span class="s">&#39;05&#39;</span><span class="p">:</span> <span class="s">&#39;may&#39;</span><span class="p">,</span>
+               <span class="s">&#39;06&#39;</span><span class="p">:</span> <span class="s">&#39;jun&#39;</span><span class="p">,</span>
+               <span class="s">&#39;07&#39;</span><span class="p">:</span> <span class="s">&#39;jul&#39;</span><span class="p">,</span>
+               <span class="s">&#39;08&#39;</span><span class="p">:</span> <span class="s">&#39;aug&#39;</span><span class="p">,</span>
+               <span class="s">&#39;09&#39;</span><span class="p">:</span> <span class="s">&#39;sep&#39;</span><span class="p">,</span>
+               <span class="s">&#39;10&#39;</span><span class="p">:</span> <span class="s">&#39;oct&#39;</span><span class="p">,</span>
+               <span class="s">&#39;11&#39;</span><span class="p">:</span> <span class="s">&#39;nov&#39;</span><span class="p">,</span>
+               <span class="s">&#39;12&#39;</span><span class="p">:</span> <span class="s">&#39;dec&#39;</span> <span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">redirect_detail</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">day</span><span class="p">,</span> <span class="n">slug</span><span class="p">,</span> <span class="n">object_type</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">HttpResponsePermanentRedirect</span><span class="p">(</span><span class="n">reverse</span><span class="p">(</span><span class="s">&#39;coltrane_</span><span class="si">%s</span><span class="s">_detail&#39;</span> <span class="o">%</span> <span class="n">object_type</span><span class="p">,</span>
+                                                 <span class="n">kwargs</span><span class="o">=</span><span class="p">{</span> <span class="s">&#39;year&#39;</span><span class="p">:</span> <span class="n">year</span><span class="p">,</span>
+                                                          <span class="s">&#39;month&#39;</span><span class="p">:</span> <span class="n">MONTH_DICT</span><span class="p">[</span><span class="n">month</span><span class="p">],</span>
+                                                          <span class="s">&#39;day&#39;</span><span class="p">:</span> <span class="n">day</span><span class="p">,</span>
+                                                          <span class="s">&#39;slug&#39;</span><span class="p">:</span> <span class="n">slug</span> <span class="p">}))</span>
+
+
+<span class="k">def</span> <span class="nf">redirect_archive_day</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">day</span><span class="p">,</span> <span class="n">object_type</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">HttpResponsePermanentRedirect</span><span class="p">(</span><span class="n">reverse</span><span class="p">(</span><span class="s">&#39;coltrane_</span><span class="si">%s</span><span class="s">_archive_day&#39;</span> <span class="o">%</span> <span class="n">object_type</span><span class="p">,</span>
+                                                 <span class="n">kwargs</span><span class="o">=</span><span class="p">{</span> <span class="s">&#39;year&#39;</span><span class="p">:</span> <span class="n">year</span><span class="p">,</span>
+                                                          <span class="s">&#39;month&#39;</span><span class="p">:</span> <span class="n">MONTH_DICT</span><span class="p">[</span><span class="n">month</span><span class="p">],</span>
+                                                          <span class="s">&#39;day&#39;</span><span class="p">:</span> <span class="n">day</span> <span class="p">}))</span>
+
+
+<span class="k">def</span> <span class="nf">redirect_archive_month</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">object_type</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">HttpResponsePermanentRedirect</span><span class="p">(</span><span class="n">reverse</span><span class="p">(</span><span class="s">&#39;coltrane_</span><span class="si">%s</span><span class="s">_archive_month&#39;</span> <span class="o">%</span> <span class="n">object_type</span><span class="p">,</span>
+                                                 <span class="n">kwargs</span><span class="o">=</span><span class="p">{</span> <span class="s">&#39;year&#39;</span><span class="p">:</span> <span class="n">year</span><span class="p">,</span>
+                                                          <span class="s">&#39;month&#39;</span><span class="p">:</span> <span class="n">MONTH_DICT</span><span class="p">[</span><span class="n">month</span><span class="p">]</span> <span class="p">}))</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c430" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/mbi/">mbi</a> (on August 25, 2007):</dt>
+          <dd class="px-2 pt-2"><p>I'd probably use HttpResponsePermanentRedirect instead of HttpResponseRedirect, if the new URLs are going to stick!</p>
+          <p class="px-2"><a href="#c430">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c431" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ubernostrum/">ubernostrum</a> (on August 25, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Good catch.</p>
+          <p class="px-2"><a href="#c431">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

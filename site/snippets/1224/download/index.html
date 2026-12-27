@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1224</title>
+<pre>import couchdb
+import settings
+import type
+
+class CouchObject(object):
+    &#x27;&#x27;&#x27;
+        Convert between a CouchDB document and Python object. 
+        Create Python objects while maintaining a schema-free database.
+        Define object properties without storing null fields.
+    &#x27;&#x27;&#x27;
+
+    @property
+    def id(self):
+        return self._id
+    
+    @property
+    def rev(self):
+        return self._rev
+
+    def all_fields(self):
+        # return a list of expected fields
+        raise NotImplementedError(&quot;all_fields must return a list of all fields for %s&quot; % self.__class__)
+
+    def __init__(self, **kwargs):
+
+        self.server = couchdb.Server(settings.COUCHDB_HOST)
+        self.db = self.server[settings.COUCHDB_NAME]
+
+        # create object properties for all desired fields
+        for field_name in self.all_fields():
+            # check if field exists in document
+            if field_name in kwargs and kwargs[field_name] is not None:
+                value = kwargs[field_name]
+            else:
+                value = None
+            setattr(self, field_name, value)
+
+    def to_dict(self):
+        # dictionary from properties
+        data_dict = {}
+        for field_name in self.all_fields():
+            value = getattr(self, field_name)
+            if value is not None: # don&#x27;t store null fields!
+                data_dict[field_name] = value
+        return data_dict     
+
+    def save(self):
+        self.db.update([self.to_dict()])
+        return self
+    
+    def delete(self):
+        del self.db[self._id]
+
+
+## example from baconfile
+class Item(CouchObject):
+    &quot;&quot;&quot;
+        A file system item - a folder or a file.
+
+        url:       /leah/code/python/hello.py/
+        path:      1/code/python/hello.py
+        directory: 1/code/python
+    &quot;&quot;&quot;
+
+    def all_fields(self):
+        return [
+            &#x27;_id&#x27;,
+            &#x27;_rev&#x27;,
+            &#x27;directory&#x27;,
+            &#x27;name&#x27;, 
+            &#x27;user_id&#x27;, 
+            &#x27;is_folder&#x27;, 
+            &#x27;time_modified&#x27;,
+            &#x27;description&#x27;,
+            &#x27;content_type&#x27;,
+            &#x27;size&#x27;
+        ]</pre>

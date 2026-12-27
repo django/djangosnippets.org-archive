@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2065</title>
+<pre>Settings
+---------------------------------------------------------------
+
+FACEBOOK_APP_ID = &#x27;&#x27;
+FACEBOOK_API_KEY = &#x27;&#x27;
+FACEBOOK_API_SECRET = &#x27;&#x27;
+FACEBOOK_REDIRECT_URI = &#x27;http://example.com/login/&#x27;
+
+AUTHENTICATION_BACKENDS = (
+    &#x27;&lt;app_name&gt;.backends.FacebookBackend&#x27;,
+)
+
+
+Models
+----------------------------------------------------------------
+from django.db import models
+from django.contrib.auth.models import User
+
+class FacebookSessionError(Exception):   
+    def __init__(self, error_type, message):
+        self.message = message
+        self.type = error_type
+    def get_message(self): 
+        return self.message
+    def get_type(self):
+        return self.type
+    def __unicode__(self):
+        return u&#x27;%s: &quot;%s&quot;&#x27; % (self.type, self.message)
+        
+class FacebookSession(models.Model):
+
+    access_token = models.CharField(max_length=103, unique=True)
+    expires = models.IntegerField(null=True)
+        
+    user = models.ForeignKey(User, null=True)
+    uid = models.BigIntegerField(unique=True, null=True)
+        
+    class Meta:
+        unique_together = ((&#x27;user&#x27;, &#x27;uid&#x27;), (&#x27;access_token&#x27;, &#x27;expires&#x27;))
+        
+    def query(self, object_id, connection_type=None, metadata=False):
+        import urllib
+        import simplejson
+        
+        url = &#x27;https://graph.facebook.com/%s&#x27; % (object_id)
+        if connection_type:
+            url += &#x27;/%s&#x27; % (connection_type)
+        
+        params = {&#x27;access_token&#x27;: self.access_token}
+        if metadata:
+            params[&#x27;metadata&#x27;] = 1
+         
+        url += &#x27;?&#x27; + urllib.urlencode(params)
+        response = simplejson.load(urllib.urlopen(url))
+        if &#x27;error&#x27; in response:
+            error = response[&#x27;error&#x27;]
+            raise FacebookSessionError(error[&#x27;type&#x27;], error[&#x27;message&#x27;])
+        return response
+
+View
+----------------------------------------------------------
+from django.contrib import auth
+from django.http import HttpResponseRedirect
+from django.shortcuts import render_to_response
+from django.template import RequestContext
+
+import cgi
+import simplejson
+import urllib
+
+from &lt;app_name&gt; import settings
+
+def login(request):
+    error = None
+
+    if request.user.is_authenticated():
+        return HttpResponseRedirect(&#x27;/yay/&#x27;)
+
+    if request.GET:
+        if &#x27;code&#x27; in request.GET:
+            args = {
+                &#x27;client_id&#x27;: settings.FACEBOOK_APP_ID,
+                &#x27;redirect_uri&#x27;: settings.FACEBOOK_REDIRECT_URI,
+                &#x27;client_secret&#x27;: settings.FACEBOOK_API_SECRET,
+                &#x27;code&#x27;: request.GET[&#x27;code&#x27;],
+            }
+
+            url = &#x27;https://graph.facebook.com/oauth/access_token?&#x27; + \
+                    urllib.urlencode(args)
+            response = cgi.parse_qs(urllib.urlopen(url).read())
+            access_token = response[&#x27;access_token&#x27;][0]
+            expires = response[&#x27;expires&#x27;][0]
+
+            facebook_session = models.FacebookSession.objects.get_or_create(
+                access_token=access_token,
+            )[0]
+
+            facebook_session.expires = expires
+            facebook_session.save()
+
+            user = auth.authenticate(token=access_token)
+            if user:
+                if user.is_active:
+                    auth.login(request, user)
+                    return HttpResponseRedirect(&#x27;/yay/&#x27;)
+                else:
+                    error = &#x27;AUTH_DISABLED&#x27;
+            else:
+                error = &#x27;AUTH_FAILED&#x27;
+        elif &#x27;error_reason&#x27; in request.GET:
+            error = &#x27;AUTH_DENIED&#x27;
+
+    template_context = {&#x27;settings&#x27;: settings, &#x27;error&#x27;: error}
+    return render_to_response(&#x27;login.html&#x27;, template_context, context_instance=RequestContext(request))
+
+
+Template
+------------------------------------------------------------------------
+
+  {% if error %}
+      {% if error == &#x27;AUTH_FAILED&#x27; %}
+          &lt;p&gt;Authentication failed&lt;/p&gt;
+      {% else %}{% if error == &#x27;AUTH_DISABLED&#x27; %}
+          &lt;p&gt;Your account is disabled&lt;/p&gt;
+      {% else %}{% if error == &#x27;AUTH_DENIED&#x27; %}
+          &lt;p&gt;You did not allow access&lt;/p&gt;
+       {% endif %}{% endif %}{% endif %}
+  {% else %}
+    &lt;a href=&quot;https://graph.facebook.com/oauth/authorize?client_id={{ settings.FACEBOOK_APP_ID }}&amp;redirect_uri={{ settings.FACEBOOK_REDIRECT_URI }}&amp;scope=publish_stream,email&amp;display=popup&quot;&gt;
+      &lt;img src=&quot;http://developers.facebook.com/images/devsite/login-button.png&quot;/&gt;
+    &lt;/a&gt;
+  {% endif %}
+
+backends.py                                                                                         ------------------------------------------------------
+        
+from django.conf import settings
+from django.contrib.auth import models as auth_models
+    
+import cgi
+import urllib
+import simplejson 
+
+from &lt;app_name&gt; import models
+
+class FacebookBackend:
+    
+    def authenticate(self, token=None):
+
+        facebook_session = models.FacebookSession.objects.get(
+            access_token=token,
+        )
+
+        profile = facebook_session.query(&#x27;me&#x27;)
+   
+        try:
+            user = auth_models.User.objects.get(username=profile[&#x27;id&#x27;])
+        except auth_models.User.DoesNotExist, e:
+            user = auth_models.User(username=profile[&#x27;id&#x27;])
+    
+        user.set_unusable_password()
+        user.email = profile[&#x27;email&#x27;]
+        user.first_name = profile[&#x27;first_name&#x27;]
+        user.last_name = profile[&#x27;last_name&#x27;]
+        user.save()
+
+        try:
+            models.FacebookSession.objects.get(uid=profile[&#x27;id&#x27;]).delete()
+        except models.FacebookSession.DoesNotExist, e:
+            pass
+
+        facebook_session.uid = profile[&#x27;id&#x27;]
+        facebook_session.user = user
+        facebook_session.save()
+   
+        return user
+   
+    def get_user(self, user_id):
+
+        try:
+            return auth_models.User.objects.get(pk=user_id)
+        except auth_models.User.DoesNotExist:
+            return None
+</pre>

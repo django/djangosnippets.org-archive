@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1688</title>
+<pre>import datetime
+import re
+
+from django.forms.widgets import Widget, Select
+from django.utils.dates import MONTHS
+from django.utils.safestring import mark_safe
+
+__all__ = (&#x27;MonthYearWidget&#x27;,)
+
+RE_DATE = re.compile(r&#x27;(\d{4})-(\d\d?)-(\d\d?)$&#x27;)
+
+class MonthYearWidget(Widget):
+    &quot;&quot;&quot;
+    A Widget that splits date input into two &lt;select&gt; boxes for month and year,
+    with &#x27;day&#x27; defaulting to the first of the month.
+    
+    Based on SelectDateWidget, in 
+    
+    django/trunk/django/forms/extras/widgets.py
+    
+    
+    &quot;&quot;&quot;
+    none_value = (0, &#x27;---&#x27;)
+    month_field = &#x27;%s_month&#x27;
+    year_field = &#x27;%s_year&#x27;
+
+    def __init__(self, attrs=None, years=None, required=True):
+        # years is an optional list/tuple of years to use in the &quot;year&quot; select box.
+        self.attrs = attrs or {}
+        self.required = required
+        if years:
+            self.years = years
+        else:
+            this_year = datetime.date.today().year
+            self.years = range(this_year, this_year+10)
+
+    def render(self, name, value, attrs=None):
+        try:
+            year_val, month_val = value.year, value.month
+        except AttributeError:
+            year_val = month_val = None
+            if isinstance(value, basestring):
+                match = RE_DATE.match(value)
+                if match:
+                    year_val, month_val, day_val = [int(v) for v in match.groups()]
+
+        output = []
+
+        if &#x27;id&#x27; in self.attrs:
+            id_ = self.attrs[&#x27;id&#x27;]
+        else:
+            id_ = &#x27;id_%s&#x27; % name
+
+        month_choices = MONTHS.items()
+        if not (self.required and value):
+            month_choices.append(self.none_value)
+        month_choices.sort()
+        local_attrs = self.build_attrs(id=self.month_field % id_)
+        s = Select(choices=month_choices)
+        select_html = s.render(self.month_field % name, month_val, local_attrs)
+        output.append(select_html)
+
+        year_choices = [(i, i) for i in self.years]
+        if not (self.required and value):
+            year_choices.insert(0, self.none_value)
+        local_attrs[&#x27;id&#x27;] = self.year_field % id_
+        s = Select(choices=year_choices)
+        select_html = s.render(self.year_field % name, year_val, local_attrs)
+        output.append(select_html)
+
+        return mark_safe(u&#x27;\n&#x27;.join(output))
+
+    def id_for_label(self, id_):
+        return &#x27;%s_month&#x27; % id_
+    id_for_label = classmethod(id_for_label)
+
+    def value_from_datadict(self, data, files, name):
+        y = data.get(self.year_field % name)
+        m = data.get(self.month_field % name)
+        if y == m == &quot;0&quot;:
+            return None
+        if y and m:
+            return &#x27;%s-%s-%s&#x27; % (y, m, 1)
+        return data.get(name, None)
+</pre>

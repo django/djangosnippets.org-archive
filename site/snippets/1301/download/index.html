@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1301</title>
+<pre>from django import forms
+from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin 
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
+
+
+class ExternalUserCreationForm(UserCreationForm):
+	&quot;&quot;&quot;
+	In your templates directory create a version of admin/auth/user/add_user.html
+	that includes the is_ldap_authenticated field. E.g.
+
+	&lt;div class=&quot;form-row&quot;&gt;
+  		&lt;label for=&quot;id_is_ldap_authenticated&quot; class=&quot;required&quot;&gt;
+			LDAP authenticated:&lt;/label&gt; {{ form.is_ldap_authenticated }}
+	&lt;/div&gt;
+	&quot;&quot;&quot;
+    is_ldap_authenticated = forms.BooleanField(initial=True, required=False)
+    
+    def _is_ldap_user(self):
+        result = False
+        if self.cleaned_data.has_key(&#x27;is_ldap_authenticated&#x27;):
+            result = self.cleaned_data[&#x27;is_ldap_authenticated&#x27;]
+        return result
+            
+    def clean(self):
+        cleaned_data = super(ExternalUserCreationForm, self).clean()
+        # Ignore password errors if we aren&#x27;t using the password field
+        if self._is_ldap_user():
+            if self.errors.has_key(&#x27;password1&#x27;):
+                del self.errors[&#x27;password1&#x27;]
+            if self.errors.has_key(&#x27;password2&#x27;):
+                del self.errors[&#x27;password2&#x27;]
+        return cleaned_data
+        
+    def save(self, commit=True):
+        if self._is_ldap_user():
+            user = super(UserCreationForm, self).save(commit=False)
+            user.set_unusable_password()
+            if commit:
+                user.save()
+        else:
+            user = super(ExternalUserCreationForm, self).save(commit=commit)
+        return user
+
+
+class ExtendedUserAdmin(UserAdmin):
+    add_form = ExternalUserCreationForm
+
+
+admin.site.unregister(User) 
+admin.site.register(User, ExtendedUserAdmin)</pre>

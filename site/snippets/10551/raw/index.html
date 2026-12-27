@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10551</title>
+<pre># -*- coding: utf-8 -*-
+from django import forms
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils.encoding import force_unicode
+from django.utils.text import capfirst
+
+
+class MultiSelectField(models.TextField):
+    __metaclass__ = models.SubfieldBase
+
+    def get_db_prep_value(self, value):
+        if isinstance(value, basestring):
+            return value
+        elif isinstance(value, list):
+            return &#x27;,&#x27;.join(value)
+        return &#x27;&#x27;
+
+    def to_python(self, value):
+        if isinstance(value, basestring):
+            return value.split(&#x27;,&#x27;)
+        elif isinstance(value, list):
+            return value
+        return &#x27;&#x27;
+
+    def value_to_string(self, obj):
+        # We need this to proper dump data.
+        return self.get_db_prep_value(self._get_val_from_obj(obj))
+
+    def get_choices_default(self):
+        return self.get_choices(include_blank=False)
+
+    def formfield(self, form_class=forms.MultipleChoiceField, **kwargs):
+        # Using super() won&#x27;t work because this would replace the form_class.
+        defaults = {
+            &#x27;required&#x27;: not self.blank,
+            &#x27;label&#x27;: capfirst(self.verbose_name),
+            &#x27;help_text&#x27;: self.help_text,
+            &#x27;choices&#x27;: self.get_choices(include_blank=False),
+        }
+        if self.has_default():
+            if callable(self.default):
+                defaults[&#x27;initial&#x27;] = self.default
+                defaults[&#x27;show_hidden_initial&#x27;] = True
+            else:
+                defaults[&#x27;initial&#x27;] = self.get_default()
+        defaults.update(kwargs)
+
+        return form_class(**defaults)
+
+    def validate(self, value, model_instance):
+        if isinstance(value, list):
+            valid_choices = [k for k, v in self.choices]
+            for choice in value:
+                if choice not in valid_choices:
+                    raise ValidationError(
+                        self.error_messages[&#x27;invalid_choice&#x27;] % choice)
+
+    def _get_display(field):
+        def _inner(self):
+            values = getattr(self, field.attname)
+            return &#x27;, &#x27;.join([force_unicode(
+                field.choices_dict.get(value, value),
+                strings_only=True
+            ) for value in values])
+        return _inner
+
+    def contribute_to_class(self, cls, name):
+        self.set_attributes_from_name(name)
+        self.model = cls
+        cls._meta.add_field(self)
+        self.choices_dict = dict(self.choices)
+        setattr(cls, &#x27;get_%s_display&#x27; % self.name, self._get_display())
+
+</pre>

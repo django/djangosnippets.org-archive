@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1330</title>
+<pre>from os import urandom
+from base64 import b64encode, b64decode
+from django.db import models
+from Crypto.Cipher import ARC4
+
+
+def get_value(name):
+    def f(self):
+        return Password.decrypt(getattr(self, &#x27;e_%s&#x27;%name))
+    return f
+    
+def set_value(name):
+    def f(self, value):
+        setattr(self, &#x27;e_%s&#x27;%name, Password.encrypt(value))
+    return f
+    
+
+class Password(models.Model):
+    SALT_SIZE = 8
+    
+    name = models.CharField(max_length=128)
+    slug = models.SlugField()
+    e_username = models.TextField(blank=True)
+    e_password = models.TextField(blank=True)
+    e_host = models.TextField(blank=True)
+    e_resource = models.TextField(blank=True)
+
+    @staticmethod
+    def encrypt(plaintext):
+        salt = urandom(Password.SALT_SIZE)
+        arc4 = ARC4.new(salt + settings.SECRET_KEY)
+        plaintext = &quot;%3d%s%s&quot; % (len(plaintext), plaintext, urandom(256-len(plaintext)))
+        return &quot;%s$%s&quot; % (b64encode(salt), b64encode(arc4.encrypt(plaintext)))
+        
+    @staticmethod
+    def decrypt(ciphertext):
+        salt, ciphertext = map(b64decode, ciphertext.split(&#x27;$&#x27;))
+        arc4 = ARC4.new(salt + settings.SECRET_KEY)
+        plaintext = arc4.decrypt(ciphertext)
+        return plaintext[3:3+int(plaintext[:3].strip())]
+    
+    def encrypted_property(name):
+        return property(get_value(name), set_value(name))    
+    
+
+    username = encrypted_property(&#x27;username&#x27;)
+    password = encrypted_property(&#x27;password&#x27;)
+    host = encrypted_property(&#x27;host&#x27;)
+    resource = encrypted_property(&#x27;resource&#x27;)</pre>

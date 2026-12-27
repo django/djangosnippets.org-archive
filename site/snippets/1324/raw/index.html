@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1324</title>
+<pre>import re
+
+from django.conf import settings
+
+
+DEFAULT_JS_TAG = &#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;%s&quot;&gt;&lt;/script&gt;&#x27;
+DEFAULT_CSS_TAG = &#x27;&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;%s&quot; /&gt;&#x27;
+DEFAULT_JS_DIR = &#x27;js&#x27;
+DEFAULT_CSS_DIR = &#x27;css&#x27;
+
+HEAD_BASE = getattr(settings, &#x27;HEAD_INCLUDE_BASE&#x27;, settings.MEDIA_URL)
+PREFIX_RE = getattr(settings, &#x27;HEAD_INCLUDE_PREFIX_RE&#x27;, &#x27;&lt;!-- *HEAD_&#x27;)
+SUFFIX_RE = getattr(settings, &#x27;HEAD_INCLUDE_SUFFIX_RE&#x27;, &#x27; *--&gt;&#x27;)
+TAGS = {&#x27;js&#x27;: getattr(settings, &#x27;HEAD_INCLUDE_JS_TAG&#x27;, DEFAULT_JS_TAG),
+		&#x27;css&#x27;: getattr(settings, &#x27;HEAD_INCLUDE_CSS_TAG&#x27;, DEFAULT_CSS_TAG)}
+PATHS = {&#x27;js&#x27;:&#x27;js/&#x27;, &#x27;css&#x27;:&#x27;css/&#x27;}
+
+HEAD_RE = re.compile(
+	r&#x27;%s(include|version|include_js|include_css|render) +([\s\S]*?)%s&#x27; % (PREFIX_RE, SUFFIX_RE))
+HEAD_INIT_RE = re.compile(
+	&#x27;%sinit%s&#x27; % (PREFIX_RE, SUFFIX_RE))
+
+class HeadLoader:
+
+	def __init__(self):
+		self._components = []
+		self._js_components = []
+		self._css_components = []
+
+	def add_component(self, new_component_name, component_type = &#x27;&#x27;):
+		if component_type == &#x27;js&#x27; and not new_component_name in self._js_components:
+			self._js_components.append(new_component_name)
+		elif component_type == &#x27;css&#x27; and not new_component_name in self._css_components:
+			self._css_components.append(new_component_name)
+		elif component_type == &#x27;&#x27; and not new_component_name in self._components:
+			self._components.append(new_component_name)
+
+	def render(self):
+		#self._components.reverse()
+		head = &#x27;&#x27;
+		head += &#x27;\n&#x27; + &#x27;\n&#x27;.join(self._render_component(component, &#x27;css&#x27;) for component in self._css_components)
+		head += &#x27;\n&#x27; + &#x27;\n&#x27;.join(self._render_component(component, &#x27;js&#x27;) for component in self._js_components)
+		head += &#x27;\n&#x27; + &#x27;\n&#x27;.join(self._render_component(component) for component in self._components)
+		
+		return head
+		
+
+	def _has_component(self, component_name):
+		return component_name in self._components
+
+	def _render_component(self, component_name, component_type = &#x27;&#x27;):
+		
+		if component_type == &#x27;&#x27;:
+			# check what sort of component this is - based on the file name either ending with .js or .css
+			last_three = component_name[-3:]
+			if last_three == &#x27;.js&#x27;:
+				component_type = &#x27;js&#x27;
+			elif last_three == &#x27;css&#x27;:
+				component_type = &#x27;css&#x27;
+			else:
+				# we don&#x27;t know what to do with anything else!
+				return &#x27;&lt;!-- HEAD - unknown compoent type : %s --&gt;&#x27; % component_name
+			
+		# check if we&#x27;ve got an absolute or external js or css file
+		if component_name[:7] == &#x27;http://&#x27; or component_name[:1] == &#x27;/&#x27;: 
+			return TAGS[component_type] % (component_name,)
+		else:
+			return TAGS[component_type] % (HEAD_BASE + PATHS[component_type] + component_name,)
+
+
+class HeadIncludeMiddleware(object):
+	def process_response(self, request, response):
+		components = []
+		js_components = []
+		css_components = []
+		extra_head = []
+		node = HeadLoader()
+		def collect(match):
+			cmd, data = match.groups()
+			if cmd == &#x27;include&#x27;:
+				components.extend(data.split())
+			elif cmd == &#x27;include_js&#x27;:
+				js_components.extend(data.split())
+			elif cmd == &#x27;include_css&#x27;:
+				css_components.extend(data.split())
+			elif cmd == &#x27;render&#x27;:
+				extra_head.append(data)
+			else:
+				return &#x27;&lt;!-- UNKNOWN COMMAND HEAD_%s --&gt;&#x27; % cmd
+			return &#x27;&#x27;
+		
+		content = HEAD_RE.sub(collect, response.content)
+		
+		for component in components:
+			node.add_component(component)
+		
+		for component in js_components:
+			node.add_component(component, &#x27;js&#x27;)
+			
+		for component in css_components:
+			node.add_component(component, &#x27;css&#x27;)
+	
+			
+		rendered = node.render() + &#x27;\n&#x27;.join(extra_head)
+		content = HEAD_INIT_RE.sub(rendered, content, 1)
+		response.content = HEAD_INIT_RE.sub(
+			&#x27;&lt;!-- WARNING: MULTIPLE HEAD_init STATEMENTS --&gt;&#x27;, content)
+			
+		return response
+		
+</pre>

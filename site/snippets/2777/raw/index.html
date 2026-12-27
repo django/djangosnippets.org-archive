@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2777</title>
+<pre>import hashlib
+
+from django.contrib.auth.hashers import BasePasswordHasher
+
+class DrupalPasswordHasher(BasePasswordHasher):
+    &quot;&quot;&quot;
+    &gt;&gt;&gt; h = DrupalPasswordHasher()
+    &gt;&gt;&gt; h.verify(&quot;password1234&quot;, &quot;$S$DeIZ1KTE.VzRvudZ5.xgOakipuMFrVyPmRdWTjAdYieWj27NMglI&quot;)
+    True
+    &quot;&quot;&quot;
+    
+    DRUPAL_HASH_COUNT = 15
+    DRUPAL_MIN_HASH_COUNT = 7
+    DRUPAL_MAX_HASH_COUNT = 30
+    DRUPAL_HASH_LENGTH = 55
+    _ITOA64 = &#x27;./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz&#x27;
+    
+    def verify(self, password, hashed_password):
+        setting = hashed_password[0:12]
+        
+        if setting[0] != &#x27;$&#x27; or setting[2] != &#x27;$&#x27;:
+            return False
+            
+        count_log2 = self._ITOA64.index(setting[3])
+        
+        if count_log2 &lt; self.DRUPAL_MIN_HASH_COUNT or count_log2 &gt; self.DRUPAL_MAX_HASH_COUNT:
+            return False
+  
+        salt = setting[4:4+8]
+        
+        if len(salt) != 8:
+            return False
+        
+        count = 2 ** count_log2
+           
+        pass_hash = hashlib.sha512(salt + password).digest()
+
+        for _ in range(count):
+            pass_hash = hashlib.sha512(pass_hash + password).digest()
+
+        hash_length = len(pass_hash)
+
+        output = setting + self._password_base64_encode(pass_hash, hash_length)
+        
+        if len(output) != 98:
+            return False
+        
+        return output[:self.DRUPAL_HASH_LENGTH] == hashed_password      
+
+
+    def _password_base64_encode(self, to_encode, count):
+        output = &#x27;&#x27;
+        i = 0
+        while True:
+            value = ord(to_encode[i])
+            
+            i += 1
+            
+            output = output + self._ITOA64[value &amp; 0x3f]
+            if i &lt; count:
+                value |= ord(to_encode[i]) &lt;&lt; 8
+            output = output + self._ITOA64[(value &gt;&gt; 6) &amp; 0x3f]
+    
+            if i &gt;= count:
+                break
+
+            i += 1
+    
+            if i &lt; count:
+                value |= ord(to_encode[i]) &lt;&lt; 16
+            
+            output = output + self._ITOA64[(value &gt;&gt; 12) &amp; 0x3f]
+    
+            if i &gt;= count:
+                break
+            
+            i += 1
+            
+            output = output + self._ITOA64[(value &gt;&gt; 18) &amp; 0x3f]
+            
+            if i &gt;= count:
+                break
+        
+        return output
+  
+if __name__ == &quot;__main__&quot;:
+    import doctest
+    doctest.testmod()
+</pre>

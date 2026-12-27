@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Model inheritance with content type and inheritance-aware manager</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Model inheritance with content type and inheritance-aware manager</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Model inheritance with content type and inheritance-aware manager</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/dan90/">dan90</a></dd>
+    <dt>Posted:</dt>
+    <dd>September 7, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/manager/">manager</a> <a href="/tags/inheritance/">inheritance</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>8 (after 8 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1034/download.txt" download="1034.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1034/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>inspired by crucialfelix's <a href="http://www.djangosnippets.org/snippets/1031/">inheritance hack</a>, which was a far better method of fetching a model's subclassed version from an instance than my own, i decided to bake his snippet in to my own inheritance hack, which i think benefits both. the result is a query set that returns subclassed instances per default. So - in the snippet's example, querying 
+<code>Meal.objects.all()[0]</code> will return a salad object, if that instance of Meal happens to be the parent of a Salad instance.</p>
+<p>To my mind this is closer to the 'intuitive' way for a query set on an inheriting model to behave.</p>
+<p><strong>Updated:</strong> added subclassing behaviour for the iterator access as well.</p>
+<p><strong>Updated:</strong> incorporated carljm's feedback on inheritance</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span>
+<span class="kn">from</span> <span class="nn">django.contrib.contenttypes.models</span> <span class="kn">import</span> <span class="n">ContentType</span>
+<span class="kn">from</span> <span class="nn">django.db.models.query</span> <span class="kn">import</span> <span class="n">QuerySet</span>
+
+<span class="k">class</span> <span class="nc">SubclassingQuerySet</span><span class="p">(</span><span class="n">QuerySet</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">__getitem__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="nb">super</span><span class="p">(</span><span class="n">SubclassingQuerySet</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__getitem__</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="p">:</span>
+            <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">as_leaf_class</span><span class="p">()</span>
+        <span class="k">else</span> <span class="p">:</span>
+            <span class="k">return</span> <span class="n">result</span>
+    <span class="k">def</span> <span class="nf">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">super</span><span class="p">(</span><span class="n">SubclassingQuerySet</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__iter__</span><span class="p">():</span>
+            <span class="k">yield</span> <span class="n">item</span><span class="o">.</span><span class="n">as_leaf_class</span><span class="p">()</span>
+
+<span class="k">class</span> <span class="nc">MealManager</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Manager</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">get_query_set</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">SubclassingQuerySet</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">)</span>
+
+<span class="k">class</span> <span class="nc">Meal</span> <span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span> <span class="p">:</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">TextField</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">content_type</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span><span class="n">ContentType</span><span class="p">,</span><span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span><span class="n">null</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+    <span class="n">objects</span> <span class="o">=</span> <span class="n">MealManager</span><span class="p">()</span>
+    
+    <span class="k">def</span> <span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">if</span><span class="p">(</span><span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">content_type</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">content_type</span> <span class="o">=</span> <span class="n">ContentType</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get_for_model</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">__class__</span><span class="p">)</span>
+            <span class="nb">super</span><span class="p">(</span><span class="n">Meal</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">as_leaf_class</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">content_type</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">content_type</span>
+        <span class="n">model</span> <span class="o">=</span> <span class="n">content_type</span><span class="o">.</span><span class="n">model_class</span><span class="p">()</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">model</span> <span class="o">==</span> <span class="n">Meal</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span>
+        <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    
+<span class="k">class</span> <span class="nc">Salad</span> <span class="p">(</span><span class="n">Meal</span><span class="p">)</span> <span class="p">:</span>
+    <span class="n">too_leafy</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">BooleanField</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+    <span class="n">objects</span> <span class="o">=</span> <span class="n">MealManager</span><span class="p">()</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1634" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/carljm/">carljm</a> (on February 5, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Good snippet.  Might want to be careful with its use, though; I wouldn't make it the only Manager available, as there are likely to be times you only need the parent class fields, and doesn't using SubclassingQueryset mean n+1 queries anytime you retrieve n objects?  Not very scale-friendly.</p>
+<p>My only other quibble is that it's bad practice to call self.save_base() directly; better to use super(Meal, self).save(<em>args, </em>*kwargs).  Because of some of the oddities of how super() works in Python (it doesn't actually call the parent class method, it calls the next method in the chain, which in certain diamond inheritance structures may not always be the parent class method), failing to use it can cause highly tricky bugs.</p>
+<p>If those two issues are resolved in some way, I'd give this a +1.</p>
+          <p class="px-2"><a href="#c1634">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1637" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/dan90/">dan90</a> (on February 5, 2009):</dt>
+          <dd class="px-2 pt-2"><p>good call on the save_base method, carljm - that's pure laziness when i copied the snippet rather than a dive into the dire world of inheritance-based errors, and is now fixed.</p>
+<p>The other point is interesting. I think that making a non-subclassing query set available should be optional. the models I have using this code include alternate managers, but I'm not sure this snippet in general should include them. the functionality case for being able to get at parent objects is weak. (the child object already includes all parent fields and the django ORM enforces naming conventions to keep it that way) I can imagine that you'd want to perhaps call a parent's object's methods without dealing with the subclass's inherited versions, but this use case seem rare, and it's not something that one can normally do in python so why in django?</p>
+<p>Your performance point though i think is a very good one - yes, this can be a expensive query, esp. if there are long inheritance chains, since it takes a time proportional to the depth of inheritance (although I wouldn't advise more than one level of inheritance without a very strong reason, personally, for other reasons...). Definitely there are cases when you want to get at just the fields of the parent object as a performance optimisation... I think in that case the developer needs to be aware that this manager is an "expensive" one and they may wish to provide as an alternative the django-default "cheap" one.</p>
+          <p class="px-2"><a href="#c1637">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1662" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/carljm/">carljm</a> (on February 16, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Looks good.  On the performance issue, I was more just thinking of a warning in a docstring (or even the snippet description).  And since the snippet includes usage demonstration, maybe demonstrating the inclusion of a "standard" queryset. </p>
+<p>What would be interesting is to explore writing a version of this that could pull down N objects of K different leaf types using only K+1 queries instead of N+1 (one query for the parent table and one for each leaf table, instead of one leaf query per object).</p>
+          <p class="px-2"><a href="#c1662">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1963" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/tug/">tug</a> (on June 16, 2009):</dt>
+          <dd class="px-2 pt-2"><p>I found a funny bug related to this snippet.</p>
+<p>If u use this snippet and try to «dumpdata», you'll did not find any data from parent model.</p>
+          <p class="px-2"><a href="#c1963">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2346" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/niran/">niran</a> (on December 14, 2009):</dt>
+          <dd class="px-2 pt-2"><p>This doesn't work for me when using <code>get()</code> to retrieve a single model. For example, <code>Meal.objects.get(name='Caesar Salad')</code> would return a <code>Meal</code> instead of a <code>Salad</code>. Changing <code>__iter__</code> to <code>iterator</code> fixes this, though I'm not entirely clear on the consequences of such a change.</p>
+          <p class="px-2"><a href="#c2346">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2347" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/niran/">niran</a> (on December 14, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Note that both instances of <code>__iter__</code> would need to be changed.</p>
+          <p class="px-2"><a href="#c2347">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3009" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Nagyman/">Nagyman</a> (on May 18, 2010):</dt>
+          <dd class="px-2 pt-2"><p>niran, after you call <code>get(..)</code>, you end up with an instance of your base class. So you need to subsequently call <code>as_leaf_class()</code> to get at the subclass.</p>
+<p>e.g. <code>Meal.objects.get(name='Ceasar Salad').as_leaf_class()</code></p>
+          <p class="px-2"><a href="#c3009">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3267" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/joejaz/">joejaz</a> (on September 15, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Correct me if I am wrong, but I think the super in the save method for Meal is indented too far.  I had problems editing my models in the admin until I "un-dented" this line. </p>
+          <p class="px-2"><a href="#c3267">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4325" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/redglyph/">redglyph</a> (on April 8, 2012):</dt>
+          <dd class="px-2 pt-2"><p>I confirm what joejaz said, the save is obviously indented one step too far (it is correct in crucialfelix's original snippet).</p>
+<p>So this should be like this (sorry for the bad code font used here):</p>
+<pre><code>from django.db import models
+from django.contrib.contenttypes.models import ContentType
+from django.db.models.query import QuerySet
+
+class SubclassingQuerySet(QuerySet):
+    def __getitem__(self, k):
+        result = super(SubclassingQuerySet, self).__getitem__(k)
+        if isinstance(result, models.Model) :
+            return result.as_leaf_class()
+        else :
+            return result
+    def __iter__(self):
+        for item in super(SubclassingQuerySet, self).__iter__():
+            yield item.as_leaf_class()
+
+class SubClassManager(models.Manager):
+    def get_query_set(self):
+        return SubclassingQuerySet(self.model)
+
+class InheritableModel(models.Model):
+    '''
+    Abstract base class for inherited models, more efficient than standard scheme.
+    Iterating through a base class inherited from InheritableModel directly yields the subclass elements.
+    '''
+    content_type = models.ForeignKey(ContentType, editable=False, null=True)
+    objects = SubClassManager()
+
+    def save(self, *args, **kwargs):
+        if(not self.content_type):
+            self.content_type = ContentType.objects.get_for_model(self.__class__)
+        super(InheritableModel, self).save(*args, **kwargs)
+
+    def as_leaf_class(self):
+        content_type = self.content_type
+        model = content_type.model_class()
+        if (model == InheritableModel):
+            return self
+        return model.objects.get(id=self.id)
+
+    class Meta:
+        abstract = True
+</code></pre>
+          <p class="px-2"><a href="#c4325">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4852" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/vdboor/">vdboor</a> (on May 19, 2013):</dt>
+          <dd class="px-2 pt-2"><p>Instead of using this snippet nowadays, I'd recommend looking at django-polymorphic. It supports model inheritance in a similar way and includes many other features including Django-admin integration :)</p>
+          <p class="px-2"><a href="#c4852">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

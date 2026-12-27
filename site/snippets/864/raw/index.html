@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 864</title>
+<pre># -*- coding: utf-8 -*-
+
+from django.db import models
+
+class Item(object):
+    def __init__(self, value, slug, display=None):
+        if not isinstance(value, int):
+            raise TypeError(&#x27;item value should be an integer, not %s&#x27; % value.__class__.__name__)
+        if not isinstance(slug, str):
+            raise TypeError(&#x27;item slug should be a string, not %s&#x27; % slug.__class__.__name__)
+        if display != None and not isinstance(display, (str)):
+            raise TypeError(&#x27;item slug should be a string, not %s&#x27; % display.__class__.__name__)
+        super(Item, self).__init__()
+        self.value = value
+        self.slug = slug
+        if display == None:
+            self.display = slug
+        else:
+            self.display = display
+        
+    def __str__(self):
+        return self.display
+    
+    def __repr__(self):
+        return &#x27;&lt;enum.Item: %s&gt;&#x27; % self.display
+    
+    def __eq__(self, other):
+        if isinstance(other, Item):
+            return self.value == other.value        
+        if isinstance(other, (int, str, unicode)):
+            try:
+                return self.value == int(other)
+            except ValueError:
+                return False        
+        return False
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+
+class Enumeration(object):
+    @classmethod
+    def from_value(cls, value):
+        for attr in cls.__dict__.values():
+            if isinstance(attr, Item) and attr.value == value:
+                return attr
+    
+    @classmethod
+    def from_slug(cls, slug):
+        for attr in cls.__dict__.values():
+            if isinstance(attr, Item) and attr.slug == slug:
+                return attr
+    
+    @classmethod
+    def get_items(cls):
+        items = filter(lambda attr: isinstance(attr, Item), cls.__dict__.values())
+        items.sort(lambda x, y: cmp(x.value, y.value))
+        return items
+
+    @classmethod
+    def get_choices(cls):
+        return [(item.value, item.display.capitalize()) for item in cls.get_items()]
+
+
+class EnumField(models.Field):
+    __metaclass__ = models.SubfieldBase
+
+    def __init__(self, enumeration, *args, **kwargs):
+        kwargs.setdefault(&#x27;choices&#x27;, enumeration.get_choices())
+        super(EnumField, self).__init__(*args, **kwargs)
+        self.enumeration = enumeration
+    
+    def get_internal_type(self):
+        return &#x27;IntegerField&#x27;
+
+    def to_python(self, value):
+        if value == None or value == &#x27;&#x27; or value == u&#x27;&#x27;:
+            return None
+        if isinstance(value, Item):
+            return value
+        if isinstance(value, int) or isinstance(value, str) or isinstance(value, unicode):
+            item = self.enumeration.from_value(int(value))
+            if item:
+                return item
+        
+        raise ValueError, &#x27;%s is not a valid value for the enum field&#x27; % value
+    
+    
+    def get_db_prep_save(self, value):
+        if value:
+            return value.value
+    
+    def get_db_prep_lookup(self, lookup_type, value):
+        def prepare(value):
+            if value == None:
+                return None
+            if isinstance(value, (int, str, unicode)):
+                try:
+                    return int(value)
+                except ValueError:
+                    raise ValueError(&#x27;invalid value for the enum field lookup: %r&#x27; % value)
+            if isinstance(value, Item):
+                return value.value
+        
+        if lookup_type == &#x27;exact&#x27;:
+            return [prepare(value)]
+        elif lookup_type == &#x27;in&#x27;:
+            return [prepare(v) for v in value]
+        elif lookup_type == &#x27;isnull&#x27;:
+            return []
+        else:
+            raise TypeError(&#x27;Lookup type %r not supported.&#x27; % lookup_type)
+
+#################
+#
+# tests/models.py
+#
+#################
+
+# -*- coding: utf-8 -*-
+
+from django.db import models
+from utils import enum
+
+class Animal(enum.Enumeration):
+    CAT = enum.Item(2, &#x27;cat&#x27;, &#x27;a cat&#x27;)
+    DOG = enum.Item(5, &#x27;dog&#x27;, &#x27;a dog&#x27;)
+
+class MyModel(models.Model):
+    animal = enum.EnumField(Animal)
+    
+    def __repr__(self):
+        return &#x27;&lt;MyModel: %s&gt;&#x27; % self.animal
+
+
+__test__ = {&#x27;API_TESTS&#x27;: &quot;&quot;&quot;
+&gt;&gt;&gt; model = MyModel()
+&gt;&gt;&gt; print model.animal
+None
+
+# The most straightforward way to assign a value is to use Item object
+&gt;&gt;&gt; model.animal = Animal.DOG
+&gt;&gt;&gt; model.animal
+&lt;enum.Item: a dog&gt;
+
+# But numeric value is also suitable
+&gt;&gt;&gt; model.animal = 2
+&gt;&gt;&gt; model.animal
+&lt;enum.Item: a cat&gt;
+
+# Even string representation of numeric value is suitable
+&gt;&gt;&gt; model.animal = &#x27;5&#x27;
+&gt;&gt;&gt; model.animal
+&lt;enum.Item: a dog&gt;
+
+# But if there no such numeric value, an exception will be raised
+&gt;&gt;&gt; model.animal = 28
+Traceback (most recent call last):
+    ...
+ValueError: 28 is not a valid value for the enum field
+
+# Empty string literal is valid and is equivalent to None value
+&gt;&gt;&gt; model.animal = &#x27;&#x27;
+&gt;&gt;&gt; print model.animal
+None
+
+# You can access to individual fields of an enum value easily
+&gt;&gt;&gt; model.animal = 2  #  its a cat
+&gt;&gt;&gt; model.animal.value
+2
+&gt;&gt;&gt; model.animal.slug  # useful to use within URLs
+&#x27;cat&#x27;
+&gt;&gt;&gt; model.animal.display  # useful for human-friendly display
+&#x27;a cat&#x27;
+
+
+# Lets test enum after save/restore from DB
+&gt;&gt;&gt; model.animal = Animal.CAT
+&gt;&gt;&gt; model.save()
+&gt;&gt;&gt; MyModel.objects.count()
+1
+&gt;&gt;&gt; model = MyModel.objects.all()[0]
+&gt;&gt;&gt; model.animal
+&lt;enum.Item: a cat&gt;
+
+# Test lookup routines
+&gt;&gt;&gt; MyModel.objects.filter(animal=Animal.CAT)
+[&lt;MyModel: a cat&gt;]
+&gt;&gt;&gt; MyModel.objects.filter(animal=2)
+[&lt;MyModel: a cat&gt;]
+&gt;&gt;&gt; MyModel.objects.filter(animal=&#x27;2&#x27;)
+[&lt;MyModel: a cat&gt;]
+&gt;&gt;&gt; MyModel.objects.filter(animal=28)
+[]
+&gt;&gt;&gt; MyModel.objects.filter(animal=&#x27;foo&#x27;)
+Traceback (most recent call last):
+    ...
+ValueError: invalid value for the enum field lookup: &#x27;foo&#x27;
+
+# &#x27;in&#x27; lookup also works
+&gt;&gt;&gt; MyModel.objects.filter(animal__in=(Animal.CAT, Animal.DOG))
+[&lt;MyModel: a cat&gt;]
+&gt;&gt;&gt; MyModel.objects.filter(animal__in=(Animal.DOG, 28, &#x27;34&#x27;))
+[]
+&gt;&gt;&gt; MyModel.objects.filter(animal__in=(1, 2, 3))
+[&lt;MyModel: a cat&gt;]
+
+#########################
+#   EnumField tests
+#########################
+
+# EnumField automatically creates choices. It uses capitalized display name
+# and sorts by value in ascending order
+&gt;&gt;&gt; field = enum.EnumField(Animal)
+&gt;&gt;&gt; field.choices
+[(2, &#x27;A cat&#x27;), (5, &#x27;A dog&#x27;)]
+
+#########################
+#   Item tests
+#########################
+
+# Item constructor takes at least 2 arguments: integer &#x27;value&#x27; and string &#x27;slug&#x27;
+&gt;&gt;&gt; item = enum.Item(3, &#x27;elephant&#x27;)
+&gt;&gt;&gt; item.value
+3
+&gt;&gt;&gt; item.slug
+&#x27;elephant&#x27;
+
+&gt;&gt;&gt; item = enum.Item(&#x27;3&#x27;, &#x27;elephant&#x27;)
+Traceback (most recent call last):
+    ...
+TypeError: item value should be an integer, not str
+
+&gt;&gt;&gt; item = enum.Item(3, 29010)
+Traceback (most recent call last):
+    ...
+TypeError: item slug should be a string, not int
+
+
+# Item takes optional third argument: &#x27;display&#x27;. It should be a string. If display is ommited
+# it takes value of slug
+&gt;&gt;&gt; item = enum.Item(3, &#x27;elephant&#x27;, &#x27;a big elephant&#x27;)
+&gt;&gt;&gt; item.display
+&#x27;a big elephant&#x27;
+&gt;&gt;&gt; item = enum.Item(3, &#x27;elephant&#x27;)
+&gt;&gt;&gt; item.display
+&#x27;elephant&#x27;
+
+&gt;&gt;&gt; item = enum.Item(3, &#x27;elephant&#x27;, 29010)
+Traceback (most recent call last):
+    ...
+TypeError: item slug should be a string, not int
+
+&quot;&quot;&quot;}</pre>

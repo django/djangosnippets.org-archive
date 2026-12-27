@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 380</title>
+<pre>from django.core.management import setup_environ
+from optparse import OptionParser
+import os
+import sys
+import textwrap
+import logging
+
+_PATH_TO_DJANGO_MANAGEMENT=&quot;../django/core/management&quot;
+
+try:
+    import settings # Assumed to be in the same directory.
+except ImportError:
+    sys.stderr.write(&quot;Error: Can&#x27;t find the file &#x27;settings.py&#x27; in the directory containing %r. It appears you&#x27;ve customized things.\nYou&#x27;ll have to run django-admin.py, passing it your settings module.\n(If the file settings.py does indeed exist, it&#x27;s causing an ImportError somehow.)\n&quot; % __file__)
+    sys.exit(1)
+
+_DJANGO_COMMANDS = {}
+
+def find_commands(path):
+    &quot;&quot;&quot;
+    Given a path to a management directory, return a list of all the command names 
+    that are available. Returns an empty list if no commands are defined.
+    &quot;&quot;&quot;
+    command_dir = os.path.join(path, &#x27;commands&#x27;)
+    try:
+        return [f[:-3] for f in os.listdir(command_dir) if not f.startswith(&#x27;_&#x27;) and f.endswith(&#x27;.py&#x27;)]
+    except OSError:
+        return []
+    
+def load_command_class(name, module=None):
+    &quot;&quot;&quot;
+    Given a command name, returns the Command class instance. Raises
+    Raises ImportError if a command module doesn&#x27;t exist, or AttributeError
+    if a command module doesn&#x27;t include .
+    &quot;&quot;&quot;
+    # Let any errors propogate.
+    if module:
+        return getattr(__import__(&#x27;%s.management.commands.%s&#x27; % (module, name), {}, {}, [&#x27;Command&#x27;]), &#x27;Command&#x27;)()
+    else:
+        return getattr(__import__(&#x27;django.core.management.commands.%s&#x27; % (name ), {}, {}, [&#x27;Command&#x27;]), &#x27;Command&#x27;)()
+
+def call_command(name, *args, **options):
+    &quot;&quot;&quot;
+    Calls the given command, with the given options and args/kwargs.
+    
+    This is the primary API you should use for calling specific commands.
+    
+    Some examples:
+        call_command(&#x27;syncdb&#x27;)
+        call_command(&#x27;shell&#x27;, plain=True)
+        call_command(&#x27;sqlall&#x27;, &#x27;myapp&#x27;)
+    &quot;&quot;&quot;
+    klass = getattr(__import__(_DJANGO_COMMANDS[name].__module__, {}, {}, [&#x27;Command&#x27;]), &#x27;Command&#x27;)()
+    return klass.execute(*args, **options)
+
+class ManagementUtility(object):
+    &quot;&quot;&quot;
+    Encapsulates the logic of the django-admin.py and manage.py utilities.
+
+    A ManagementUtility has a number of commands, which can be manipulated
+    by editing the self.commands dictionary.
+    &quot;&quot;&quot;
+    def __init__(self):
+        self.commands = self.default_commands()
+
+    def default_commands(self):
+        &quot;&quot;&quot;
+        Returns a dictionary of instances of all available Command classes.
+
+        This works by looking for and loading all Python modules in the
+        django.core.management.commands package.
+
+        The dictionary is in the format {name: command_instance}.
+        &quot;&quot;&quot;
+        command_dir = os.path.join(_PATH_TO_DJANGO_MANAGEMENT, &#x27;commands&#x27;)
+        names = [f[:-3] for f in os.listdir(command_dir) if not f.startswith(&#x27;_&#x27;) and f.endswith(&#x27;.py&#x27;)]
+        commands = dict([(name, load_command_class(name)) for name in names])
+        _DJANGO_COMMANDS = commands
+        return commands
+
+class ProjectManagementUtility(ManagementUtility):
+    &quot;&quot;&quot;
+    Encapsulates the logic of the django-admin.py and manage.py utilities.
+
+    A ManagementUtility has a number of commands, which can be manipulated
+    by editing the self.commands dictionary.
+    &quot;&quot;&quot;
+    def __init__(self):
+        self.commands = {}
+        self.commands = self.default_commands()
+
+    def default_commands(self):
+        &quot;&quot;&quot;
+        Returns a dictionary of instances of all available Command classes.
+
+        This works by looking for and loading all Python modules in the
+        django.core.management.commands package. It also looks for a
+        management.commands package in each installed application -- if
+        a commands package exists, it loads all commands in that application.
+
+        The dictionary is in the format {name: command_instance}.
+        &quot;&quot;&quot;
+        from django.db import models
+        
+        # Base command set 
+        #commands = super(ProjectManagementUtility, self).default_commands() 
+        commands = {}
+
+        # Get commands from all installed apps
+        for app in models.get_apps():
+            try:
+                app_name = &#x27;.&#x27;.join(app.__name__.split(&#x27;.&#x27;)[:-1])
+                path = os.path.join(os.path.dirname(app.__file__),&#x27;management&#x27;)
+                commands.update(dict([(name, load_command_class(name, app_name)) for name in find_commands(path)]))
+            except AttributeError:
+                sys.stderr.write(&quot;Management command &#x27;%s&#x27; in application &#x27;%s&#x27; doesn&#x27;t contain a Command instance.\n&quot; % (name, app_name))
+                sys.exit(1)
+                
+        _DJANGO_COMMANDS = commands
+        return commands
+
+    def usage(self):
+        &quot;&quot;&quot;
+        Returns a usage string, for use with optparse.
+
+        The string doesn&#x27;t include the options (e.g., &quot;--verbose&quot;), because
+        optparse puts those in automatically.
+        &quot;&quot;&quot;
+        usage = [&quot;%prog command [options]\nactions:&quot;]
+        commands = self.commands.items()
+        commands.sort()
+        for name, cmd in commands:
+            usage.append(&#x27;  %s %s&#x27; % (name, cmd.args))
+            usage.extend(textwrap.wrap(cmd.help, initial_indent=&#x27;    &#x27;, subsequent_indent=&#x27;    &#x27;))
+            usage.append(&#x27;&#x27;)
+        return &#x27;\n&#x27;.join(usage[:-1]) # Cut off the last list element, an empty space.
+
+    def execute(self, argv=None):
+        &quot;&quot;&quot;
+        Parses the given argv from the command line, determines which command
+        to run and runs the command.
+        &quot;&quot;&quot;
+        
+        if argv is None:
+            argv = sys.argv
+
+        parser = OptionParser(usage=self.usage())
+        
+        parser.add_option(&quot;--log&quot;,
+                    action=&quot;store&quot;, type=&quot;string&quot;, dest=&quot;logfile&quot;, default=None, help=&quot;Log messages to a file.&quot;),
+        parser.add_option(&#x27;--settings&#x27;,
+            help=&#x27;The Python path to a settings module, e.g. &quot;myproject.settings.main&quot;. If this isn\&#x27;t provided, the DJANGO_SETTINGS_MODULE environment variable will be used.&#x27;)
+        parser.add_option(&#x27;--pythonpath&#x27;,
+            help=&#x27;A directory to add to the Python path, e.g. &quot;/home/djangoprojects/myproject&quot;.&#x27;)
+        parser.add_option(&#x27;--format&#x27;, default=&#x27;json&#x27;, dest=&#x27;format&#x27;,
+            help=&#x27;Specifies the output serialization format for fixtures&#x27;)
+        parser.add_option(&#x27;--indent&#x27;, default=None, dest=&#x27;indent&#x27;,
+            type=&#x27;int&#x27;, help=&#x27;Specifies the indent level to use when pretty-printing output&#x27;)
+        parser.add_option(&#x27;--verbosity&#x27;, action=&#x27;store&#x27;, dest=&#x27;verbosity&#x27;, default=&#x27;1&#x27;,
+            type=&#x27;choice&#x27;, choices=[&#x27;0&#x27;, &#x27;1&#x27;, &#x27;2&#x27;],
+            help=&#x27;Verbosity level; 0=minimal output, 1=normal output, 2=all output&#x27;)
+        options, args = parser.parse_args(argv[1:])
+
+        # If the &#x27;settings&#x27; or &#x27;pythonpath&#x27; options were submitted, activate those.
+        if options.settings:
+            os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = options.settings
+        if options.pythonpath:
+            sys.path.insert(0, options.pythonpath)
+            
+        # Set logging
+        level = logging.INFO
+        i = 0
+        while i &lt; int(options.verbosity):
+            level -= 10
+            i += 1
+    
+        logging.basicConfig(level=level,
+                        format=&#x27;%(asctime)s | %(levelname)s | %(message)s&#x27;,
+                        datefmt=&#x27;%d-%m %H:%M&#x27;,
+                        filename=options.logfile,
+                        filemode=&#x27;w+&#x27;)
+        
+        try:
+            command_name = args[0]
+        except IndexError:
+            sys.stderr.write(&quot;Type &#x27;%s --help&#x27; for usage.\n&quot; % os.path.basename(argv[0]))
+            sys.exit(1)
+        try:
+            command = self.commands[command_name]
+        except KeyError:
+            sys.stderr.write(&quot;Unknown command: %r\nType &#x27;%s --help&#x27; for usage.\n&quot; % (command_name, os.path.basename(argv[0])))
+            sys.exit(1)
+        command.execute(*args[1:], **options.__dict__)
+        
+
+def execute_from_custom_command_line(settings_mod, argv=None):
+    &quot;&quot;&quot;
+    A simple method that runs a ManagementUtility.
+    &quot;&quot;&quot;
+    setup_environ(settings_mod)
+    utility = ProjectManagementUtility()
+    utility.execute(argv)
+
+if __name__ == &quot;__main__&quot;:
+    execute_from_custom_command_line(settings)</pre>

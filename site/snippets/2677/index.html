@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Create permissions for proxy models</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Create permissions for proxy models</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Create permissions for proxy models</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/charettes/">charettes</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 6, 2012</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.3</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/admin/">admin</a> <a href="/tags/permission/">permission</a> <a href="/tags/proxy/">proxy</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2677/download.txt" download="2677.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2677/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Until [#11154] is fixed, django won't create permissions for proxy models for you as it does with other models, even the one you define using the <a href="https://docs.djangoproject.com/en/dev/ref/models/options/#django.db.models.Options.permissions"><code>permissions</code> option</a> on your models.</p>
+<p>This snippet will make sure all permissions are create for proxy models. Just make sure this code gets loaded after the <code>update_contenttypes</code> handler is registered for the <code>post_syncdb</code> signal. Putting this code in one of your <code>INSTALLED_APPS' after</code>django.contrib.contenttypes' should do it.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">import</span> <span class="nn">sys</span>
+
+<span class="kn">from</span> <span class="nn">django.contrib.auth.management</span> <span class="kn">import</span> <span class="n">_get_all_permissions</span>
+<span class="kn">from</span> <span class="nn">django.contrib.auth.models</span> <span class="kn">import</span> <span class="n">Permission</span>
+<span class="kn">from</span> <span class="nn">django.contrib.contenttypes.management</span> <span class="kn">import</span> <span class="n">update_contenttypes</span>
+<span class="kn">from</span> <span class="nn">django.contrib.contenttypes.models</span> <span class="kn">import</span> <span class="n">ContentType</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span>
+        
+<span class="k">def</span> <span class="nf">create_proxy_permissions</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">created_models</span><span class="p">,</span> <span class="n">verbosity</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Creates permissions for proxy models which are not created automatically</span>
+<span class="sd">        by `django.contrib.auth.management.create_permissions`.</span>
+<span class="sd">        see https://code.djangoproject.com/ticket/11154</span>
+<span class="sd">        This method is inspired by `django.contrib.auth.managment.create_permissions`.</span>
+<span class="sd">        </span>
+<span class="sd">        Since we can&#39;t rely on `get_for_model&#39; we must fallback to `get_by_natural_key`.</span>
+<span class="sd">        However, this method doesn&#39;t automatically create missing `ContentType` so</span>
+<span class="sd">        we must ensure all the model&#39;s `ContentType` are created before running this method.</span>
+<span class="sd">        We do so by unregistering the `update_contenttypes` `post_syncdb` signal and calling</span>
+<span class="sd">        it in here just before doing everything.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">update_contenttypes</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">created_models</span><span class="p">,</span> <span class="n">verbosity</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="n">app_models</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">get_models</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+    <span class="c"># This will hold the permissions we&#39;re looking for as</span>
+    <span class="c"># (content_type, (codename, name))</span>
+    <span class="n">searched_perms</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
+    <span class="c"># The codenames and ctypes that should exist.</span>
+    <span class="n">ctypes</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="n">app_models</span><span class="p">:</span>
+        <span class="n">opts</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_meta</span>
+        <span class="k">if</span> <span class="n">opts</span><span class="o">.</span><span class="n">proxy</span><span class="p">:</span>
+            <span class="c"># We can&#39;t use `get_for_model` here since it doesn&#39;t return </span>
+            <span class="c"># the correct `ContentType` for proxy models.</span>
+            <span class="c"># see https://code.djangoproject.com/ticket/17648</span>
+            <span class="n">app_label</span><span class="p">,</span> <span class="n">model</span> <span class="o">=</span> <span class="n">opts</span><span class="o">.</span><span class="n">app_label</span><span class="p">,</span> <span class="n">opts</span><span class="o">.</span><span class="n">object_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+            <span class="n">ctype</span> <span class="o">=</span> <span class="n">ContentType</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get_by_natural_key</span><span class="p">(</span><span class="n">app_label</span><span class="p">,</span> <span class="n">model</span><span class="p">)</span>
+            <span class="n">ctypes</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ctype</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">perm</span> <span class="ow">in</span> <span class="n">_get_all_permissions</span><span class="p">(</span><span class="n">opts</span><span class="p">):</span>
+                <span class="n">searched_perms</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">ctype</span><span class="p">,</span> <span class="n">perm</span><span class="p">))</span>
+    
+    <span class="c"># Find all the Permissions that have a content_type for a model we&#39;re</span>
+    <span class="c"># looking for. We don&#39;t need to check for codenames since we already have</span>
+    <span class="c"># a list of the ones we&#39;re going to create.</span>
+    <span class="n">all_perms</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">Permission</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span>
+        <span class="n">content_type__in</span><span class="o">=</span><span class="n">ctypes</span><span class="p">,</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span>
+        <span class="s">&quot;content_type&quot;</span><span class="p">,</span> <span class="s">&quot;codename&quot;</span>
+    <span class="p">))</span>
+    
+    <span class="n">objs</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">Permission</span><span class="p">(</span><span class="n">codename</span><span class="o">=</span><span class="n">codename</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">content_type</span><span class="o">=</span><span class="n">ctype</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">ctype</span><span class="p">,</span> <span class="p">(</span><span class="n">codename</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="ow">in</span> <span class="n">searched_perms</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">ctype</span><span class="o">.</span><span class="n">pk</span><span class="p">,</span> <span class="n">codename</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">all_perms</span>
+    <span class="p">]</span>
+    <span class="n">Permission</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">bulk_create</span><span class="p">(</span><span class="n">objs</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">verbosity</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">objs</span><span class="p">:</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s">&quot;Adding permission &#39;</span><span class="si">%s</span><span class="s">&#39;&quot;</span> <span class="o">%</span> <span class="n">obj</span><span class="p">)</span>
+            
+<span class="n">models</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">post_syncdb</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">create_proxy_permissions</span><span class="p">)</span>
+<span class="c"># see `create_proxy_permissions` docstring to understand why we unregister</span>
+<span class="c"># this signal handler.</span>
+<span class="n">models</span><span class="o">.</span><span class="n">signals</span><span class="o">.</span><span class="n">post_syncdb</span><span class="o">.</span><span class="n">disconnect</span><span class="p">(</span><span class="n">update_contenttypes</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4260" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/dkdndes/">dkdndes</a> (on March 1, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Hi,</p>
+<p>I get in create_proxy_permissions
+    Permission.objects.bulk_create(objs)
+AttributeError: 'PermissionManager' object has no attribute 'bulk_create'</p>
+<p>Any idea?</p>
+<p>Regards,</p>
+<p>Peter</p>
+          <p class="px-2"><a href="#c4260">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4263" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/vbretsch/">vbretsch</a> (on March 2, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Hi Charettes,</p>
+<p>i get the same error message 'dkdndes' described, when running a sync db command on a totally clean database.</p>
+<p>Django code version is: (1, 3, 0, 'final', 0).</p>
+<p>Am i doing something wrong?</p>
+<p>Best regards,
+Volker</p>
+          <p class="px-2"><a href="#c4263">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4268" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Nagyman/">Nagyman</a> (on March 5, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Unfortunately, bulk_create is new in the development version (1.4)</p>
+          <p class="px-2"><a href="#c4268">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c5430" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/fspegni/">fspegni</a> (on September 21, 2013):</dt>
+          <dd class="px-2 pt-2"><p>Hi,</p>
+<p>thanks for the useful snippet. I had to make 2 small modifications:</p>
+<pre><code>line 38:
+    for perm in _get_all_permissions(opts, ctype):
+
+line 30:
+    app_models = django.db.models.get_models(app)
+</code></pre>
+<p>(in order to make the modified line 23 to work, I had to import django). Actually I don't know why your line 23 didn't work for me, but it raised me an exception like:</p>
+<p>AttributeError: 'module' object has no attribute 'get_models'</p>
+<p>to verify, in a django shell i run:</p>
+<pre><code>$ from django.db import models
+$ models.get_models("foo")
+</code></pre>
+<p>and it executed it. nevertheless, the problem at line 38 seems a real bug (in django 1.5.1)</p>
+<p>thanks again</p>
+          <p class="px-2"><a href="#c5430">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2451</title>
+<pre># Dictionary Helper Models
+
+class Dictionary(models.Model):
+    &quot;&quot;&quot;A model that represents a dictionary. This model implements most of the dictionary interface,
+    allowing it to be used like a python dictionary.
+
+    &quot;&quot;&quot;
+    name = models.CharField(max_length=255)
+
+    @staticmethod
+    def getDict(name):
+        &quot;&quot;&quot;Get the Dictionary of the given name.
+
+        &quot;&quot;&quot;
+        df = Dictionary.objects.select_related().get(name=name)
+
+        return df
+
+    def __getitem__(self, key):
+        &quot;&quot;&quot;Returns the value of the selected key.
+
+        &quot;&quot;&quot;
+        return self.keyvaluepair_set.get(key=key).value
+
+    def __setitem__(self, key, value):
+        &quot;&quot;&quot;Sets the value of the given key in the Dictionary.
+
+        &quot;&quot;&quot;
+        try:
+            kvp = self.keyvaluepair_set.get(key=key)
+
+        except KeyValuePair.DoesNotExist:
+            KeyValuePair.objects.create(container=self, key=key, value=value)
+
+        else:
+            kvp.value = value
+            kvp.save()
+
+    def __delitem__(self, key):
+        &quot;&quot;&quot;Removed the given key from the Dictionary.
+
+        &quot;&quot;&quot;
+        try:
+            kvp = self.keyvaluepair_set.get(key=key)
+
+        except KeyValuePair.DoesNotExist:
+            raise KeyError
+
+        else:
+            kvp.delete()
+
+    def __len__(self):
+        &quot;&quot;&quot;Returns the length of this Dictionary.
+
+        &quot;&quot;&quot;
+        return self.keyvaluepair_set.count()
+
+    def iterkeys(self):
+        &quot;&quot;&quot;Returns an iterator for the keys of this Dictionary.
+
+        &quot;&quot;&quot;
+        return iter(kvp.key for kvp in self.keyvaluepair_set.all())
+
+    def itervalues(self):
+        &quot;&quot;&quot;Returns an iterator for the keys of this Dictionary.
+
+        &quot;&quot;&quot;
+        return iter(kvp.value for kvp in self.keyvaluepair_set.all())
+
+    __iter__ = iterkeys
+
+    def iteritems(self):
+        &quot;&quot;&quot;Returns an iterator over the tuples of this Dictionary.
+
+        &quot;&quot;&quot;
+        return iter((kvp.key, kvp.value) for kvp in self.keyvaluepair_set.all())
+
+    def keys(self):
+        &quot;&quot;&quot;Returns all keys in this Dictionary as a list.
+
+        &quot;&quot;&quot;
+        return [kvp.key for kvp in self.keyvaluepair_set.all()]
+
+    def values(self):
+        &quot;&quot;&quot;Returns all values in this Dictionary as a list.
+
+        &quot;&quot;&quot;
+        return [kvp.value for kvp in self.keyvaluepair_set.all()]
+
+    def items(self):
+        &quot;&quot;&quot;Get a list of tuples of key, value for the items in this Dictionary.
+        This is modeled after dict.items().
+
+        &quot;&quot;&quot;
+        return [(kvp.key, kvp.value) for kvp in self.keyvaluepair_set.all()]
+
+    def get(self, key, default=None):
+        &quot;&quot;&quot;Gets the given key from the Dictionary. If the key does not exist, it
+        returns default.
+
+        &quot;&quot;&quot;
+        try:
+            return self[key]
+
+        except KeyError:
+            return default
+
+    def has_key(self, key):
+        &quot;&quot;&quot;Returns true if the Dictionary has the given key, false if not.
+
+        &quot;&quot;&quot;
+        return self.contains(key)
+
+    def contains(self, key):
+        &quot;&quot;&quot;Returns true if the Dictionary has the given key, false if not.
+
+        &quot;&quot;&quot;
+        try:
+            self.keyvaluepair_set.get(key=key)
+            return True
+
+        except KeyValuePair.DoesNotExist:
+            return False
+
+    def clear(self):
+        &quot;&quot;&quot;Deletes all keys in the Dictionary.
+
+        &quot;&quot;&quot;
+        self.keyvaluepair_set.all().delete()
+
+    def __unicode__(self):
+        &quot;&quot;&quot;Returns a unicode representation of the Dictionary.
+
+        &quot;&quot;&quot;
+        return unicode(self.asPyDict())
+
+    def asPyDict(self):
+        &quot;&quot;&quot;Get a python dictionary that represents this Dictionary object.
+        This object is read-only.
+
+        &quot;&quot;&quot;
+        fieldDict = dict()
+
+        for kvp in self.keyvaluepair_set.all():
+            fieldDict[kvp.key] = kvp.value
+
+        return fieldDict
+
+
+class KeyValuePair(models.Model):
+    &quot;&quot;&quot;A Key-Value pair with a pointer to the Dictionary that owns it.
+
+    &quot;&quot;&quot;
+    container = models.ForeignKey(Dictionary, db_index=True)
+    key = models.CharField(max_length=240, db_index=True)
+    value = models.CharField(max_length=240, db_index=True)</pre>

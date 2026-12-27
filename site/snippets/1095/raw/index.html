@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1095</title>
+<pre>from django.db import models
+from django import forms
+from django.conf import settings
+import binascii
+import random
+import string
+
+class EncryptedString(str):
+    &quot;&quot;&quot;A subclass of string so it can be told whether a string is
+       encrypted or not (if the object is an instance of this class
+       then it must [well, should] be encrypted).&quot;&quot;&quot;
+    pass
+
+class BaseEncryptedField(models.Field):
+    def __init__(self, *args, **kwargs):
+        cipher = kwargs.pop(&#x27;cipher&#x27;, &#x27;AES&#x27;)
+        imp = __import__(&#x27;Crypto.Cipher&#x27;, globals(), locals(), [cipher], -1)
+        self.cipher = getattr(imp, cipher).new(settings.SECRET_KEY[:32])
+        models.Field.__init__(self, *args, **kwargs)
+        
+    def to_python(self, value):
+        #values should always be encrypted no matter what!
+        #raise an error if tthings may have been tampered with
+        return self.cipher.decrypt(binascii.a2b_hex(str(value))).split(&#x27;\0&#x27;)[0]
+    
+    def get_db_prep_value(self, value):
+        if value is not None and not isinstance(value, EncryptedString):
+            padding  = self.cipher.block_size - len(value) % self.cipher.block_size
+            if padding and padding &lt; self.cipher.block_size:
+                value += &quot;\0&quot; + &#x27;&#x27;.join([random.choice(string.printable) for index in range(padding-1)])
+            value = EncryptedString(binascii.b2a_hex(self.cipher.encrypt(value)))
+        return value
+
+class EncryptedTextField(BaseEncryptedField):
+    __metaclass__ = models.SubfieldBase
+
+    def get_internal_type(self): 
+        return &#x27;TextField&#x27;
+    
+    def formfield(self, **kwargs):
+        defaults = {&#x27;widget&#x27;: forms.Textarea}
+        defaults.update(kwargs)
+        return super(EncryptedTextField, self).formfield(**defaults)
+
+class EncryptedCharField(BaseEncryptedField):
+    __metaclass__ = models.SubfieldBase
+
+    def get_internal_type(self):
+        return &quot;CharField&quot;
+    
+    def formfield(self, **kwargs):
+        defaults = {&#x27;max_length&#x27;: self.max_length}
+        defaults.update(kwargs)
+        return super(EncryptedCharField, self).formfield(**defaults)</pre>

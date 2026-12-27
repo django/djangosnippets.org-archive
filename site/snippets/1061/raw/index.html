@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1061</title>
+<pre>from django.http import HttpResponse
+from django.conf import settings
+from jinja2 import PackageLoader, Environment, ChoiceLoader, FileSystemLoader
+import os
+from django.core.urlresolvers import get_callable
+from djangotags import *
+from django.utils import translation
+from django.utils.thread_support import currentThread
+
+global env
+
+# Setup template loaders
+
+loader_array = []
+for pth in getattr(settings, &#x27;TEMPLATE_DIRS&#x27;, ()):
+    loader_array.append(FileSystemLoader(pth))
+
+for app in settings.INSTALLED_APPS:
+    loader_array.append(PackageLoader(app))
+
+# Setup environment
+
+default_mimetype = getattr(settings, &#x27;DEFAULT_CONTENT_TYPE&#x27;)
+
+global_exts = getattr(settings, &#x27;JINJA_EXTS&#x27;, ())
+
+env = Environment(extensions=global_exts, loader=ChoiceLoader(loader_array))
+
+if &#x27;jinja2.ext.i18n&#x27; in global_exts:
+    env.install_gettext_translations(translation)
+
+# Add user Globals, Filters, Tests
+global_imports = getattr(settings, &#x27;JINJA_GLOBALS&#x27;, ())
+for imp in global_imports:
+    method = get_callable(imp)
+    method_name = getattr(method,&#x27;jinja_name&#x27;,None)
+    if not method_name == None:
+        env.globals[method_name] = method
+    else:
+        env.globals[method.__name__] = method
+
+global_filters = getattr(settings, &#x27;JINJA_FILTERS&#x27;, ())
+for imp in global_filters:
+    method = get_callable(imp)
+    method_name = getattr(method,&#x27;jinja_name&#x27;,None)
+    if not method_name == None:
+        env.filters[method_name] = method
+    else:
+        env.filters[method.__name__] = method
+
+global_tests = getattr(settings, &#x27;JINJA_TESTS&#x27;, ())
+for imp in global_tests:
+    method = get_callable(imp)
+    method_name = getattr(method,&#x27;jinja_name&#x27;,None)
+    if not method_name == None:
+        env.tests[method_name] = method
+    else:
+        env.tests[method.__name__] = method
+
+
+def render_to_string(filename, context={}):
+    template = env.get_template(filename)
+    rendered = template.render(**context)
+    return rendered
+
+def render_to_response(filename, context={},mimetype=default_mimetype, request = None):
+    if request:
+        context[&#x27;request&#x27;] = request
+    rendered = render_to_string(filename, context)
+    return HttpResponse(rendered,mimetype=mimetype)
+</pre>

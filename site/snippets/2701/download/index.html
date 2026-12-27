@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2701</title>
+<pre>from django import forms
+from django.forms import fields
+from django.db import models
+from django.db.models import permalink
+from django.conf import settings
+import re, datetime
+
+from couchdbkit.ext.django.schema import *
+from couchdbkit.ext.django.forms import *
+from couchdbkit.exceptions import ResourceNotFound
+
+from django.utils.translation import gettext_lazy as _
+
+MARKUP_LANGUAGE = getattr(settings, &#x27;MARKUP_LANGUAGE&#x27;, None)
+
+def markup(text, small_headings=False, no_follow=True, escape=False,
+           scale_headings=True):
+    &quot;&quot;&quot;Markup text using the markup language specified in the settings.
+    &quot;&quot;&quot;
+    if MARKUP_LANGUAGE == &#x27;markdown&#x27;:
+        import markdown
+        safe_mode = &#x27;escape&#x27; if escape else None
+        try:
+            import pygments
+            options = [&#x27;codehilite&#x27;, &#x27;extra&#x27;, &#x27;toc&#x27;]
+            if scale_headings:
+                options.append(&#x27;headerid(level=3, forceid=False)&#x27;)
+            text = markdown.markdown(text, options, safe_mode=safe_mode)
+
+        except ImportError:
+            options = [&#x27;extra&#x27;, &#x27;toc&#x27;]
+            if scale_headings:
+                options.append(&#x27;headerid(level=3, forceid=False)&#x27;)
+            text = markdown.markdown(text, options, safe_mode=safe_mode)
+
+    if small_headings:
+        text = re.sub(&#x27;&lt;(/?h)[1-6]&#x27;, &#x27;&lt;\g&lt;1&gt;5&#x27;, text)
+
+    if no_follow:
+        text = re.sub(&#x27;&lt;a (?![^&gt;]*nofollow)&#x27;, &#x27;&lt;a rel=&quot;nofollow&quot; &#x27;, text)
+
+    return text
+
+class MailArchive(Document):
+    head_to = StringProperty()
+    head_from = StringProperty()
+    head_subject = StringProperty()
+    head_date = StringProperty()
+    message_id = StringProperty()
+    header = StringProperty()
+    body = StringProperty()
+    body_text = StringProperty()
+    body_html = StringProperty()
+    flag = StringProperty()
+    publish_date = DateTimeProperty(required=True, default=datetime.datetime.now)
+    is_admin = BooleanProperty(required=True, default=True)    
+    is_superuser = BooleanProperty(required=True, default=True)
+    # _attachments = ListProperty(required=False, default=None)
+
+    def save(self):
+        super(MailArchive, self).save()
+
+    def save_docs(self):
+        super(MailArchive, self).save_docs()
+
+    def delete(self):
+        super(MailArchive, self).delete()
+
+    class Meta:
+        ordering = [&#x27;publish_date&#x27;]
+        app_label = &quot;mailreactor&quot;
+
+    def __unicode__(self):
+        return self.header
+
+    def _get_id(self):
+        return self._id
+
+    id = property(_get_id)
+
+    @classmethod
+    def get_email(self, id):
+        param = {&quot;key&quot;: id}      
+        design = MailArchive._meta.app_label
+        r = MailArchive.view(&#x27;%s/%s-email_by_id&#x27; % (design, design),
+                     include_docs=True,
+                     **param).first()
+        if r:
+            return r
+        return None 
+
+    @classmethod
+    def all_mails(self, limit=10000000000, descending=True, reduce=True):
+        param = {&quot;limit&quot;: limit}
+        design = MailArchive._meta.app_label
+        r = MailArchive.view(&#x27;%s/%s-all&#x27; % (design, design),
+                include_docs=True,
+                descending=True,
+                reduce=False,
+                limit=limit
+            )
+        if r:
+            return r.iterator()
+        return None
+
+    @classmethod
+    def count(self):
+        design = MailArchive._meta.app_label
+        r = MailArchive.view(&#x27;%s/%s-all&#x27; % (design, design),
+                reduce=True,
+            )
+        if r:
+            return r.first()[&#x27;value&#x27;]
+        return &#x27;0&#x27;</pre>

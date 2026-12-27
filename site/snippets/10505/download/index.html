@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10505</title>
+<pre># -*- coding: utf-8 -*-
+from __future__ import unicode_literals
+import inspect
+
+from django.http import HttpRequest
+from django.utils import six
+
+
+def inject_request(func):
+	argspec = inspect.getargspec(func)
+	assert &#x27;request&#x27; in argspec.args, &quot;There must be a &#x27;request&#x27; argument in the function.&quot;
+	index = argspec.args.index(&#x27;request&#x27;)
+	assert index in [0, 1], &quot;The &#x27;request&#x27; argument must be, at most, the second positional argument.&quot;
+	assert len(argspec.args) - len(argspec.defaults or []) == index, &quot;All arguments after (and including) &#x27;request&#x27; must have default values.&quot;
+	def wrapper(*args, **kwargs):
+		request = None
+		frame = inspect.currentframe().f_back
+		while frame and not request:
+			for v_name, v_object in six.iteritems(frame.f_locals):
+				if isinstance(v_object, HttpRequest):
+					request = v_object
+					break
+			frame = frame.f_back
+		if request:
+			kwargs.setdefault(&#x27;request&#x27;, request)
+		return func(*args, **kwargs)
+	return wrapper</pre>

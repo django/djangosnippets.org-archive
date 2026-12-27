@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1068</title>
+<pre>from django.core.management.base import BaseCommand, CommandError
+from django.conf import settings
+from optparse import make_option
+import os
+import sys
+import glob
+import shutil
+try:
+    set
+except NameError:
+    from sets import Set as set # Python 2.3 fallback
+
+
+class Command(BaseCommand):
+    media_dirs = [&#x27;media&#x27;]
+    ignore_apps = [&#x27;django.contrib.admin&#x27;]
+    exclude = [&#x27;CVS&#x27;, &#x27;.*&#x27;, &#x27;*~&#x27;]
+    option_list = BaseCommand.option_list + (
+        make_option(&#x27;--media-root&#x27;, default=settings.MEDIA_ROOT, dest=&#x27;media_root&#x27;, metavar=&#x27;DIR&#x27;,
+            help=&quot;Specifies the root directory in which to collect media files.&quot;),
+        make_option(&#x27;-n&#x27;, &#x27;--dry-run&#x27;, action=&#x27;store_true&#x27;, dest=&#x27;dry_run&#x27;,
+            help=&quot;Do everything except modify the filesystem.&quot;),
+        make_option(&#x27;-d&#x27;, &#x27;--dir&#x27;, action=&#x27;append&#x27;, default=media_dirs, dest=&#x27;media_dirs&#x27;, metavar=&#x27;NAME&#x27;,
+            help=&quot;Specifies the name of the media directory to look for in each app.&quot;),
+        make_option(&#x27;-e&#x27;, &#x27;--exclude&#x27;, action=&#x27;append&#x27;, default=exclude, dest=&#x27;exclude&#x27;, metavar=&#x27;PATTERNS&#x27;,
+            help=&quot;A space-delimited list of glob-style patterns to ignore. Use multiple times to add more.&quot;),
+        make_option(&#x27;-l&#x27;, &#x27;--link&#x27;, action=&#x27;store_true&#x27;, dest=&#x27;link&#x27;,
+            help=&quot;Create a symbolic link to each file instead of copying.&quot;),
+        make_option(&#x27;-i&#x27;, &#x27;--interactive&#x27;, action=&#x27;store_true&#x27;, dest=&#x27;interactive&#x27;,
+            help=&quot;Ask before modifying files and selecting from multiple sources.&quot;
+        )
+    )
+    help = &#x27;Collect media files from installed apps in a single media directory.&#x27;
+    args = &#x27;[appname ...]&#x27;
+    
+    def handle(self, *app_labels, **options):
+        if not app_labels:
+            app_labels = settings.INSTALLED_APPS
+        media_root = options.get(&#x27;media_root&#x27;, settings.MEDIA_ROOT)
+        interactive = options.get(&#x27;interactive&#x27;, False)
+        dry_run = options.get(&#x27;dry_run&#x27;, False)
+        if dry_run:
+            print &quot;\n    DRY RUN! NO FILES WILL BE MODIFIED.&quot;
+        # This mapping collects files that may be copied.  Keys are what the
+        # file&#x27;s path relative to `media_root` will be when copied.  Values
+        # are a list of 2-tuples containing the the name of the app providing
+        # the file and the file&#x27;s absolute path.  The list will have a length
+        # greater than 1 if multiple apps provide a media file with the same
+        # relative path.
+        media_files = {}
+        for app in app_labels:
+            if app not in self.ignore_apps:
+                for rel_path, abs_path in self.handle_app(app, **options):
+                    media_files.setdefault(rel_path, []).append((app, abs_path))
+        if not media_files:
+            print &quot;\nNo media found.&quot;
+            return
+        
+        # Try to copy in some predictable order.
+        destinations = list(media_files)
+        destinations.sort()
+        for destination in destinations:
+            sources = media_files[destination]
+            first_source, other_sources = sources[0], sources[1:]
+            if interactive and other_sources:
+                first_app = first_source[0]
+                app_sources = dict(sources)
+                print &quot;\nThe file %r is provided by multiple apps:&quot; % destination
+                print &quot;\n&quot;.join([&quot;    %s&quot; % app for (app, source) in sources])
+                message = &quot;Enter the app that should provide this file [%s]: &quot; % first_app
+                while True:
+                    app = raw_input(message)
+                    if not app:
+                        app, source = first_source
+                        break
+                    elif app in app_sources:
+                        source = app_sources[app]
+                        break
+                    else:
+                        print &quot;The app %r does not provide this file.&quot; % app
+            else:
+                app, source = first_source
+            print &quot;\nSelected %r provided by %r.&quot; % (destination, app)
+            self.process_file(source, destination, media_root, **options)
+    
+    def handle_app(self, app, **options):
+        if isinstance(app, basestring):
+            app = __import__(app, {}, {}, [&#x27;&#x27;])
+        media_dirs = options.get(&#x27;media_dirs&#x27;)
+        exclude = options.get(&#x27;exclude&#x27;)
+        app_root = os.path.dirname(app.__file__)
+        for media_dir in media_dirs:
+            app_media = os.path.join(app_root, media_dir)
+            if os.path.isdir(app_media):
+                prefix_length = len(app_media) + len(os.sep)
+                for root, dirs, files in os.walk(app_media):
+                    # Filter `dirs` and `files` based on the exclusion pattern.
+                    dirs[:] = self.filter_names(dirs, exclude=exclude)
+                    files[:] = self.filter_names(files, exclude=exclude)
+                    for filename in files:
+                        absolute_path = os.path.join(root, filename)
+                        relative_path = absolute_path[prefix_length:]
+                        yield (relative_path, absolute_path)
+    
+    def process_file(self, source, destination, root, link=False, **options):
+        dry_run = options.get(&#x27;dry_run&#x27;, False)
+        interactive = options.get(&#x27;interactive&#x27;, False)
+        destination = os.path.join(root, destination)
+        
+        if not dry_run:
+            # Get permission bits and ownership of `root`.
+            try:
+                root_stat = os.stat(root)
+            except os.error, e:
+                mode = 0777 # Default for `os.makedirs` anyway.
+                uid = gid = None
+            else:
+                mode = root_stat.st_mode
+                uid, gid = root_stat.st_uid, root_stat.st_gid
+            destination_dir = os.path.dirname(destination)
+            try:
+                # Recursively create all the required directories, attempting
+                # to use the same mode as `root`.
+                os.makedirs(destination_dir, mode)
+            except os.error, e:
+                # This probably just means the leaf directory already exists,
+                # but if not, we&#x27;ll find out when copying or linking anyway.
+                pass
+            else:
+                os.lchown(destination_dir, uid, gid)
+        if link:
+            success = self.link_file(source, destination, interactive, dry_run)
+        else:
+            success = self.copy_file(source, destination, interactive, dry_run)
+        if success and None not in (uid, gid):
+            # Try to use the same ownership as `root`.
+            os.lchown(destination, uid, gid)
+    
+    def copy_file(self, source, destination, interactive=False, dry_run=False):
+        &quot;Attempt to copy `source` to `destination` and return True if successful.&quot;
+        if interactive:
+            exists = os.path.exists(destination) or os.path.islink(destination)
+            if exists:
+                print &quot;The file %r already exists.&quot; % destination
+                if not self.prompt_overwrite(destination):
+                    return False
+        print &quot;Copying %r to %r.&quot; % (source, destination)
+        if not dry_run:
+            try:
+                os.remove(destination)
+            except os.error, e:
+                pass
+            shutil.copy2(source, destination)
+            return True
+        return False
+    
+    def link_file(self, source, destination, interactive=False, dry_run=False):
+        &quot;Attempt to link to `source` from `destination` and return True if successful.&quot;
+        if sys.platform == &#x27;win32&#x27;:
+            message = &quot;Linking is not supported by this platform (%s).&quot;
+            raise os.error(message % sys.platform)
+        
+        if interactive:
+            exists = os.path.exists(destination) or os.path.islink(destination)
+            if exists:
+                print &quot;The file %r already exists.&quot; % destination
+                if not self.prompt_overwrite(destination):
+                    return False
+        if not dry_run:
+            try:
+                os.remove(destination)
+            except os.error, e:
+                pass
+        print &quot;Linking to %r from %r.&quot; % (source, destination)
+        if not dry_run:
+            os.symlink(source, destination)
+            return True
+        return False
+    
+    def prompt_overwrite(self, filename, default=True):
+        &quot;Prompt the user to overwrite and return their selection as True or False.&quot;
+        yes_values = [&#x27;Y&#x27;]
+        no_values = [&#x27;N&#x27;]
+        if default:
+            prompt = &quot;Overwrite? [Y/n]: &quot;
+            yes_values.append(&#x27;&#x27;)
+        else:
+            prompt = &quot;Overwrite? [y/N]: &quot;
+            no_values.append(&#x27;&#x27;)
+        while True:
+            overwrite = raw_input(prompt).strip().upper()
+            if overwrite in yes_values:
+                return True
+            elif overwrite in no_values:
+                return False
+            else:
+                print &quot;Select &#x27;Y&#x27; or &#x27;N&#x27;.&quot;
+    
+    def filter_names(self, names, exclude=None, func=glob.fnmatch.filter):
+        if exclude is None:
+            exclude = []
+        elif isinstance(exclude, basestring):
+            exclude = exclude.split()
+        else:
+            exclude = [pattern for patterns in exclude for pattern in patterns.split()]
+        excluded_names = set(
+            [name for pattern in exclude for name in func(names, pattern)]
+        )
+        return set(names) - excluded_names
+
+</pre>

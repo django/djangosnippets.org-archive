@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1737</title>
+<pre>forms.py
+=========================================================================
+def CTChoices():
+    try:
+        mods = models.get_models()
+        mod_list = []
+        for mod in mods:
+            ok = &#x27;%s.%s&#x27; % (mod._meta.app_label, mod._meta.object_name)
+            oc = &#x27;%s.%s&#x27; % (mod._meta.app_label.title(), mod._meta.object_name)
+            rec = (ok,oc)
+            mod_list.append(rec)
+        mod_list.sort()
+        return mod_list
+    except:
+        return []
+
+class CTForm(forms.Form):
+    ct = forms.ChoiceField(choices=CTChoices(),
+                           label=&#x27;Application and Model to upload into&#x27;)
+========================================================================
+views.py
+========================================================================
+def CreateCVSUpload(request,
+                   template_name = &#x27;csvloader/Upload.html&#x27;):
+    if request.method == &#x27;POST&#x27;:
+        UploadForm = CsvUploadForm(request.POST, request.FILES,\
+                                   prefix=&#x27;upload&#x27;)
+        ModelForm = CTForm(request.POST, request.FILES,\
+                             prefix=&#x27;model&#x27;)
+        if UploadForm.is_valid() and ModelForm.is_valid():
+            upload = UploadForm.save(commit=False)
+            (app_label, model) = request.POST.get(&#x27;model-ct&#x27;,&#x27;&#x27;).split(&#x27;.&#x27;)
+            if settings.DEBUG:
+                print &#x27;%s  --  %s&#x27; % (app_label, model)
+            ct = ContentType.objects.get(app_label=app_label,
+                                         model = model.lower)
+            upload.model = ct
+            upload.save()
+            return HttpResponseRedirect(reverse(&#x27;csvloader_index&#x27;))
+    else:
+        UploadForm = CsvUploadForm(prefix=&#x27;upload&#x27;)
+        ModelForm  = CTForm(prefix=&#x27;model&#x27;)
+    return render_to_response(template_name,
+                              { &#x27;forms&#x27;:  [UploadForm, ModelForm] },
+                              context_instance=RequestContext(request) )
+</pre>

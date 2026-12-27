@@ -1,0 +1,2499 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 139</title>
+<pre>&quot;&quot;&quot;
+MediaWiki-style markup
+parse(text) -- returns safe-html from wiki markup
+code based off of mediawiki
+&quot;&quot;&quot;
+
+import re, random, math, locale
+from base64 import b64encode, b64decode
+
+mTagHooks = {}
+
+def registerTagHook(tag, function):
+	mTagHooks[tag] = function
+
+def removeHtmlComments(text):
+	&quot;&quot;&quot;remove &lt;!-- text --&gt; comments from given text&quot;&quot;&quot;
+	sb = []
+	start = text.find(u&#x27;&lt;!--&#x27;)
+	last = 0
+	while start != -1:
+		end = text.find(u&#x27;--&gt;&#x27;, start)
+		if end == -1:
+			break
+		end += 3	
+		
+		spaceStart = max(0, start-1)
+		spaceEnd = end
+		while text[spaceStart] == u&#x27; &#x27; and spaceStart &gt; 0:
+			spaceStart -= 1
+		while text[spaceEnd] == u&#x27; &#x27;:
+			spaceEnd += 1
+		
+		if text[spaceStart] == u&#x27;\n&#x27; and text[spaceEnd] == u&#x27;\n&#x27;:
+			sb.append(text[last:spaceStart])
+			sb.append(u&#x27;\n&#x27;)
+			last = spaceEnd+1
+		else:
+			sb.append(text[last:spaceStart+1])
+			last = spaceEnd
+		
+		start = text.find(u&#x27;&lt;!--&#x27;, end)
+	sb.append(text[last:])
+	return u&#x27;&#x27;.join(sb)
+
+_attributePat = re.compile(ur&#x27;&#x27;&#x27;(?:^|\s)([A-Za-z0-9]+)(?:\s*=\s*(?:&quot;([^&lt;&quot;]*)&quot;|&#x27;([^&lt;&#x27;]*)&#x27;|([a-zA-Z0-9!#$%&amp;()*,\-./:;&lt;&gt;?@[\]^_`{|}~]+)|#([0-9a-fA-F]+)))&#x27;&#x27;&#x27;, re.UNICODE)
+_space = re.compile(ur&#x27;\s+&#x27;, re.UNICODE)
+
+def decodeTagAttributes(text):
+	&quot;&quot;&quot;docstring for decodeTagAttributes&quot;&quot;&quot;
+	attribs = {}
+	if text.strip() == u&#x27;&#x27;:
+		return attribs
+	scanner = _attributePat.scanner(text)
+	match = scanner.search()
+	while match:
+		key, val1, val2, val3, val4 = match.groups()
+		value = val1 or val2 or val3 or val4
+		if value:
+			value = _space.sub(u&#x27; &#x27;, value).strip()
+		else:
+			value = &#x27;&#x27;
+		attribs[key] = decodeCharReferences(value)
+		
+		match = scanner.search()
+	return attribs
+
+def setupAttributeWhitelist():
+	common = ( u&#x27;id&#x27;, u&#x27;class&#x27;, u&#x27;lang&#x27;, u&#x27;dir&#x27;, u&#x27;title&#x27;, u&#x27;style&#x27; )
+	block = common + (u&#x27;align&#x27;,)
+	tablealign = ( u&#x27;align&#x27;, u&#x27;char&#x27;, u&#x27;charoff&#x27;, u&#x27;valign&#x27; )
+	tablecell = ( u&#x27;abbr&#x27;,
+					u&#x27;axis&#x27;,
+					u&#x27;headers&#x27;,
+					u&#x27;scope&#x27;,
+					u&#x27;rowspan&#x27;,
+					u&#x27;colspan&#x27;,
+					u&#x27;nowrap&#x27;, # deprecated
+					u&#x27;width&#x27;,  # deprecated
+					u&#x27;height&#x27;, # deprecated
+					u&#x27;bgcolor&#x27; # deprecated
+					)
+	return {
+		u&#x27;div&#x27;:			block,
+		u&#x27;center&#x27;:		common, # deprecated
+		u&#x27;span&#x27;:		block, # ??
+		u&#x27;h1&#x27;:			block,
+		u&#x27;h2&#x27;:			block,
+		u&#x27;h3&#x27;:			block,
+		u&#x27;h4&#x27;:			block,
+		u&#x27;h5&#x27;:			block,
+		u&#x27;h6&#x27;:			block,
+		u&#x27;em&#x27;:			common,
+		u&#x27;strong&#x27;:		common,
+		u&#x27;cite&#x27;:		common,
+		u&#x27;code&#x27;:		common,
+		u&#x27;var&#x27;:			common,
+		u&#x27;img&#x27;:			common + (u&#x27;src&#x27;, u&#x27;alt&#x27;, u&#x27;width&#x27;, u&#x27;height&#x27;,),
+		u&#x27;blockquote&#x27;:	common + (u&#x27;cite&#x27;,),
+		u&#x27;sub&#x27;:			common,
+		u&#x27;sup&#x27;:			common,
+		u&#x27;p&#x27;:			block,
+		u&#x27;br&#x27;:			(u&#x27;id&#x27;, u&#x27;class&#x27;, u&#x27;title&#x27;, u&#x27;style&#x27;, u&#x27;clear&#x27;,),
+		u&#x27;pre&#x27;:			common + (u&#x27;width&#x27;,),
+		u&#x27;ins&#x27;:			common + (u&#x27;cite&#x27;, u&#x27;datetime&#x27;),
+		u&#x27;del&#x27;:			common + (u&#x27;cite&#x27;, u&#x27;datetime&#x27;),
+		u&#x27;ul&#x27;:			common + (u&#x27;type&#x27;,),
+		u&#x27;ol&#x27;:			common + (u&#x27;type&#x27;, u&#x27;start&#x27;),
+		u&#x27;li&#x27;:			common + (u&#x27;type&#x27;, u&#x27;value&#x27;),
+		u&#x27;dl&#x27;:			common,
+		u&#x27;dd&#x27;:			common,
+		u&#x27;dt&#x27;:			common,
+		u&#x27;table&#x27;:		common + ( u&#x27;summary&#x27;, u&#x27;width&#x27;, u&#x27;border&#x27;, u&#x27;frame&#x27;,
+									u&#x27;rules&#x27;, u&#x27;cellspacing&#x27;, u&#x27;cellpadding&#x27;,
+									u&#x27;align&#x27;, u&#x27;bgcolor&#x27;,
+							),
+		u&#x27;caption&#x27;:		common + (u&#x27;align&#x27;,),
+		u&#x27;thead&#x27;:		common + tablealign,
+		u&#x27;tfoot&#x27;:		common + tablealign,
+		u&#x27;tbody&#x27;:		common + tablealign,
+		u&#x27;colgroup&#x27;:	common + ( u&#x27;span&#x27;, u&#x27;width&#x27; ) + tablealign,
+		u&#x27;col&#x27;:			common + ( u&#x27;span&#x27;, u&#x27;width&#x27; ) + tablealign,
+		u&#x27;tr&#x27;:			common + ( u&#x27;bgcolor&#x27;, ) + tablealign,
+		u&#x27;td&#x27;:			common + tablecell + tablealign,
+		u&#x27;th&#x27;:			common + tablecell + tablealign,
+		u&#x27;tt&#x27;:			common,
+		u&#x27;b&#x27;:			common,
+		u&#x27;i&#x27;:			common,
+		u&#x27;big&#x27;:			common,
+		u&#x27;small&#x27;:		common,
+		u&#x27;strike&#x27;:		common,
+		u&#x27;s&#x27;:			common,
+		u&#x27;u&#x27;:			common,
+		u&#x27;font&#x27;:		common + ( u&#x27;size&#x27;, u&#x27;color&#x27;, u&#x27;face&#x27; ),
+		u&#x27;hr&#x27;:			common + ( u&#x27;noshade&#x27;, u&#x27;size&#x27;, u&#x27;width&#x27; ),
+		u&#x27;ruby&#x27;:		common,
+		u&#x27;rb&#x27;:			common,
+		u&#x27;rt&#x27;:			common, #array_merge( $common, array( &#x27;rbspan&#x27; ) ),
+		u&#x27;rp&#x27;:			common,
+	}
+_whitelist = setupAttributeWhitelist()
+
+def validateTagAttributes(attribs, element):
+	&quot;&quot;&quot;docstring for validateTagAttributes&quot;&quot;&quot;
+	out = {}
+	if element not in _whitelist:
+		return out
+	whitelist = _whitelist[element]
+	for attribute in attribs:
+		value = attribs[attribute]
+		if attribute not in whitelist:
+			continue
+		# Strip javascript &quot;expression&quot; from stylesheets.
+		# http://msdn.microsoft.com/workshop/author/dhtml/overview/recalc.asp
+		if attribute == u&#x27;style&#x27;:
+			value = checkCss(value)
+			if value == False:
+				continue
+		elif attribute == u&#x27;id&#x27;:
+			value = escapeId(value)
+		# If this attribute was previously set, override it.
+		# Output should only have one attribute of each name.
+		out[attribute] = value
+	return out
+
+def safeEncodeAttribute(encValue):
+	&quot;&quot;&quot;docstring for safeEncodeAttribute&quot;&quot;&quot;
+	encValue = encValue.replace(u&#x27;&amp;&#x27;, u&#x27;&amp;amp;&#x27;)
+	encValue = encValue.replace(u&#x27;&lt;&#x27;, u&#x27;&amp;lt;&#x27;)
+	encValue = encValue.replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;)
+	encValue = encValue.replace(u&#x27;&quot;&#x27;, u&#x27;&amp;quot;&#x27;)
+	encValue = encValue.replace(u&#x27;{&#x27;, u&#x27;&amp;#123;&#x27;)
+	encValue = encValue.replace(u&#x27;[&#x27;, u&#x27;&amp;#91;&#x27;)
+	encValue = encValue.replace(u&quot;&#x27;&#x27;&quot;, u&#x27;&amp;#39;&amp;#39;&#x27;)
+	encValue = encValue.replace(u&#x27;ISBN&#x27;, u&#x27;&amp;#73;SBN&#x27;)
+	encValue = encValue.replace(u&#x27;RFC&#x27;, u&#x27;&amp;#82;FC&#x27;)
+	encValue = encValue.replace(u&#x27;PMID&#x27;, u&#x27;&amp;#80;MID&#x27;)
+	encValue = encValue.replace(u&#x27;|&#x27;, u&#x27;&amp;#124;&#x27;)
+	encValue = encValue.replace(u&#x27;__&#x27;, u&#x27;&amp;#95;_&#x27;)
+	encValue = encValue.replace(u&#x27;\n&#x27;, u&#x27;&amp;#10;&#x27;)
+	encValue = encValue.replace(u&#x27;\r&#x27;, u&#x27;&amp;#13;&#x27;)
+	encValue = encValue.replace(u&#x27;\t&#x27;, u&#x27;&amp;#9;&#x27;)
+	return encValue
+
+def fixTagAttributes(text, element):
+	if text.strip() == u&#x27;&#x27;:
+		return u&#x27;&#x27;
+	
+	stripped = validateTagAttributes(decodeTagAttributes(text), element)
+	
+	sb = []
+	
+	for attribute in stripped:
+		value = stripped[attribute]
+		encAttribute = attribute.replace(u&#x27;&amp;&#x27;, u&#x27;&amp;amp;&#x27;).replace(u&#x27;&lt;&#x27;, u&#x27;&amp;lt;&#x27;).replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;)
+		encValue = safeEncodeAttribute(value)
+		
+		sb.append(u&#x27; &#x27;)
+		sb.append(encAttribute)
+		sb.append(u&#x27;=&quot;&#x27;)
+		sb.append(encValue)
+		sb.append(u&#x27;&quot;&#x27;)
+	
+	return u&#x27;&#x27;.join(sb)
+
+_tagPattern = re.compile(ur&#x27;^(/?)(\w+)([^&gt;]*?)(/?&gt;)([^&lt;]*)$&#x27;, re.UNICODE)	
+
+_htmlpairs = ( # Tags that must be closed
+	u&#x27;b&#x27;, u&#x27;del&#x27;, u&#x27;i&#x27;, u&#x27;ins&#x27;, u&#x27;u&#x27;, u&#x27;font&#x27;, u&#x27;big&#x27;, u&#x27;small&#x27;, u&#x27;sub&#x27;, u&#x27;sup&#x27;, u&#x27;h1&#x27;,
+	u&#x27;h2&#x27;, u&#x27;h3&#x27;, u&#x27;h4&#x27;, u&#x27;h5&#x27;, u&#x27;h6&#x27;, u&#x27;cite&#x27;, u&#x27;code&#x27;, u&#x27;em&#x27;, u&#x27;s&#x27;,
+	u&#x27;strike&#x27;, u&#x27;strong&#x27;, u&#x27;tt&#x27;, u&#x27;var&#x27;, u&#x27;div&#x27;, u&#x27;center&#x27;,
+	u&#x27;blockquote&#x27;, u&#x27;ol&#x27;, u&#x27;ul&#x27;, u&#x27;dl&#x27;, u&#x27;table&#x27;, u&#x27;caption&#x27;, u&#x27;pre&#x27;,
+	u&#x27;ruby&#x27;, u&#x27;rt&#x27; , u&#x27;rb&#x27; , u&#x27;rp&#x27;, u&#x27;p&#x27;, u&#x27;span&#x27;, u&#x27;u&#x27;
+)
+_htmlsingle = (
+	u&#x27;br&#x27;, u&#x27;hr&#x27;, u&#x27;li&#x27;, u&#x27;dt&#x27;, u&#x27;dd&#x27;, u&#x27;img&#x27;,
+)
+_htmlsingleonly = ( # Elements that cannot have close tags
+	u&#x27;br&#x27;, u&#x27;hr&#x27;, u&#x27;img&#x27;,
+)
+_htmlnest = ( # Tags that can be nested--??
+	u&#x27;table&#x27;, u&#x27;tr&#x27;, u&#x27;td&#x27;, u&#x27;th&#x27;, u&#x27;div&#x27;, u&#x27;blockquote&#x27;, u&#x27;ol&#x27;, u&#x27;ul&#x27;,
+	u&#x27;dl&#x27;, u&#x27;font&#x27;, u&#x27;big&#x27;, u&#x27;small&#x27;, u&#x27;sub&#x27;, u&#x27;sup&#x27;, u&#x27;span&#x27;, u&#x27;img&#x27;,
+)
+_tabletags = ( # Can only appear inside table
+	u&#x27;td&#x27;, u&#x27;th&#x27;, u&#x27;tr&#x27;,
+)
+_htmllist = ( # Tags used by list
+	u&#x27;ul&#x27;, u&#x27;ol&#x27;,
+)
+_listtags = ( # Tags that can appear in a list
+	u&#x27;li&#x27;,
+)
+_htmlsingleallowed = _htmlsingle + _tabletags 
+_htmlelements = _htmlsingle + _htmlpairs + _htmlnest
+
+def removeHtmlTags(text):
+	&quot;&quot;&quot;convert bad tags into HTML identities&quot;&quot;&quot;
+	sb = []
+	text = removeHtmlComments(text)
+	bits = text.split(u&#x27;&lt;&#x27;)
+	sb.append(bits.pop(0))
+	tagstack = []
+	tablestack = tagstack
+	for x in bits:
+		m = _tagPattern.match(x)
+		slash, t, params, brace, rest = m.groups()
+		t = t.lower()
+		badtag = False
+		if t in _htmlelements:
+			# Check our stack
+			if slash:
+				# Closing a tag...
+				if t in _htmlsingleonly or len(tagstack) == 0:
+					badtag = True
+				else:
+					ot = tagstack.pop()
+					if ot != t:
+						if ot in _htmlsingleallowed:
+							# Pop all elements with an optional close tag
+							# and see if we find a match below them
+							optstack = []
+							optstack.append(ot)
+							while True:
+								if len(tagstack) == 0:
+									break
+								ot = tagstack.pop()
+								if ot == t or ot not in _htmlsingleallowed:
+									break
+								optstack.append(ot)
+							if t != ot:
+								# No match. Push the optinal elements back again
+								badtag = True
+								tagstack += reversed(optstack)
+						else:
+							tagstack.append(ot)
+							# &lt;li&gt; can be nested in &lt;ul&gt; or &lt;ol&gt;, skip those cases:
+							if ot not in _htmllist and t in listtags:
+								badtag = True
+					elif t == u&#x27;table&#x27;:
+						if len(tablestack) == 0:
+							bagtag = True
+						else:
+							tagstack = tablestack.pop()
+				newparams = u&#x27;&#x27;
+			else:
+				# Keep track for later
+				if t in _tabletags and u&#x27;table&#x27; not in tagstack:
+					badtag = True
+				elif t in tagstack and t not in _htmlnest:
+					badtag = True
+				# Is it a self-closed htmlpair? (bug 5487)
+				elif brace == u&#x27;/&gt;&#x27; and t in _htmlpairs:
+					badTag = True
+				elif t in _htmlsingleonly:
+					# Hack to force empty tag for uncloseable elements
+					brace = u&#x27;/&gt;&#x27;
+				elif t in _htmlsingle:
+					# Hack to not close $htmlsingle tags
+					brace = None
+				else:
+					if t == u&#x27;table&#x27;:
+						tablestack.append(tagstack)
+						tagstack = []
+					tagstack.append(t)
+				newparams = fixTagAttributes(params, t)
+			if not badtag:
+				rest = rest.replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;)
+				if brace == u&#x27;/&gt;&#x27;:
+					close = u&#x27; /&#x27;
+				else:
+					close = u&#x27;&#x27;
+				sb.append(u&#x27;&lt;&#x27;)
+				sb.append(slash)
+				sb.append(t)
+				sb.append(newparams)
+				sb.append(close)
+				sb.append(u&#x27;&gt;&#x27;)
+				sb.append(rest)
+				continue
+		sb.append(u&#x27;&amp;lt;&#x27;)
+		sb.append(x.replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;))
+	
+	# Close off any remaining tags
+	while tagstack:
+		t = tagstack.pop()
+		sb.append(u&#x27;&lt;/&#x27;)
+		sb.append(t)
+		sb.append(u&#x27;&gt;\n&#x27;)
+		if t == u&#x27;table&#x27;:
+			if not tablestack:
+				break
+			tagstack = tablestack.pop()
+	
+	return u&#x27;&#x27;.join(sb)
+
+_htmlEntities = {
+	u&#x27;Aacute&#x27;:	 193,
+	u&#x27;aacute&#x27;:	 225,
+	u&#x27;Acirc&#x27;:	  194,
+	u&#x27;acirc&#x27;:	  226,
+	u&#x27;acute&#x27;:	  180,
+	u&#x27;AElig&#x27;:	  198,
+	u&#x27;aelig&#x27;:	  230,
+	u&#x27;Agrave&#x27;:	 192,
+	u&#x27;agrave&#x27;:	 224,
+	u&#x27;alefsym&#x27;:	8501,
+	u&#x27;Alpha&#x27;:	  913,
+	u&#x27;alpha&#x27;:	  945,
+	u&#x27;amp&#x27;:		38,
+	u&#x27;and&#x27;:		8743,
+	u&#x27;ang&#x27;:		8736,
+	u&#x27;Aring&#x27;:	  197,
+	u&#x27;aring&#x27;:	  229,
+	u&#x27;asymp&#x27;:	  8776,
+	u&#x27;Atilde&#x27;:	 195,
+	u&#x27;atilde&#x27;:	 227,
+	u&#x27;Auml&#x27;:	   196,
+	u&#x27;auml&#x27;:	   228,
+	u&#x27;bdquo&#x27;:	  8222,
+	u&#x27;Beta&#x27;:	   914,
+	u&#x27;beta&#x27;:	   946,
+	u&#x27;brvbar&#x27;:	 166,
+	u&#x27;bull&#x27;:	   8226,
+	u&#x27;cap&#x27;:		8745,
+	u&#x27;Ccedil&#x27;:	 199,
+	u&#x27;ccedil&#x27;:	 231,
+	u&#x27;cedil&#x27;:	  184,
+	u&#x27;cent&#x27;:	   162,
+	u&#x27;Chi&#x27;:		935,
+	u&#x27;chi&#x27;:		967,
+	u&#x27;circ&#x27;:	   710,
+	u&#x27;clubs&#x27;:	  9827,
+	u&#x27;cong&#x27;:	   8773,
+	u&#x27;copy&#x27;:	   169,
+	u&#x27;crarr&#x27;:	  8629,
+	u&#x27;cup&#x27;:		8746,
+	u&#x27;curren&#x27;:	 164,
+	u&#x27;dagger&#x27;:	 8224,
+	u&#x27;Dagger&#x27;:	 8225,
+	u&#x27;darr&#x27;:	   8595,
+	u&#x27;dArr&#x27;:	   8659,
+	u&#x27;deg&#x27;:		176,
+	u&#x27;Delta&#x27;:	  916,
+	u&#x27;delta&#x27;:	  948,
+	u&#x27;diams&#x27;:	  9830,
+	u&#x27;divide&#x27;:	 247,
+	u&#x27;Eacute&#x27;:	 201,
+	u&#x27;eacute&#x27;:	 233,
+	u&#x27;Ecirc&#x27;:	  202,
+	u&#x27;ecirc&#x27;:	  234,
+	u&#x27;Egrave&#x27;:	 200,
+	u&#x27;egrave&#x27;:	 232,
+	u&#x27;empty&#x27;:	  8709,
+	u&#x27;emsp&#x27;:	   8195,
+	u&#x27;ensp&#x27;:	   8194,
+	u&#x27;Epsilon&#x27;:	917,
+	u&#x27;epsilon&#x27;:	949,
+	u&#x27;equiv&#x27;:	  8801,
+	u&#x27;Eta&#x27;:		919,
+	u&#x27;eta&#x27;:		951,
+	u&#x27;ETH&#x27;:		208,
+	u&#x27;eth&#x27;:		240,
+	u&#x27;Euml&#x27;:	   203,
+	u&#x27;euml&#x27;:	   235,
+	u&#x27;euro&#x27;:	   8364,
+	u&#x27;exist&#x27;:	  8707,
+	u&#x27;fnof&#x27;:	   402,
+	u&#x27;forall&#x27;:	 8704,
+	u&#x27;frac12&#x27;:	 189,
+	u&#x27;frac14&#x27;:	 188,
+	u&#x27;frac34&#x27;:	 190,
+	u&#x27;frasl&#x27;:	  8260,
+	u&#x27;Gamma&#x27;:	  915,
+	u&#x27;gamma&#x27;:	  947,
+	u&#x27;ge&#x27;:		 8805,
+	u&#x27;gt&#x27;:		 62,
+	u&#x27;harr&#x27;:	   8596,
+	u&#x27;hArr&#x27;:	   8660,
+	u&#x27;hearts&#x27;:	 9829,
+	u&#x27;hellip&#x27;:	 8230,
+	u&#x27;Iacute&#x27;:	 205,
+	u&#x27;iacute&#x27;:	 237,
+	u&#x27;Icirc&#x27;:	  206,
+	u&#x27;icirc&#x27;:	  238,
+	u&#x27;iexcl&#x27;:	  161,
+	u&#x27;Igrave&#x27;:	 204,
+	u&#x27;igrave&#x27;:	 236,
+	u&#x27;image&#x27;:	  8465,
+	u&#x27;infin&#x27;:	  8734,
+	u&#x27;int&#x27;:		8747,
+	u&#x27;Iota&#x27;:	   921,
+	u&#x27;iota&#x27;:	   953,
+	u&#x27;iquest&#x27;:	 191,
+	u&#x27;isin&#x27;:	   8712,
+	u&#x27;Iuml&#x27;:	   207,
+	u&#x27;iuml&#x27;:	   239,
+	u&#x27;Kappa&#x27;:	  922,
+	u&#x27;kappa&#x27;:	  954,
+	u&#x27;Lambda&#x27;:	 923,
+	u&#x27;lambda&#x27;:	 955,
+	u&#x27;lang&#x27;:	   9001,
+	u&#x27;laquo&#x27;:	  171,
+	u&#x27;larr&#x27;:	   8592,
+	u&#x27;lArr&#x27;:	   8656,
+	u&#x27;lceil&#x27;:	  8968,
+	u&#x27;ldquo&#x27;:	  8220,
+	u&#x27;le&#x27;:		 8804,
+	u&#x27;lfloor&#x27;:	 8970,
+	u&#x27;lowast&#x27;:	 8727,
+	u&#x27;loz&#x27;:		9674,
+	u&#x27;lrm&#x27;:		8206,
+	u&#x27;lsaquo&#x27;:	 8249,
+	u&#x27;lsquo&#x27;:	  8216,
+	u&#x27;lt&#x27;:		 60,
+	u&#x27;macr&#x27;:	   175,
+	u&#x27;mdash&#x27;:	  8212,
+	u&#x27;micro&#x27;:	  181,
+	u&#x27;middot&#x27;:	 183,
+	u&#x27;minus&#x27;:	  8722,
+	u&#x27;Mu&#x27;:		 924,
+	u&#x27;mu&#x27;:		 956,
+	u&#x27;nabla&#x27;:	  8711,
+	u&#x27;nbsp&#x27;:	   160,
+	u&#x27;ndash&#x27;:	  8211,
+	u&#x27;ne&#x27;:		 8800,
+	u&#x27;ni&#x27;:		 8715,
+	u&#x27;not&#x27;:		172,
+	u&#x27;notin&#x27;:	  8713,
+	u&#x27;nsub&#x27;:	   8836,
+	u&#x27;Ntilde&#x27;:	 209,
+	u&#x27;ntilde&#x27;:	 241,
+	u&#x27;Nu&#x27;:		 925,
+	u&#x27;nu&#x27;:		 957,
+	u&#x27;Oacute&#x27;:	 211,
+	u&#x27;oacute&#x27;:	 243,
+	u&#x27;Ocirc&#x27;:	  212,
+	u&#x27;ocirc&#x27;:	  244,
+	u&#x27;OElig&#x27;:	  338,
+	u&#x27;oelig&#x27;:	  339,
+	u&#x27;Ograve&#x27;:	 210,
+	u&#x27;ograve&#x27;:	 242,
+	u&#x27;oline&#x27;:	  8254,
+	u&#x27;Omega&#x27;:	  937,
+	u&#x27;omega&#x27;:	  969,
+	u&#x27;Omicron&#x27;:	927,
+	u&#x27;omicron&#x27;:	959,
+	u&#x27;oplus&#x27;:	  8853,
+	u&#x27;or&#x27;:		 8744,
+	u&#x27;ordf&#x27;:	   170,
+	u&#x27;ordm&#x27;:	   186,
+	u&#x27;Oslash&#x27;:	 216,
+	u&#x27;oslash&#x27;:	 248,
+	u&#x27;Otilde&#x27;:	 213,
+	u&#x27;otilde&#x27;:	 245,
+	u&#x27;otimes&#x27;:	 8855,
+	u&#x27;Ouml&#x27;:	   214,
+	u&#x27;ouml&#x27;:	   246,
+	u&#x27;para&#x27;:	   182,
+	u&#x27;part&#x27;:	   8706,
+	u&#x27;permil&#x27;:	 8240,
+	u&#x27;perp&#x27;:	   8869,
+	u&#x27;Phi&#x27;:		934,
+	u&#x27;phi&#x27;:		966,
+	u&#x27;Pi&#x27;:		 928,
+	u&#x27;pi&#x27;:		 960,
+	u&#x27;piv&#x27;:		982,
+	u&#x27;plusmn&#x27;:	 177,
+	u&#x27;pound&#x27;:	  163,
+	u&#x27;prime&#x27;:	  8242,
+	u&#x27;Prime&#x27;:	  8243,
+	u&#x27;prod&#x27;:	   8719,
+	u&#x27;prop&#x27;:	   8733,
+	u&#x27;Psi&#x27;:		936,
+	u&#x27;psi&#x27;:		968,
+	u&#x27;quot&#x27;:	   34,
+	u&#x27;radic&#x27;:	  8730,
+	u&#x27;rang&#x27;:	   9002,
+	u&#x27;raquo&#x27;:	  187,
+	u&#x27;rarr&#x27;:	   8594,
+	u&#x27;rArr&#x27;:	   8658,
+	u&#x27;rceil&#x27;:	  8969,
+	u&#x27;rdquo&#x27;:	  8221,
+	u&#x27;real&#x27;:	   8476,
+	u&#x27;reg&#x27;:		174,
+	u&#x27;rfloor&#x27;:	 8971,
+	u&#x27;Rho&#x27;:		929,
+	u&#x27;rho&#x27;:		961,
+	u&#x27;rlm&#x27;:		8207,
+	u&#x27;rsaquo&#x27;:	 8250,
+	u&#x27;rsquo&#x27;:	  8217,
+	u&#x27;sbquo&#x27;:	  8218,
+	u&#x27;Scaron&#x27;:	 352,
+	u&#x27;scaron&#x27;:	 353,
+	u&#x27;sdot&#x27;:	   8901,
+	u&#x27;sect&#x27;:	   167,
+	u&#x27;shy&#x27;:		173,
+	u&#x27;Sigma&#x27;:	  931,
+	u&#x27;sigma&#x27;:	  963,
+	u&#x27;sigmaf&#x27;:	 962,
+	u&#x27;sim&#x27;:		8764,
+	u&#x27;spades&#x27;:	 9824,
+	u&#x27;sub&#x27;:		8834,
+	u&#x27;sube&#x27;:	   8838,
+	u&#x27;sum&#x27;:		8721,
+	u&#x27;sup&#x27;:		8835,
+	u&#x27;sup1&#x27;:	   185,
+	u&#x27;sup2&#x27;:	   178,
+	u&#x27;sup3&#x27;:	   179,
+	u&#x27;supe&#x27;:	   8839,
+	u&#x27;szlig&#x27;:	  223,
+	u&#x27;Tau&#x27;:		932,
+	u&#x27;tau&#x27;:		964,
+	u&#x27;there4&#x27;:	 8756,
+	u&#x27;Theta&#x27;:	  920,
+	u&#x27;theta&#x27;:	  952,
+	u&#x27;thetasym&#x27;:   977,
+	u&#x27;thinsp&#x27;:	 8201,
+	u&#x27;THORN&#x27;:	  222,
+	u&#x27;thorn&#x27;:	  254,
+	u&#x27;tilde&#x27;:	  732,
+	u&#x27;times&#x27;:	  215,
+	u&#x27;trade&#x27;:	  8482,
+	u&#x27;Uacute&#x27;:	 218,
+	u&#x27;uacute&#x27;:	 250,
+	u&#x27;uarr&#x27;:	   8593,
+	u&#x27;uArr&#x27;:	   8657,
+	u&#x27;Ucirc&#x27;:	  219,
+	u&#x27;ucirc&#x27;:	  251,
+	u&#x27;Ugrave&#x27;:	 217,
+	u&#x27;ugrave&#x27;:	 249,
+	u&#x27;uml&#x27;:		168,
+	u&#x27;upsih&#x27;:	  978,
+	u&#x27;Upsilon&#x27;:	933,
+	u&#x27;upsilon&#x27;:	965,
+	u&#x27;Uuml&#x27;:	   220,
+	u&#x27;uuml&#x27;:	   252,
+	u&#x27;weierp&#x27;:	 8472,
+	u&#x27;Xi&#x27;:		 926,
+	u&#x27;xi&#x27;:		 958,
+	u&#x27;Yacute&#x27;:	 221,
+	u&#x27;yacute&#x27;:	 253,
+	u&#x27;yen&#x27;:		165,
+	u&#x27;Yuml&#x27;:	   376,
+	u&#x27;yuml&#x27;:	   255,
+	u&#x27;Zeta&#x27;:	   918,
+	u&#x27;zeta&#x27;:	   950,
+	u&#x27;zwj&#x27;:		8205,
+	u&#x27;zwnj&#x27;:	   8204
+}
+
+_charRefsPat = re.compile(ur&#x27;&#x27;&#x27;(&amp;([A-Za-z0-9]+);|&amp;#([0-9]+);|&amp;#[xX]([0-9A-Za-z]+);|(&amp;))&#x27;&#x27;&#x27;, re.UNICODE)
+
+def validateCodepoint(codepoint):
+	return codepoint ==	0x09 \
+		or codepoint ==	0x0a \
+		or codepoint ==	0x0d \
+		or (codepoint &gt;=	0x20 and codepoint &lt;=   0xd7ff) \
+		or (codepoint &gt;=  0xe000 and codepoint &lt;=   0xfffd) \
+		or (codepoint &gt;= 0x10000 and codepoint &lt;= 0x10ffff)
+
+def _normalizeCallback(match):
+	text, norm, dec, hexval, _ = match.groups()
+	if norm:
+		sb = []
+		sb.append(u&#x27;&amp;&#x27;)
+		if norm not in _htmlEntities:
+			sb.append(u&#x27;amp;&#x27;)
+		sb.append(norm)
+		sb.append(u&#x27;;&#x27;)
+		return u&#x27;&#x27;.join(sb)
+	elif dec:
+		dec = int(dec)
+		if validateCodepoint(dec):
+			sb = []
+			sb.append(u&#x27;&amp;#&#x27;)
+			sb.append(dec)
+			sb.append(u&#x27;;&#x27;)
+			return u&#x27;&#x27;.join(sb)
+	elif hexval:
+		hexval = int(hexval, 16)
+		if validateCodepoint(hexval):
+			sb = []
+			sb.append(u&#x27;&amp;#x&#x27;)
+			sb.append(hex(hexval))
+			sb.append(u&#x27;;&#x27;)
+			return u&#x27;&#x27;.join(sb)
+	return text.replace(u&#x27;&amp;&#x27;, u&#x27;&amp;amp;&#x27;).replace(u&#x27;&lt;&#x27;, u&#x27;&amp;lt;&#x27;).replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;)
+
+def normalizeCharReferences(text):
+	&quot;&quot;&quot;docstring for normalizeCharReferences&quot;&quot;&quot;
+	return _charRefsPat.sub(_normalizeCallback, text)
+
+def _decodeCallback(match):
+	text, norm, dec, hexval, _ = match.groups()
+	if norm:
+		if norm in _htmlEntities:
+			return unichr(_htmlEntities[norm])
+		else:
+			sb = []
+			sb.append(u&#x27;&amp;&#x27;)
+			sb.append(norm)
+			sb.append(u&#x27;;&#x27;)
+			return u&#x27;&#x27;.join(sb)
+	elif dec:
+		dec = int(dec)
+		if validateCodepoint(dec):
+			return unichr(dec)
+		return u&#x27;?&#x27;
+	elif hexval:
+		hexval = int(hexval, 16)
+		if validateCodepoint(dec):
+			return unichr(dec)
+		return u&#x27;?&#x27;
+	return text
+
+def decodeCharReferences(text):
+	&quot;&quot;&quot;docstring for decodeCharReferences&quot;&quot;&quot;
+	if text:
+		return _charRefsPat.sub(_decodeCallback, text)
+	return &#x27;&#x27;
+
+_cssCommentPat = re.compile(ur&#x27;&#x27;&#x27;\*.*?\*&#x27;&#x27;&#x27;, re.UNICODE)
+_toUTFPat = re.compile(ur&#x27;&#x27;&#x27;\\([0-9A-Fa-f]{1,6})[\s]?&#x27;&#x27;&#x27;, re.UNICODE)
+_hackPat = re.compile(ur&#x27;&#x27;&#x27;(expression|tps*://|url\s*\().*&#x27;&#x27;&#x27;, re.UNICODE | re.IGNORECASE)
+
+def _convertToUtf8(s):
+	return unichr(int(s.group(1), 16))
+
+def checkCss(value):
+	&quot;&quot;&quot;docstring for checkCss&quot;&quot;&quot;
+	stripped = decodeCharReferences(value)
+	
+	stripped = _cssCommentPat.sub(u&#x27;&#x27;, stripped)
+	value = stripped
+	
+	stripped = _toUTFPat.sub(_convertToUtf8, stripped)
+	stripped.replace(u&#x27;\\&#x27;, u&#x27;&#x27;)
+	if _hackPat.search(stripped):
+		# someone is haxx0ring
+		return False
+	
+	return value
+
+def escapeId(value):
+	&quot;&quot;&quot;docstring for escapeId&quot;&quot;&quot;
+	# TODO
+	return slugifyBit(value)
+
+_hrPat = re.compile(u&#x27;&#x27;&#x27;^-----*&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+def parseHorizontalRule(text):
+	return _hrPat.sub(ur&#x27;&lt;hr /&gt;&#x27;, text)
+
+_h1Pat = re.compile(u&#x27;&#x27;&#x27;^=(.+)=\s*$&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+_h2Pat = re.compile(u&#x27;&#x27;&#x27;^==(.+)==\s*$&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+_h3Pat = re.compile(u&#x27;&#x27;&#x27;^===(.+)===\s*$&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+_h4Pat = re.compile(u&#x27;&#x27;&#x27;^====(.+)====\s*$&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+_h5Pat = re.compile(u&#x27;&#x27;&#x27;^=====(.+)=====\s*$&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+_h6Pat = re.compile(u&#x27;&#x27;&#x27;^======(.+)======\s*$&#x27;&#x27;&#x27;, re.UNICODE | re.MULTILINE)
+def parseHeaders(text):
+	text = _h6Pat.sub(ur&#x27;&lt;h6&gt;\1&lt;/h6&gt;&#x27;, text)
+	text = _h5Pat.sub(ur&#x27;&lt;h5&gt;\1&lt;/h5&gt;&#x27;, text)
+	text = _h4Pat.sub(ur&#x27;&lt;h4&gt;\1&lt;/h4&gt;&#x27;, text)
+	text = _h3Pat.sub(ur&#x27;&lt;h3&gt;\1&lt;/h3&gt;&#x27;, text)
+	text = _h2Pat.sub(ur&#x27;&lt;h2&gt;\1&lt;/h2&gt;&#x27;, text)
+	text = _h1Pat.sub(ur&#x27;&lt;h1&gt;\1&lt;/h1&gt;&#x27;, text)
+	return text
+
+_quotePat = re.compile(u&quot;&quot;&quot;(&#x27;&#x27;+)&quot;&quot;&quot;, re.UNICODE)
+def parseQuotes(text):
+	arr = _quotePat.split(text)
+	if len(arr) == 1:
+		return text
+	# First, do some preliminary work. This may shift some apostrophes from
+	# being mark-up to being text. It also counts the number of occurrences
+	# of bold and italics mark-ups.
+	numBold = 0
+	numItalics = 0
+	for i,r in zip(range(len(arr)), arr):
+		if i%2 == 1:
+			l = len(r)
+			if l == 4:
+				arr[i-1] += u&quot;&#x27;&quot;
+				arr[i] = u&quot;&#x27;&#x27;&#x27;&quot;
+			elif l &gt; 5:
+				arr[i-1] += u&quot;&#x27;&quot; * (len(arr[i]) - 5)
+				arr[i] = u&quot;&#x27;&#x27;&#x27;&#x27;&#x27;&quot;
+			if l == 2:
+				numItalics += 1
+			elif l &gt;= 5:
+				numItalics += 1
+				numBold += 1
+			else:
+				numBold += 1
+	
+	# If there is an odd number of both bold and italics, it is likely
+	# that one of the bold ones was meant to be an apostrophe followed
+	# by italics. Which one we cannot know for certain, but it is more
+	# likely to be one that has a single-letter word before it.
+	if numBold%2 == 1 and numItalics%2 == 1:
+		firstSingleLetterWord = -1
+		firstMultiLetterWord = -1
+		firstSpace = -1
+		for i,r in zip(range(len(arr)), arr):
+			if i%2 == 1 and len(r) == 3:
+				x1 = arr[i-1][-1:]
+				x2 = arr[i-1][-2:-1]
+				if x1 == u&#x27; &#x27;:
+					if firstSpace == -1:
+						firstSpace = i
+				elif x2 == u&#x27; &#x27;:
+					if firstSingleLetterWord == -1:
+						firstSingleLetterWord = i
+				else:
+					if firstMultiLetterWord == -1:
+						firstMultiLetterWord = i
+		
+		# If there is a single-letter word, use it!
+		if firstSingleLetterWord &gt; -1:
+			arr[firstSingleLetterWord] = u&quot;&#x27;&#x27;&quot;
+			arr[firstSingleLetterWord-1] += u&quot;&#x27;&quot;
+		# If not, but there&#x27;s a multi-letter word, use that one.
+		elif firstMultiLetterWord &gt; -1:
+			arr[firstMultiLetterWord] = u&quot;&#x27;&#x27;&quot;
+			arr[firstMultiLetterWord-1] += u&quot;&#x27;&quot;
+		# ... otherwise use the first one that has neither.
+		# (notice that it is possible for all three to be -1 if, for example,
+		# there is only one pentuple-apostrophe in the line)
+		elif firstSpace &gt; -1:
+			arr[firstSpace] = u&quot;&#x27;&#x27;&quot;
+			arr[firstSpace-1] += u&quot;&#x27;&quot;
+	
+	# Now let&#x27;s actually convert our apostrophic mush to HTML!
+	output = []
+	buffer = None
+	state = &#x27;&#x27;
+	for i,r in zip(range(len(arr)), arr):
+		if i%2 == 0:
+			if state == &#x27;both&#x27;:
+				buffer.append(r)
+			else:
+				output.append(r)
+		else:
+			if len(r) == 2:
+				if state == &#x27;i&#x27;:
+					output.append(u&quot;&lt;/i&gt;&quot;)
+					state = &#x27;&#x27;
+				elif state == &#x27;bi&#x27;:
+					output.append(u&quot;&lt;/i&gt;&quot;)
+					state = &#x27;b&#x27;
+				elif state == &#x27;ib&#x27;:
+					output.append(u&quot;&lt;/b&gt;&lt;/i&gt;&lt;b&gt;&quot;)
+					state = &#x27;b&#x27;
+				elif state == &#x27;both&#x27;:
+					output.append(u&quot;&lt;b&gt;&lt;i&gt;&quot;)
+					output.append(u&#x27;&#x27;.join(buffer))
+					buffer = None
+					output.append(u&quot;&lt;/i&gt;&quot;)
+					state = &#x27;b&#x27;
+				elif state == &#x27;b&#x27;:
+					output.append(u&quot;&lt;i&gt;&quot;)
+					state = &#x27;bi&#x27;
+				else: # &#x27;&#x27;
+					output.append(u&quot;&lt;i&gt;&quot;)
+					state = &#x27;i&#x27;
+			elif len(r) == 3:
+				if state == &#x27;b&#x27;:
+					output.append(u&quot;&lt;/b&gt;&quot;)
+					state = &#x27;&#x27;
+				elif state == &#x27;bi&#x27;:
+					output.append(u&quot;&lt;/i&gt;&lt;/b&gt;&lt;i&gt;&quot;)
+					state = &#x27;i&#x27;
+				elif state == &#x27;ib&#x27;:
+					output.append(u&quot;&lt;/b&gt;&quot;)
+					state = &#x27;i&#x27;
+				elif state == &#x27;both&#x27;:
+					output.append(u&quot;&lt;i&gt;&lt;b&gt;&quot;)
+					output.append(u&#x27;&#x27;.join(buffer))
+					buffer = None
+					output.append(u&quot;&lt;/b&gt;&quot;)
+					state = &#x27;i&#x27;
+				elif state == &#x27;i&#x27;:
+					output.append(u&quot;&lt;b&gt;&quot;)
+					state = &#x27;ib&#x27;
+				else: # &#x27;&#x27;
+					output.append(u&quot;&lt;b&gt;&quot;)
+					state = &#x27;b&#x27;
+			elif len(r) == 5:
+				if state == &#x27;b&#x27;:
+					output.append(u&quot;&lt;/b&gt;&lt;i&gt;&quot;)
+					state = &#x27;i&#x27;
+				elif state == &#x27;i&#x27;:
+					output.append(u&quot;&lt;/i&gt;&lt;b&gt;&quot;)
+					state = &#x27;b&#x27;
+				elif state == &#x27;bi&#x27;:
+					output.append(u&quot;&lt;/i&gt;&lt;/b&gt;&quot;)
+					state = &#x27;&#x27;
+				elif state == &#x27;ib&#x27;:
+					output.append(u&quot;&lt;/b&gt;&lt;/i&gt;&quot;)
+					state = &#x27;&#x27;
+				elif state == &#x27;both&#x27;:
+					output.append(u&quot;&lt;i&gt;&lt;b&gt;&quot;)
+					output.append(u&#x27;&#x27;.join(buffer))
+					buffer = None
+					output.append(u&quot;&lt;/b&gt;&lt;/i&gt;&quot;)
+					state = &#x27;&#x27;
+				else: # &#x27;&#x27;
+					buffer = []
+					state = &#x27;both&#x27;
+	
+	if state == &#x27;both&#x27;:
+		output.append(u&quot;&lt;i&gt;&lt;b&gt;&quot;)
+		output.append(u&#x27;&#x27;.join(buffer))
+		buffer = None
+		output.append(u&quot;&lt;/b&gt;&lt;/i&gt;&quot;)
+	elif state != &#x27;&#x27;:
+		if state == &#x27;b&#x27; or state == &#x27;ib&#x27;:
+			output.append(u&quot;&lt;/b&gt;&quot;)
+		if state == &#x27;i&#x27; or state == &#x27;bi&#x27; or state == &#x27;ib&#x27;:
+			output.append(u&quot;&lt;/i&gt;&quot;)
+		if state == &#x27;bi&#x27;:
+			output.append(u&quot;&lt;/b&gt;&quot;)
+	return u&#x27;&#x27;.join(output)
+
+def parseAllQuotes(text):
+	sb = []
+	lines = text.split(u&#x27;\n&#x27;)
+	first = True
+	for line in lines:
+		if not first:
+			sb.append(u&#x27;\n&#x27;)
+		else:
+			first = False
+		sb.append(parseQuotes(line))
+	return u&#x27;&#x27;.join(sb)
+
+_removePat = re.compile(ur&#x27;\b(&#x27; + ur&#x27;|&#x27;.join((u&quot;a&quot;, u&quot;an&quot;, u&quot;as&quot;, u&quot;at&quot;, u&quot;before&quot;, u&quot;but&quot;, u&quot;by&quot;, u&quot;for&quot;, u&quot;from&quot;,
+							u&quot;is&quot;, u&quot;in&quot;, u&quot;into&quot;, u&quot;like&quot;, u&quot;of&quot;, u&quot;off&quot;, u&quot;on&quot;, u&quot;onto&quot;, u&quot;per&quot;,
+							u&quot;since&quot;, u&quot;than&quot;, u&quot;the&quot;, u&quot;this&quot;, u&quot;that&quot;, u&quot;to&quot;, u&quot;up&quot;, u&quot;via&quot;,
+							u&quot;with&quot;)) + ur&#x27;)\b&#x27;, re.UNICODE | re.IGNORECASE)
+_nonWordSpaceDashPat = re.compile(ur&#x27;[^\w\s\-\./]&#x27;, re.UNICODE)
+_multiSpacePat = re.compile(ur&#x27;[\s\-_\./]+&#x27;, re.UNICODE)
+_spacePat = re.compile(ur&#x27; &#x27;, re.UNICODE)
+
+def slugifyBit(bit):
+	#bit = _removePat.sub(u&#x27;&#x27;, bit)
+	bit = _nonWordSpaceDashPat.sub(u&#x27;&#x27;, bit)
+	bit = _multiSpacePat.sub(u&#x27; &#x27;, bit)
+	bit = bit.strip()
+	bit = _spacePat.sub(u&#x27;-&#x27;, bit)
+	bit = bit.lower()
+	return bit
+
+def slugify(text):
+	&quot;&quot;&quot;docstring for slugify&quot;&quot;&quot;
+	return u&#x27;/&#x27;.join(slugifyBit(t) for t in text.split(u&#x27;/&#x27;))
+
+_linkPat = re.compile(ur&#x27;^([A-Za-z0-9\s]+:)?([A-Za-z0-9_\.\-\s\/]+)(?:\|([^\n]+?))?\]\](.*)$&#x27;, re.UNICODE | re.DOTALL)
+def replaceInternalLinks(text):
+	arr = text.split(&#x27;[[&#x27;)
+	sb = []
+	sb.append(arr.pop(0))
+	for bit in arr:
+		namespace, link, alt, rest = None, None, None, None
+		match = _linkPat.match(bit)
+		if match:
+			namespace, link, alt, rest = match.groups()
+		if link:
+			if not namespace:
+				namespace = u&#x27;wiki&#x27;
+			namespace = slugify(namespace)
+			if namespace == &quot;image&quot;:
+				sb.append(u&#x27;&lt;a href=&quot;/image/&#x27;)
+				sb.append(slugify(link))
+				sb.append(u&#x27;&quot;&gt;&lt;img src=&quot;/static/&#x27;)
+				sb.append(link)
+				if alt:
+					sb.append(u&#x27;&quot; alt=&quot;&#x27;)
+					sb.append(alt)
+				sb.append(u&#x27;&quot; /&gt;&lt;/a&gt;&#x27;)
+			elif namespace == &#x27;wiki&#x27;:
+				sb.append(u&#x27;&lt;a href=&quot;/&#x27;)
+				sb.append(namespace)
+				sb.append(u&#x27;/&#x27;)
+				sb.append(slugify(link))
+				if alt:
+					link = alt
+				sb.append(u&#x27;/&quot;&gt;&#x27;)
+				sb.append(link)
+				sb.append(u&#x27;&lt;/a&gt;&#x27;)
+			sb.append(rest)
+		else:
+			sb.append(u&#x27;[[&#x27;)
+			sb.append(bit)
+	return u&#x27;&#x27;.join(sb)
+
+
+def checkTOC(text):
+	showToc = True
+	if text.find(u&quot;__NOTOC__&quot;) != -1:
+		text = text.replace(u&quot;__NOTOC__&quot;, u&quot;&quot;)
+		showToc = False
+	if text.find(u&quot;__TOC__&quot;) != -1:
+		text = text.replace(u&quot;__TOC__&quot;, u&quot;&lt;!--MWTOC--&gt;&quot;)
+		showToc = True
+	return text, showToc
+
+_bracketedLinkPat = re.compile(ur&#x27;(?:\[((?:https?://|ftp://|/)[^&lt;&gt;\]\[&#x27; + u&quot;\x00-\x20\x7f&quot; + ur&#x27;]+)\s*(.*?)\])&#x27;, re.UNICODE)
+def replaceExternalLinks(text):
+	sb = []
+	bits = _bracketedLinkPat.split(text)
+	l = len(bits)
+	i = 0
+	num_links = 0
+	while i &lt; l:
+		if i%3 == 0:
+			sb.append(replaceFreeExternalLinks(bits[i]))
+			i += 1
+		else:
+			sb.append(u&#x27;&lt;a href=&quot;&#x27;)
+			sb.append(bits[i])
+			sb.append(u&#x27;&quot;&gt;&#x27;)
+			if not bits[i+1]:
+				sb.append(u&#x27;[&#x27;)
+				num_links += 1
+				sb.append(to_unicode(num_links))
+				sb.append(u&#x27;]&#x27;)
+			else:
+				sb.append(bits[i+1])
+			sb.append(u&#x27;&lt;/a&gt;&#x27;)
+			i += 2
+	return &#x27;&#x27;.join(sb)
+
+_protocolPat = re.compile(ur&#x27;(\b(?:https?://|ftp://))&#x27;, re.UNICODE)
+_specialUrlPat = re.compile(ur&#x27;^([^&lt;&gt;\]\[&#x27; + u&quot;\x00-\x20\x7f&quot; + ur&#x27;]+)(.*)$&#x27;, re.UNICODE)
+_protocolsPat = re.compile(ur&#x27;^(https?://|ftp://)$&#x27;, re.UNICODE)
+
+def replaceFreeExternalLinks(text):
+	bits = _protocolPat.split(text)
+	sb = [bits.pop(0)]
+	i = 0
+	l = len(bits)
+	while i &lt; l:
+		protocol = bits[i]
+		remainder = bits[i+1]
+		i += 2
+		match = _specialUrlPat.match(remainder)
+		if match:
+			# Found some characters after the protocol that look promising
+			url = protocol + match.group(1)
+			trail = match.group(2)
+			
+			# special case: handle urls as url args:
+			# http://www.example.com/foo?=http://www.example.com/bar
+			if len(trail) == 0 and len(bits) &gt; i and _protocolsPat.match(bits[i]):
+				match = _specialUrlPat.match(remainder)
+				if match:
+					url += bits[i] + match.groups(1)
+					i += 2
+					trail = m[2]
+			
+			# The characters &#x27;&lt;&#x27; and &#x27;&gt;&#x27; (which were escaped by
+			# removeHTMLtags()) should not be included in
+			# URLs, per RFC 2396.
+			pos = max(url.find(&#x27;&amp;lt;&#x27;), url.find(&#x27;&amp;gt;&#x27;))
+			if pos != -1:
+				trail = url[pos:] + trail
+				url = url[0:pos]
+			
+			sep = &#x27;,;.:!?&#x27;
+			if &#x27;(&#x27; not in url:
+				sep += &#x27;)&#x27;
+				
+			i = len(url)-1
+			while i &gt;= 0:
+				char = url[i]
+				if char not in sep:
+					break
+				i -= 1
+			i += 1
+			
+			if i != len(url):
+				trail = url[i:] + trail
+				url = url[0:i]
+			
+			url = cleanURL(url)
+			
+			sb.append(u&#x27;&lt;a href=&quot;&#x27;)
+			sb.append(url)
+			sb.append(u&#x27;&quot;&gt;&#x27;)
+			sb.append(url)
+			sb.append(u&#x27;&lt;/a&gt;&#x27;)
+			sb.append(text)
+			sb.append(trail)
+		else:
+			sb.append(protocol)
+			sb.append(remainder)
+	return &#x27;&#x27;.join(sb)
+
+def urlencode(char):
+	num = ord(char)
+	if num == 32:
+		return &#x27;+&#x27;
+	return &quot;%%%02x&quot; % num
+
+_controlCharsPat = re.compile(ur&#x27;[\]\[&lt;&gt;&quot;&#x27; + u&quot;\\x00-\\x20\\x7F&quot; + ur&#x27;]]&#x27;, re.UNICODE)
+_hostnamePat = re.compile(ur&#x27;^([^:]+:)(//[^/]+)?(.*)$&#x27;, re.UNICODE)
+_stripPat = re.compile(u&#x27;\\s|\u00ad|\u1806|\u200b|\u2060|\ufeff|\u03f4|\u034f|\u180b|\u180c|\u180d|\u200c|\u200d|[\ufe00-\ufe0f]&#x27;, re.UNICODE)
+def cleanURL(url):
+	# Normalize any HTML entities in input. They will be
+	# re-escaped by makeExternalLink().
+	url = decodeCharReferences(url)
+	
+	# Escape any control characters introduced by the above step
+	url = _controlCharsPat.sub(urlencode, url)
+	
+	# Validate hostname portion
+	match = _hostnamePat.match(url)
+	if match:
+		protocol, host, rest = match.groups()
+		
+		# Characters that will be ignored in IDNs.
+		# http://tools.ietf.org/html/3454#section-3.1
+		# Strip them before further processing so blacklists and such work.
+		
+		_stripPat.sub(&#x27;&#x27;, host)
+		
+		# @fixme: validate hostnames here
+		
+		return protocol + host + rest
+	else:
+		return url
+
+_zomgPat = re.compile(ur&#x27;^(:*)\{\|(.*)$&#x27;, re.UNICODE)
+
+def doTableStuff(text, state):
+	t = text.split(u&quot;\n&quot;)
+	td = [] # Is currently a td tag open?
+	ltd = [] # Was it TD or TH?
+	tr = [] # Is currently a tr tag open?
+	ltr = [] # tr attributes
+	has_opened_tr = [] # Did this table open a &lt;tr&gt; element?
+	indent_level = 0 # indent level of the table
+	
+	for k, x in zip(range(len(t)), t):
+		x = x.strip()
+		fc = x[0:1]
+		matches = _zomgPat.match(x)
+		if matches:
+			indent_level = len(matches.group(1))
+			
+			attributes = unstripForHTML(matches.group(2), state)
+			
+			t[k] = u&#x27;&lt;dl&gt;&lt;dd&gt;&#x27;*indent_level + u&#x27;&lt;table&#x27; + fixTagAttributes(attributes, u&#x27;table&#x27;) + u&#x27;&gt;&#x27;
+			td.append(False)
+			ltd.append(u&#x27;&#x27;)
+			tr.append(False)
+			ltr.append(u&#x27;&#x27;)
+			has_opened_tr.append(False)
+		elif len(td) == 0:
+			pass
+		elif u&#x27;|}&#x27; == x[0:2]:
+			z = u&quot;&lt;/table&gt;&quot; + x[2:]
+			l = ltd.pop()
+			if not has_opened_tr.pop():
+				z = u&quot;&lt;tr&gt;&lt;td&gt;&lt;/td&gt;&lt;tr&gt;&quot; + z
+			if tr.pop():
+				z = u&quot;&lt;/tr&gt;&quot; + z
+			if td.pop():
+				z = u&#x27;&lt;/&#x27; + l + u&#x27;&gt;&#x27; + z
+			ltr.pop()
+			t[k] = z + u&#x27;&lt;/dd&gt;&lt;/dl&gt;&#x27;*indent_level
+		elif u&#x27;|-&#x27; == x[0:2]: # Allows for |-------------
+			x = x[1:]
+			while x != u&#x27;&#x27; and x[0:1] == &#x27;-&#x27;:
+				x = x[1:]
+			z = &#x27;&#x27;
+			l = ltd.pop()
+			has_opened_tr.pop()
+			has_opened_tr.append(True)
+			if tr.pop():
+				z = u&#x27;&lt;/tr&gt;&#x27; + z
+			if td.pop():
+				z = u&#x27;&lt;/&#x27; + l + u&#x27;&gt;&#x27; + z
+			ltr.pop()
+			t[k] = z
+			tr.append(False)
+			td.append(False)
+			ltd.append(u&#x27;&#x27;)
+			attributes = unstripForHTML(x, state)
+			ltr.append(fixTagAttributes(attributes, u&#x27;tr&#x27;))
+		elif u&#x27;|&#x27; == fc or u&#x27;!&#x27; == fc or u&#x27;|+&#x27; == x[0:2]: # Caption
+			# x is a table row
+			if u&#x27;|+&#x27; == x[0:2]:
+				fc = u&#x27;+&#x27;
+				x = x[1:]
+			x = x[1:]
+			if fc == u&#x27;!&#x27;:
+				x = x.replace(u&#x27;!!&#x27;, u&#x27;||&#x27;)
+			# Split up multiple cells on the same line.
+			# FIXME: This can result in improper nesting of tags processed
+			# by earlier parser steps, but should avoid splitting up eg
+			# attribute values containing literal &quot;||&quot;.
+			x = x.split(u&#x27;||&#x27;)
+			
+			t[k] = u&#x27;&#x27;
+			
+			# Loop through each table cell
+			for theline in x:
+				z = &#x27;&#x27;
+				if fc != u&#x27;+&#x27;:
+					tra = ltr.pop()
+					if not tr.pop():
+						z = u&#x27;&lt;tr&#x27; + tra + u&#x27;&gt;\n&#x27;
+					tr.append(True)
+					ltr.append(u&#x27;&#x27;)
+					has_opened_tr.pop()
+					has_opened_tr.append(True)
+				l = ltd.pop()
+				if td.pop():
+					z = u&#x27;&lt;/&#x27; + l + u&#x27;&gt;&#x27; + z
+				if fc == u&#x27;|&#x27;:
+					l = u&#x27;td&#x27;
+				elif fc == u&#x27;!&#x27;:
+					l = u&#x27;th&#x27;
+				elif fc == u&#x27;+&#x27;:
+					l = u&#x27;caption&#x27;
+				else:
+					l = u&#x27;&#x27;
+				ltd.append(l)
+				
+				#Cell parameters
+				y = theline.split(u&#x27;|&#x27;, 1)
+				# Note that a &#x27;|&#x27; inside an invalid link should not
+				# be mistaken as delimiting cell parameters
+				if y[0].find(u&#x27;[[&#x27;) != -1:
+					y = [theline]
+					
+				if len(y) == 1:
+					y = z + u&quot;&lt;&quot; + l + u&quot;&gt;&quot; + y[0]
+				else:
+					attributes = unstripForHTML(y[0], state)
+					y = z + u&quot;&lt;&quot; + l + fixTagAttributes(attributes, l) + u&quot;&gt;&quot; + y[1]
+				
+				t[k] += y
+				td.append(True)
+	
+	while len(td) &gt; 0:
+		l = ltd.pop()
+		if td.pop():
+			t.append(u&#x27;&lt;/td&gt;&#x27;)
+		if tr.pop():
+			t.append(u&#x27;&lt;/tr&gt;&#x27;)
+		if not has_opened_tr.pop():
+			t.append(u&#x27;&lt;tr&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;&#x27;)
+		t.append(u&#x27;&lt;/table&gt;&#x27;)
+	
+	text = u&#x27;\n&#x27;.join(t)
+	# special case: don&#x27;t return empty table
+	if text == u&quot;&lt;table&gt;\n&lt;tr&gt;&lt;td&gt;&lt;/td&gt;&lt;/tr&gt;\n&lt;/table&gt;&quot;:
+		text = u&#x27;&#x27;
+	
+	return text
+
+def unstripForHTML(text, state):
+	text = unstrip(text, state)
+	text = unstripNoWiki(text, state)
+	return text
+
+def unstrip(text, state):
+	if &#x27;general&#x27; not in state:
+		return text
+
+	general = state[&#x27;general&#x27;]
+	for k in general:
+		v = general[k]
+		text = text.replace(k, v)
+	return text
+
+def unstripNoWiki(text, state):
+	if &#x27;nowiki&#x27; not in state:
+		return text
+	nowiki = state[&#x27;nowiki&#x27;]
+	for k in nowiki:
+		v = nowiki[k]
+		text = text.replace(k, v)
+	return text
+
+_headerPat = re.compile(ur&quot;&lt;[Hh]([1-6])(.*?)&gt;(.*?)&lt;/[Hh][1-6] *&gt;&quot;, re.UNICODE)
+_templateSectionPat = re.compile(ur&quot;&lt;!--MWTEMPLATESECTION=([^&amp;]+)&amp;([^_]+)--&gt;&quot;, re.UNICODE)
+_tagPat = re.compile(ur&quot;&lt;.*?&gt;&quot;, re.UNICODE)
+def formatHeadings(text, isMain, showToc, state):
+	&quot;&quot;&quot;
+	This function accomplishes several tasks:
+	1) Auto-number headings if that option is enabled
+	2) Add an [edit] link to sections for logged in users who have enabled the option
+	3) Add a Table of contents on the top for users who have enabled the option
+	4) Auto-anchor headings
+	
+	It loops through all headlines, collects the necessary data, then splits up the
+	string and re-inserts the newly formatted headlines.
+	&quot;&quot;&quot;
+	doNumberHeadings = False
+	showEditLink = True # Can User Edit
+
+	if text.find(u&quot;__NOEDITSECTION__&quot;) != -1:
+		showEditLink = False
+		text = text.replace(u&quot;__NOEDITSECTION__&quot;, u&quot;&quot;)
+
+	# Get all headlines for numbering them and adding funky stuff like [edit]
+	# links - this is for later, but we need the number of headlines right now
+	matches = _headerPat.findall(text)
+	numMatches = len(matches)
+
+	# if there are fewer than 4 headlines in the article, do not show TOC
+	# unless it&#x27;s been explicitly enabled.
+	enoughToc = showToc and (numMatches &gt;= 4 or text.find(u&quot;&lt;!--MWTOC--&gt;&quot;) != -1)
+	
+	# Allow user to stipulate that a page should have a &quot;new section&quot;
+	# link added via __NEWSECTIONLINK__
+	showNewSection = False
+	if text.find(u&quot;__NEWSECTIONLINK__&quot;) != -1:
+		showNewSection = True
+		text = text.replace(u&quot;__NEWSECTIONLINK__&quot;, u&quot;&quot;)
+	# if the string __FORCETOC__ (not case-sensitive) occurs in the HTML,
+	# override above conditions and always show TOC above first header
+	if text.find(u&quot;__FORCETOC__&quot;) != -1:
+		showToc = True
+		enoughToc = True
+		text = text.replace(u&quot;__FORCETOC__&quot;, u&quot;&quot;)
+	# Never ever show TOC if no headers
+	if numMatches &lt; 1:
+		enoughToc = False
+
+	# headline counter
+	headlineCount = 0
+	sectionCount = 0 # headlineCount excluding template sections
+
+	# Ugh .. the TOC should have neat indentation levels which can be
+	# passed to the skin functions. These are determined here
+	toc = []
+	head = {}
+	sublevelCount = {}
+	levelCount = {}
+	toclevel = 0
+	level = 0
+	prevlevel = 0
+	toclevel = 0
+	prevtoclevel = 0
+	refers = {}
+	refcount = {}
+	wgMaxTocLevel = 5
+	
+	for match in matches:
+		headline = match[2]
+		istemplate = False
+		templatetitle = u&#x27;&#x27;
+		templatesection = 0
+		numbering = []
+		
+		m = _templateSectionPat.search(headline)
+		if m:
+			istemplate = True
+			templatetitle = b64decode(m[0])
+			templatesection = 1 + int(b64decode(m[1]))
+			headline = _templateSectionPat.sub(u&#x27;&#x27;, headline)
+		
+		if toclevel:
+			prevlevel = level
+			prevtoclevel = toclevel
+		
+		level = matches[headlineCount][0]
+		
+		if doNumberHeadings or enoughToc:
+			if level &gt; prevlevel:
+				toclevel += 1
+				sublevelCount[toclevel] = 0
+				if toclevel &lt; wgMaxTocLevel:
+					toc.append(u&#x27;\n&lt;ul&gt;&#x27;)
+			elif level &lt; prevlevel and toclevel &gt; 1:
+				# Decrease TOC level, find level to jump to
+				
+				if toclevel == 2 and level &lt; levelCount[1]:
+					toclevel = 1
+				else:
+					for i in range(toclevel, 0, -1):
+						if levelCount[i] == level:
+							# Found last matching level
+							toclevel = i
+							break
+						elif levelCount[i] &lt; level:
+							toclevel = i + 1
+							break
+				if toclevel &lt; wgMaxTocLevel:
+					toc.append(u&quot;&lt;/li&gt;\n&quot;)
+					toc.append(u&quot;&lt;/ul&gt;\n&lt;/li&gt;\n&quot; * max(prevtoclevel - toclevel, 0))
+			else:
+				if toclevel &lt; wgMaxTocLevel:
+					toc.append(u&quot;&lt;/li&gt;\n&quot;)
+			
+			levelCount[toclevel] = level
+			
+			# count number of headlines for each level
+			sublevelCount[toclevel] += 1
+			for i in range(1, toclevel+1):
+				if sublevelCount[i]:
+					numbering.append(to_unicode(sublevelCount[i]))
+		
+		# The canonized header is a version of the header text safe to use for links
+		# Avoid insertion of weird stuff like &lt;math&gt; by expanding the relevant sections
+		canonized_headline = unstrip(headline, state)
+		canonized_headline = unstripNoWiki(canonized_headline, state)
+		
+		# -- don&#x27;t know what to do with this yet.
+		# Remove link placeholders by the link text.
+		#	 &lt;!--LINK number--&gt;
+		# turns into
+		#	 link text with suffix
+#		$canonized_headline = preg_replace( &#x27;/&lt;!--LINK ([0-9]*)--&gt;/e&#x27;,
+#							&quot;\$this-&gt;mLinkHolders[&#x27;texts&#x27;][\$1]&quot;,
+#							$canonized_headline );
+#		$canonized_headline = preg_replace( &#x27;/&lt;!--IWLINK ([0-9]*)--&gt;/e&#x27;,
+#							&quot;\$this-&gt;mInterwikiLinkHolders[&#x27;texts&#x27;][\$1]&quot;,
+#							$canonized_headline );
+
+		# strip out HTML
+		canonized_headline = _tagPat.sub(u&#x27;&#x27;, canonized_headline)
+		tocline = canonized_headline.strip()
+		# Save headline for section edit hint before it&#x27;s escaped
+		headline_hint = tocline
+		canonized_headline = escapeId(tocline)
+		refers[headlineCount] = canonized_headline
+
+		# count how many in assoc. array so we can track dupes in anchors
+		if canonized_headline not in refers:
+			refers[canonized_headline] = 1
+		else:
+			refers[canonized_headline] += 1
+		refcount[headlineCount] = refers[canonized_headline]
+		
+		numbering = &#x27;.&#x27;.join(numbering)
+		
+		# Don&#x27;t number the heading if it is the only one (looks silly)
+		if doNumberHeadings and numMatches &gt; 1:
+			# the two are different if the line contains a link
+			headline = numbering + u&#x27; &#x27; + headline
+
+		# Create the anchor for linking from the TOC to the section
+		anchor = canonized_headline;
+		if refcount[headlineCount] &gt; 1:
+			anchor += u&#x27;_&#x27; + unicode(refcount[headlineCount])
+		
+		if enoughToc:
+			toc.append(u&#x27;\n&lt;li class=&quot;toclevel-&#x27;)
+			toc.append(to_unicode(toclevel))
+			toc.append(u&#x27;&quot;&gt;&lt;a href=&quot;#&#x27;)
+			toc.append(anchor)
+			toc.append(u&#x27;&quot;&gt;&lt;span class=&quot;tocnumber&quot;&gt;&#x27;)
+			toc.append(numbering)
+			toc.append(u&#x27;&lt;/span&gt; &lt;span class=&quot;toctext&quot;&gt;&#x27;)
+			toc.append(tocline)
+			toc.append(u&#x27;&lt;/span&gt;&lt;/a&gt;&#x27;)
+		
+#		if showEditLink and (not istemplate or templatetitle != u&quot;&quot;):
+#			if not head[headlineCount]:
+#				head[headlineCount] = u&#x27;&#x27;
+#			
+#			if istemplate:
+#				head[headlineCount] += sk.editSectionLinkForOther(templatetile, templatesection)
+#			else:
+#				head[headlineCount] += sk.editSectionLink(mTitle, sectionCount+1, headline_hint)
+		
+		# give headline the correct &lt;h#&gt; tag
+		if headlineCount not in head:
+			head[headlineCount] = []
+		h = head[headlineCount]
+		h.append(u&#x27;&lt;h&#x27;)
+		h.append(to_unicode(level))
+		h.append(u&#x27; id=&quot;&#x27;)
+		h.append(anchor)
+		h.append(&#x27;&quot;&gt;&#x27;)
+		h.append(matches[headlineCount][1].strip())
+		h.append(headline.strip())
+		h.append(u&#x27;&lt;/h&#x27;)
+		h.append(to_unicode(level))
+		h.append(u&#x27;&gt;&#x27;)
+		
+		headlineCount += 1
+
+		if not istemplate:
+			sectionCount += 1
+		
+	if enoughToc:
+		if toclevel &lt; wgMaxTocLevel:
+			toc.append(u&quot;&lt;/li&gt;\n&quot;)
+			toc.append(u&quot;&lt;/ul&gt;\n&lt;/li&gt;\n&quot; * max(0, toclevel - 1))
+		toc.insert(0, u&#x27;&lt;table id=&quot;toc&quot; class=&quot;toc&quot; summary=&quot;Contents&quot;&gt;&lt;tr&gt;&lt;td&gt;&lt;div id=&quot;toctitle&quot;&gt;&lt;h2&gt;Contents&lt;/h2&gt;&lt;/div&gt;&#x27;)
+		toc.append(u&#x27;&lt;/ul&gt;\n&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&#x27;)
+
+	# split up and insert constructed headlines
+	
+	blocks = _headerPat.split(text)
+	
+	i = 0
+	len_blocks = len(blocks)
+	forceTocPosition = text.find(u&quot;&lt;!--MWTOC--&gt;&quot;)
+	full = []
+	while i &lt; len_blocks:
+		j = i/4
+		full.append(blocks[i])
+		if enoughToc and not i and isMain and forceTocPosition == -1:
+			full += toc
+			toc = None
+		if j in head and head[j]:
+			full += head[j]
+			head[j] = None
+		i += 4
+	full = u&#x27;&#x27;.join(full)
+	if forceTocPosition != -1:
+		return full.replace(u&quot;&lt;!--MWTOC--&gt;&quot;, u&#x27;&#x27;.join(toc), 1)
+	else:
+		return full
+
+_startRegexHash = {}
+_endRegexHash = {}
+_endCommentPat = re.compile(ur&#x27;(--&gt;)&#x27;, re.UNICODE)
+_extractTagsAndParams_n = 1
+def extractTagsAndParams(elements, text, matches, uniq_prefix = u&#x27;&#x27;):
+	&quot;&quot;&quot;
+	Replaces all occurrences of HTML-style comments and the given tags
+	in the text with a random marker and returns teh next text. The output
+	parameter $matches will be an associative array filled with data in
+	the form:
+	  &#x27;UNIQ-xxxxx&#x27; =&gt; array(
+	  &#x27;element&#x27;,
+	  &#x27;tag content&#x27;,
+	  array( &#x27;param&#x27; =&gt; &#x27;x&#x27; ),
+	  &#x27;&lt;element param=&quot;x&quot;&gt;tag content&lt;/element&gt;&#x27; ) )
+	&quot;&quot;&quot;
+	stripped = u&#x27;&#x27;
+	
+	taglist = u&#x27;|&#x27;.join(elements)
+	if taglist not in _startRegexHash:
+		_startRegexHash[taglist] = re.compile(ur&quot;&lt;(&quot; + taglist + ur&quot;)(\s+[^&gt;]*?|\s*?)(/?&gt;)|&lt;(!--)&quot;, re.UNICODE | re.IGNORECASE)
+	start = _startRegexHash[taglist]
+	
+	while text != u&#x27;&#x27;:
+		p = start.split(text, 1)
+		stripped += p[0]
+		if len(p) == 1:
+			break
+		elif p[4]:
+			# comment
+			element = p[4]
+			attributes = u&#x27;&#x27;
+			close = u&#x27;&#x27;
+		else:
+			element = p[1]
+			attributes = p[2]
+			close = p[3]
+		inside = p[5]
+		
+		global _extractTagsAndParams_n
+		marker = uniq_prefix + u&#x27;-&#x27; + element + u&#x27;-&#x27; + (u&quot;%08X&quot; % _extractTagsAndParams_n) + u&#x27;-QINU&#x27;
+		_extractTagsAndParams_n += 1
+		stripped += marker
+		
+		if close == u&#x27;/&gt;&#x27;:
+			# empty element tag, &lt;tag /&gt;
+			content = None
+			text = inside
+			tail = None
+		else:
+			if element == u&#x27;!--&#x27;:
+				end = _endCommentPat
+			else:
+				if element not in _endRegexHash:
+					_endRegexHash[element] = re.compile(ur&#x27;(&lt;/&#x27; + element + ur&#x27;\s*&gt;)&#x27;, re.UNICODE | re.IGNORECASE)
+				end = _endRegexHash[element]
+			q = end.split(inside, 1)
+			content = q[0]
+			if len(q) &lt; 3:
+				# no end tag
+				tail = &#x27;&#x27;
+				text = &#x27;&#x27;
+			else:
+				tail = q[1]
+				text = q[2]
+		
+		matches[marker] = (
+			element,
+			content,
+			decodeTagAttributes(attributes),
+			u&quot;&lt;&quot; + element + attributes + close + content + tail
+		)
+	return stripped
+
+def strip(text, state, uniq_prefix, stripcomments = False, dontstrip = []):
+	render = True
+
+	commentState = {}
+	
+	elements = [&#x27;nowiki&#x27;, &#x27;gallery&#x27;]  + mTagHooks.keys()
+	if True: #wgRawHtml
+		elements.append(&#x27;html&#x27;)
+#	if( $this-&gt;mOptions-&gt;getUseTeX() ) {
+#		$elements[] = &#x27;math&#x27;;
+#	}
+	
+	# Removing $dontstrip tags from $elements list (currently only &#x27;gallery&#x27;, fixing bug 2700)
+	for k in dontstrip:
+		if k in elements:
+			del elements[k]
+	
+	matches = {}
+	text = extractTagsAndParams(elements, text, matches, uniq_prefix)
+	
+	for marker in matches:
+		element, content, params, tag = matches[marker]
+		if render:
+			tagName = element.lower()
+			if tagName == u&#x27;!--&#x27;:
+				# comment
+				output = tag
+				if tag[-3:] != u&#x27;--&gt;&#x27;:
+					output += &quot;--&gt;&quot;
+			elif tagName == u&#x27;html&#x27;:
+				output = content
+			elif tagName == u&#x27;nowiki&#x27;:
+				output = content.replace(u&#x27;&amp;&#x27;, u&#x27;&amp;amp;&#x27;).replace(u&#x27;&lt;&#x27;, u&#x27;&amp;lt;&#x27;).replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;)
+			elif tagName == u&#x27;math&#x27;:
+				output = content
+				# do math here
+			elif tagName == u&#x27;gallery&#x27;:
+				output = renderImageGallery(content, params)
+			else:
+				if tagName in mTagHooks:
+					output = mTagHooks[tagName](content, params)
+				else:
+					output = content.replace(u&#x27;&amp;&#x27;, u&#x27;&amp;amp;&#x27;).replace(u&#x27;&lt;&#x27;, u&#x27;&amp;lt;&#x27;).replace(u&#x27;&gt;&#x27;, u&#x27;&amp;gt;&#x27;)
+		else:
+			# Just stripping tags; keep the source
+			output = tag
+
+		# Unstrip the output, because unstrip() is no longer recursive so 
+		# it won&#x27;t do it itself
+		output = unstrip(output, state)
+		
+		if not stripcomments and element == u&#x27;!--&#x27;:
+			commentState[marker] = output
+		elif element == u&#x27;html&#x27; or element == u&#x27;nowiki&#x27;:
+			if &#x27;nowiki&#x27; not in state:
+				state[&#x27;nowiki&#x27;] = {}
+			state[&#x27;nowiki&#x27;][marker] = output
+		else:
+			if &#x27;general&#x27; not in state:
+				state[&#x27;general&#x27;] = {}
+			state[&#x27;general&#x27;][marker] = output
+
+	# Unstrip comments unless explicitly told otherwise.
+	# (The comments are always stripped prior to this point, so as to
+	# not invoke any extension tags / parser hooks contained within
+	# a comment.)
+	if not stripcomments:
+		# Put them all back and forget them
+		for k in commentState:
+			v = commentState[k]
+			text = text.replace(k, v)
+	
+	return text
+
+mArgStack = []
+
+def replaceVariables(text, args = {}, argsOnly = False):
+	&quot;&quot;&quot;
+	Replace magic variables, templates, and template arguments
+	with the appropriate text. Templates are substituted recursively,
+	taking care to avoid infinite loops.
+	&quot;&quot;&quot;
+	return text
+	# Prevent too big inclusions
+#	if( strlen( $text ) &gt; $this-&gt;mOptions-&gt;getMaxIncludeSize() ) {
+#		return $text;
+#	}
+
+	# This function is called recursively. To keep track of arguments we need a stack:
+	mArgStack.append(args)
+	
+	braceCallbacks = {}
+	if not argsOnly:
+		braceCallbacks[2] = [None, braceSubstitution]
+	braceCallbacks[3] = [None, argSubstitution]
+	
+	callbacks = {
+		u&#x27;{&#x27;: {
+			&#x27;end&#x27;: u&#x27;}&#x27;,
+			&#x27;cb&#x27;: braceCallbacks,
+			&#x27;min&#x27;: argsOnly and 3 or 2,
+			&#x27;max&#x27;: 3
+		},
+		u&#x27;[&#x27;: {
+			&#x27;end&#x27;: u&#x27;]&#x27;,
+			&#x27;cb&#x27;: {2: None},
+			&#x27;min&#x27;: 2,
+			&#x27;max&#x27;: 2
+		}
+	}
+	text = replace_callback(text, callbacks)
+	mArgStack.pop()
+	
+	return text
+
+def replace_callback(text, callbacks):
+	&quot;&quot;&quot;
+	parse any parentheses in format ((title|part|part))
+	and call callbacks to get a replacement text for any found piece
+	&quot;&quot;&quot;
+	openingBraceStack = []	  # this array will hold a stack of parentheses which are not closed yet
+	lastOpeningBrace = -1	   # last not closed parentheses
+
+	validOpeningBraces = u&#x27;&#x27;.join(callbacks.keys())
+	
+	i = 0
+	while i &lt; len(text):
+		if lastOpeningBrace == -1:
+			currentClosing = u&#x27;&#x27;
+			search = validOpeningBraces
+		else:
+			currentClosing = openingBraceStack[lastOpeningBrace][&#x27;braceEnd&#x27;]
+			search = validOpeningBraces + u&#x27;|&#x27; + currentClosing
+		rule = None
+		pos = -1
+		for c in search:
+			pos = max(pos, text.find(c, i))
+		pos -= i
+		pos += 1
+		if pos == 0:
+			pos = len(text)-i
+		i += pos
+		if i &lt; len(text):
+			if text[i] == u&#x27;|&#x27;:
+				found = &#x27;pipe&#x27;
+			elif text[i] == currentClosing:
+				found = &#x27;close&#x27;
+			elif text[i] in callbacks:
+				found = &#x27;open&#x27;
+				rule = callbacks[text[i]]
+			else:
+				i += 1
+				continue
+		else:
+			break
+		
+		if found == &#x27;open&#x27;:
+			# found opening brace, let&#x27;s add it to parentheses stack
+			piece = {
+				&#x27;brace&#x27;: text[i],
+				&#x27;braceEnd&#x27;: rule[&#x27;end&#x27;],
+				&#x27;title&#x27;: u&#x27;&#x27;,
+				&#x27;parts&#x27;: None
+			}
+
+			# count opening brace characters
+			count = 0
+			while True:
+				if text[i+count:i+1+count] == piece[&#x27;brace&#x27;]:
+					count += 1
+				else:
+					break
+			piece[&#x27;count&#x27;] = count
+			i += piece[&#x27;count&#x27;]
+			piece[&#x27;startAt&#x27;] = piece[&#x27;partStart&#x27;] = i
+
+			# we need to add to stack only if opening brace count is enough for one of the rules
+			if piece[&#x27;count&#x27;] &gt;= rule[&#x27;min&#x27;]:
+				lastOpeningBrace += 1
+				openingBraceStack[lastOpeningBrace] = piece
+		elif found == &#x27;close&#x27;:
+			maxCount = openingBraceStack[lastOpeningBrace][&#x27;count&#x27;]
+			count = 0
+			while count &lt; maxCount:
+				if text[i+count:i+1+count] == text[i]:
+					count += 1
+				else:
+					break
+			
+			# check for maximum matching characters (if there are 5 closing 
+			# characters, we will probably need only 3 - depending on the rules)
+			matchingCount = 0
+			matchingCallback = None
+			cbType = callbacks[openingBraceStack[lastOpeningBrace][&#x27;brace&#x27;]]
+			if count &gt; cbType[&#x27;max&#x27;]:
+				# The specified maximum exists in the callback array, unless the caller 
+				# has made an error
+				matchingCount = cbType[&#x27;max&#x27;]
+			else:
+				# Count is less than the maximum
+				# Skip any gaps in the callback array to find the true largest match
+				# Need to use array_key_exists not isset because the callback can be null
+				matchingCount = count
+				while matchingCount &gt; 0 and matchingCount not in cbType[&#x27;cb&#x27;]:
+					matchingCount -= 1
+			
+			if matchingCount &lt;= 0:
+				i += count
+				continue
+			matchingCallback = cbType[&#x27;cb&#x27;][matchingCount]
+			
+			# let&#x27;s set a title or last part (if &#x27;|&#x27; was found)
+			if openingBraceStack[lastOpeningBrace][&#x27;parts&#x27;] is None:
+				openingBraceStack[lastOpeningBrace][&#x27;title&#x27;] = \
+					text[openingBraceStack[lastOpeningBrace][&#x27;partStart&#x27;]:i]
+			else:
+				openingBraceStack[lastOpeningBrace][&#x27;parts&#x27;].append( 
+					text[openingBraceStack[lastOpeningBrace][&#x27;partStart&#x27;]:i]
+				)
+
+			pieceStart = openingBraceStack[lastOpeningBrace][&#x27;startAt&#x27;] - matchingCount
+			pieceEnd = i + matchingCount
+			
+			if callable(matchingCallback):
+				cbArgs = {
+					&#x27;text&#x27;: text[pieceStart:pieceEnd],
+					&#x27;title&#x27;: openingBraceStack[lastOpeningBrace][&#x27;title&#x27;].strip(),
+					&#x27;parts&#x27;: openingBraceStack[lastOpeningBrace][&#x27;parts&#x27;],
+					&#x27;lineStart&#x27;: pieceStart &gt; 0 and text[pieceStart-1] == u&quot;\n&quot;
+				}
+				# finally we can call a user callback and replace piece of text
+				replaceWith = matchingCallback(cbArgs)
+				text = text[:pieceStart] + replaceWith + text[pieceEnd:]
+				i = pieceStart + len(replaceWith)
+			else:
+				# null value for callback means that parentheses should be parsed, but not replaced
+				i += matchingCount
+			
+			# reset last opening parentheses, but keep it in case there are unused characters
+			piece = {
+				&#x27;brace&#x27;: openingBraceStack[lastOpeningBrace][&#x27;brace&#x27;],   
+				&#x27;braceEnd&#x27;: openingBraceStack[lastOpeningBrace][&#x27;braceEnd&#x27;],
+				&#x27;count&#x27;: openingBraceStack[lastOpeningBrace][&#x27;count&#x27;],
+				&#x27;title&#x27;: u&#x27;&#x27;,
+				&#x27;parts&#x27;: None,
+				&#x27;startAt&#x27;: openingBraceStack[lastOpeningBrace][&#x27;startAt&#x27;]
+			}
+			openingBraceStack[lastOpeningBrace] = None
+			lastOpeningBrace -= 1
+			
+			if matchingCount &lt; piece[&#x27;count&#x27;]:
+				piece[&#x27;count&#x27;] -= matchingCount
+				piece[&#x27;startAt&#x27;] -= matchingCount
+				piece[&#x27;partStart&#x27;] = piece[&#x27;startAt&#x27;]
+				# do we still qualify for any callback with remaining count?
+				currentCbList = callbacks[piece[&#x27;brace&#x27;]][&#x27;cb&#x27;]
+				while piece[&#x27;count&#x27;]:
+					if piece[&#x27;count&#x27;] in currentCbList:
+						lastOpeningBrace += 1
+						openingBraceStack[lastOpeningBrace] = piece
+						break
+					
+					piece[&#x27;count&#x27;] -= 1
+		
+		elif found == &#x27;pipe&#x27;:
+			# lets set a title if it is a first separator, or next part otherwise
+			if opeingBraceStack[lastOpeningBrace][&#x27;parts&#x27;] is None:
+				openingBraceStack[lastOpeningBrace][&#x27;title&#x27;] = \
+					text[openingBraceStack[lastOpeningBrace][&#x27;partStart&#x27;]:i]
+				openingBraceStack[lastOpeningBrace][&#x27;parts&#x27;] = []
+			else:
+				openingBraceStack[lastOpeningBrace][&#x27;parts&#x27;].append(
+					text[openingBraceStack[lastOpeningBrace][&#x27;partStart&#x27;]:i]
+				)
+			i += 1
+			openingBraceStack[lastOpeningBrace][&#x27;partStart&#x27;] = i
+
+	return text
+
+def braceSubstitution(piece):
+	&quot;&quot;&quot;
+	Return the text of a template, after recursively
+	replacing any variables or templates within the template.
+	&quot;&quot;&quot;
+#	global $wgContLang, $wgLang, $wgAllowDisplayTitle, $action;
+
+	# Flags
+	found = False			 # $text has been filled
+	nowiki = False			# wiki markup in $text should be escaped
+	noparse = False		   # Unsafe HTML tags should not be stripped, etc.
+	noargs = False			# Don&#x27;t replace triple-brace arguments in $text
+	replaceHeadings = False   # Make the edit section links go to the template not the article
+	isHTML = False			# text is HTML, armour it against wikitext transformation
+	forceRawInterwiki = False # Force interwiki transclusion to be done in raw mode not rendered
+
+	# Title object, where $text came from
+	title = None
+
+	linestart = &#x27;&#x27;;
+
+		
+	# part1 is the bit before the first |, and must contain only title characters
+	# args is a list of arguments, starting from index 0, not including $part1
+
+	titleText = part1 = piece[&#x27;title&#x27;]
+	# If the third subpattern matched anything, it will start with |
+
+	if piece[&#x27;parts&#x27;] is None:
+		replaceWith = variableSubstitution([piece[&#x27;text&#x27;], piece[&#x27;title&#x27;]])
+		if replaceWith != piece[&#x27;text&#x27;]:
+			text = replaceWith
+			found = True
+			noparse = True
+			noargs = True
+	
+	args = piece[&#x27;parts&#x27;] is None and [] or piece[&#x27;parts&#x27;]
+	argc = len(args)
+
+	# SUBST
+	if not found:
+		mwSubst = u&quot;SUBST&quot;
+		if part1.find(mwSubst) != -1:
+			# One of two possibilities is true:
+			# 1) Found SUBST but not in the PST phase
+			# 2) Didn&#x27;t find SUBST and in the PST phase
+			# In either case, return without further processing
+			part1.replace(mwSubst, u&#x27;&#x27;, 1)
+			text = piece[&#x27;text&#x27;]
+			found = True
+			noparse = True
+			noargs = True
+
+	# MSG, MSGNW and RAW
+	if not found:
+		# Check for MSGNW:
+		mwMsgnw = u&quot;MSGNW&quot;
+		if part1.find(mwMsgnw) != -1:
+			part1.replace(mwMsgnw, u&#x27;&#x27;, 1)
+			nowiki = True
+		else:
+			mwMsg = u&quot;MSG&quot;
+			part1.replace(mwMsg, u&#x27;&#x27;, 1)
+		
+		# Check for RAW:
+		mwRaw = u&quot;RAW&quot;
+		if part1.find(mwRaw) != -1:
+			part1.replace(mwRaw, u&#x27;&#x27;, 1)
+			forceRawInterwiki = True
+	
+	# Parser functions
+	if not found:
+		colonPos = part1.find(u&#x27;:&#x27;)
+		if colonPos != -1:
+			# Case sensitive functions
+			function = part1[0:colonPos]
+			if function in mFunctionSynonyms[1]:
+				function = mFunctionSynonyms[1][function]
+			else:
+				# Case insensitive functions
+				function = function.lower()
+				if function in mFunctionSynonyms[0]:
+					function = mFunctionSynonyms[0][function]
+				else:
+					function = False
+			
+			if function:
+				funcArgs = [x.strip() for x in args]
+				funcArgs += [None, part1[colonPos+1:].strip()]
+				result = mFunctionHooks[function](*funcArgs)
+				found = True
+
+				# The text is usually already parsed, doesn&#x27;t need triple-brace tags expanded, etc.
+				#$noargs = true;
+				#$noparse = true;
+				
+				if isinstance(result, dict):
+					if 0 in result:
+						tex = linestart + list[0]
+						del list[0]
+					
+					# Extract flags into the local scope
+					# This allows callers to set flags such as nowiki, noparse, found, etc.
+					if &#x27;nowiki&#x27; in result:
+						nowiki = result[&#x27;nowiki&#x27;]
+					if &#x27;noparse&#x27; in result:
+						noparse = result[&#x27;noparse&#x27;]
+					if &#x27;found&#x27; in result:
+						found = result[&#x27;found&#x27;]
+				else:
+					text = linestart + result
+
+	# Template table test
+
+	# Did we encounter this template already? If yes, it is in the cache
+	# and we need to check for loops.
+	if not found and piece[&#x27;title&#x27;] in mTemplates:
+		found = True
+
+		# Infinite loop test
+		if part1 in mTemplatePath:
+			noparse = True
+			noargs = True
+			found = True
+			text = linestart + u&quot;[[&quot; + part1 + u&quot;]]&lt;!-- WARNING: template loop detected --&gt;&quot;
+		else:
+			text = linestart + mTemplates[piece[&#x27;title&#x27;]]
+	
+	# Load from database
+	lastPathLevel = mTemplatePath
+	if not found:
+		ns = NS_TEMPLATE;
+		# declaring $subpage directly in the function call
+		# does not work correctly with references and breaks
+		# {{/subpage}}-style inclusions
+		subpage = u&#x27;&#x27;
+		part1 = maybeDoSubpageLink(part1, subpage)
+		if subpage != u&#x27;&#x27;:
+			ns = mTitle.getNamespace()
+		title = Title.newFromText(part1, ns)
+		
+		if title is not None:
+			titleText = title.getPrefixedText()
+			checkVariantLink = len(wgContLang.getVariants()) &gt; 1
+			# Check for language variants if the template is not found
+			if checkVariantLink and title.getArticleID() == 0:
+				wgContLang.findVariantLink(part1, title)
+			if title.isExternal():
+				if title.getNamespace() == u&quot;Special&quot; and mOptions.getAllowSpecialInclusion():
+					text = SpecialPage.capturePath(title)
+					if isinstance(text, basestring):
+						found = True
+						noparse = True
+						noargs = True
+						isHTML = True
+						this.disableCache()
+				else:
+					articleContent = fetchTemplate(title)
+					if articleContent != False:
+						found = True
+						text = articleContent
+						replaceHeadings = true
+				
+				# If the title is valid but undisplayable, make a link to it
+				if not found:
+					text = u&quot;[[:&quot; + titleText + u&quot;]]&quot;
+					found = True
+			elif title.isTrans():
+				pass
+#				# Interwiki transclusion
+#				if ( $this-&gt;ot[&#x27;html&#x27;] &amp;&amp; !$forceRawInterwiki ) {
+#					$text = $this-&gt;interwikiTransclude( $title, &#x27;render&#x27; );
+#					$isHTML = true;
+#					$noparse = true;
+#				} else {
+#					$text = $this-&gt;interwikiTransclude( $title, &#x27;raw&#x27; );
+#					$replaceHeadings = true;
+#				}
+#				$found = true;
+#			}
+
+			# Template cache array insertion
+			# Use the original $piece[&#x27;title&#x27;] not the mangled $part1, so that
+			# modifiers such as RAW: produce separate cache entries
+			if found:
+				if isHTML:
+					pass # A special page; don&#x27;t store it in the template cache.
+				else:
+					mTemplates[place[&#x27;title&#x27;]] = text
+				text = linestart + text
+
+#	 if ( $found &amp;&amp; !$this-&gt;incrementIncludeSize( &#x27;pre-expand&#x27;, strlen( $text ) ) ) {
+#		 # Error, oversize inclusion
+#		 $text = $linestart .
+#			 &quot;[[$titleText]]&lt;!-- WARNING: template omitted, pre-expand include size too large --&gt;&quot;;
+#		 $noparse = true;
+#		 $noargs = true;
+#	 }
+# 
+#	 # Recursive parsing, escaping and link table handling
+#	 # Only for HTML output
+#	 if ( $nowiki &amp;&amp; $found &amp;&amp; ( $this-&gt;ot[&#x27;html&#x27;] || $this-&gt;ot[&#x27;pre&#x27;] ) ) {
+#		 $text = wfEscapeWikiText( $text );
+#	 } elseif ( !$this-&gt;ot[&#x27;msg&#x27;] &amp;&amp; $found ) {
+#		 if ( $noargs ) {
+#			 $assocArgs = array();
+#		 } else {
+#			 # Clean up argument array
+#			 $assocArgs = array();
+#			 $index = 1;
+#			 foreach( $args as $arg ) {
+#				 $eqpos = strpos( $arg, &#x27;=&#x27; );
+#				 if ( $eqpos === false ) {
+#					 $assocArgs[$index++] = $arg;
+#				 } else {
+#					 $name = trim( substr( $arg, 0, $eqpos ) );
+#					 $value = trim( substr( $arg, $eqpos+1 ) );
+#					 if ( $value === false ) {
+#						 $value = &#x27;&#x27;;
+#					 }
+#					 if ( $name !== false ) {
+#						 $assocArgs[$name] = $value;
+#					 }
+#				 }
+#			 }
+# 
+#			 # Add a new element to the templace recursion path
+#			 $this-&gt;mTemplatePath[$part1] = 1;
+#		 }
+# 
+#		 if ( !$noparse ) {
+#			 # If there are any &lt;onlyinclude&gt; tags, only include them
+#			 if ( in_string( &#x27;&lt;onlyinclude&gt;&#x27;, $text ) &amp;&amp; in_string( &#x27;&lt;/onlyinclude&gt;&#x27;, $text ) ) {
+#				 preg_match_all( &#x27;/&lt;onlyinclude&gt;(.*?)\n?&lt;\/onlyinclude&gt;/s&#x27;, $text, $m );
+#				 $text = &#x27;&#x27;;
+#				 foreach ($m[1] as $piece)
+#					 $text .= $piece;
+#			 }
+#			 # Remove &lt;noinclude&gt; sections and &lt;includeonly&gt; tags
+#			 $text = preg_replace( &#x27;/&lt;noinclude&gt;.*?&lt;\/noinclude&gt;/s&#x27;, &#x27;&#x27;, $text );
+#			 $text = strtr( $text, array( &#x27;&lt;includeonly&gt;&#x27; =&gt; &#x27;&#x27; , &#x27;&lt;/includeonly&gt;&#x27; =&gt; &#x27;&#x27; ) );
+# 
+#			 if( $this-&gt;ot[&#x27;html&#x27;] || $this-&gt;ot[&#x27;pre&#x27;] ) {
+#				 # Strip &lt;nowiki&gt;, &lt;pre&gt;, etc.
+#				 $text = $this-&gt;strip( $text, $this-&gt;mStripState );
+#				 if ( $this-&gt;ot[&#x27;html&#x27;] ) {
+#					 $text = Sanitizer::removeHTMLtags( $text, array( &amp;$this, &#x27;replaceVariables&#x27; ), $assocArgs );
+#				 } elseif ( $this-&gt;ot[&#x27;pre&#x27;] &amp;&amp; $this-&gt;mOptions-&gt;getRemoveComments() ) {
+#					 $text = Sanitizer::removeHTMLcomments( $text );
+#				 }
+#			 }
+#			 $text = $this-&gt;replaceVariables( $text, $assocArgs );
+# 
+#			 # If the template begins with a table or block-level
+#			 # element, it should be treated as beginning a new line.
+#			 if (!$piece[&#x27;lineStart&#x27;] &amp;&amp; preg_match(&#x27;/^({\\||:|;|#|\*)/&#x27;, $text)) /*}*/{ 
+#				 $text = &quot;\n&quot; . $text;
+#			 }
+#		 } elseif ( !$noargs ) {
+#			 # $noparse and !$noargs
+#			 # Just replace the arguments, not any double-brace items
+#			 # This is used for rendered interwiki transclusion
+#			 $text = $this-&gt;replaceVariables( $text, $assocArgs, true );
+#		 }
+#	 }
+#	 # Prune lower levels off the recursion check path
+#	 $this-&gt;mTemplatePath = $lastPathLevel;
+# 
+#	 if ( $found &amp;&amp; !$this-&gt;incrementIncludeSize( &#x27;post-expand&#x27;, strlen( $text ) ) ) {
+#		 # Error, oversize inclusion
+#		 $text = $linestart .
+#			 &quot;[[$titleText]]&lt;!-- WARNING: template omitted, post-expand include size too large --&gt;&quot;;
+#		 $noparse = true;
+#		 $noargs = true;
+#	 }
+# 
+#	 if ( !$found ) {
+#		 wfProfileOut( $fname );
+#		 return $piece[&#x27;text&#x27;];
+#	 } else {
+#		 wfProfileIn( __METHOD__ . &#x27;-placeholders&#x27; );
+#		 if ( $isHTML ) {
+#			 # Replace raw HTML by a placeholder
+#			 # Add a blank line preceding, to prevent it from mucking up
+#			 # immediately preceding headings
+#			 $text = &quot;\n\n&quot; . $this-&gt;insertStripItem( $text, $this-&gt;mStripState );
+#		 } else {
+#			 # replace ==section headers==
+#			 # XXX this needs to go away once we have a better parser.
+#			 if ( !$this-&gt;ot[&#x27;wiki&#x27;] &amp;&amp; !$this-&gt;ot[&#x27;pre&#x27;] &amp;&amp; $replaceHeadings ) {
+#				 if( !is_null( $title ) )
+#					 $encodedname = base64_encode($title-&gt;getPrefixedDBkey());
+#				 else
+#					 $encodedname = base64_encode(&quot;&quot;);
+#				 $m = preg_split(&#x27;/(^={1,6}.*?={1,6}\s*?$)/m&#x27;, $text, -1,
+#					 PREG_SPLIT_DELIM_CAPTURE);
+#				 $text = &#x27;&#x27;;
+#				 $nsec = 0;
+#				 for( $i = 0; $i &lt; count($m); $i += 2 ) {
+#					 $text .= $m[$i];
+#					 if (!isset($m[$i + 1]) || $m[$i + 1] == &quot;&quot;) continue;
+#					 $hl = $m[$i + 1];
+#					 if( strstr($hl, &quot;&lt;!--MWTEMPLATESECTION&quot;) ) {
+#						 $text .= $hl;
+#						 continue;
+#					 }
+#					 preg_match(&#x27;/^(={1,6})(.*?)(={1,6})\s*?$/m&#x27;, $hl, $m2);
+#					 $text .= $m2[1] . $m2[2] . &quot;&lt;!--MWTEMPLATESECTION=&quot;
+#						 . $encodedname . &quot;&amp;&quot; . base64_encode(&quot;$nsec&quot;) . &quot;--&gt;&quot; . $m2[3];
+# 
+#					 $nsec++;
+#				 }
+#			 }
+#		 }
+#		 wfProfileOut( __METHOD__ . &#x27;-placeholders&#x27; );
+#	 }
+# 
+#	 # Prune lower levels off the recursion check path
+#	 $this-&gt;mTemplatePath = $lastPathLevel;
+# 
+#	 if ( !$found ) {
+#		 wfProfileOut( $fname );
+#		 return $piece[&#x27;text&#x27;];
+#	 } else {
+#		 wfProfileOut( $fname );
+#		 return $text;
+#	 }
+# }
+
+_guillemetLeftPat = re.compile(ur&#x27;(.) (\?|:|;|!|\302\273)&#x27;, re.UNICODE)
+_guillemetRightPat = re.compile(ur&#x27;(\302\253) &#x27;, re.UNICODE)
+def fixtags(text):
+	&quot;&quot;&quot;Clean up special characters, only run once, next-to-last before doBlockLevels&quot;&quot;&quot;
+	# french spaces, last one Guillemet-left
+	# only if there is something before the space
+	text = _guillemetLeftPat.sub(ur&#x27;\1&amp;nbsp;\2&#x27;, text)
+	# french spaces, Guillemet-right
+	text = _guillemetRightPat.sub(ur&#x27;\1&amp;nbsp;&#x27;, text)
+	return text
+
+def closeParagraph(mLastSection):
+	&quot;&quot;&quot;Used by doBlockLevels()&quot;&quot;&quot;
+	result = u&#x27;&#x27;
+	if mLastSection != u&#x27;&#x27;:
+		result = u&#x27;&lt;/&#x27; + mLastSection + u&#x27;&gt;\n&#x27;
+	
+	return result
+
+def getCommon(st1, st2):
+	&quot;&quot;&quot;
+	getCommon() returns the length of the longest common substring
+	of both arguments, starting at the beginning of both.
+	&quot;&quot;&quot;
+	fl = len(st1)
+	shorter = len(st2)
+	if fl &lt; shorter:
+		shorter = fl
+	
+	i = 0
+	while i &lt; shorter:
+		if st1[i] != st2[i]:
+			break
+		i += 1
+	return i
+
+def openList(char, mLastSection):
+	&quot;&quot;&quot;
+	These next three functions open, continue, and close the list
+	element appropriate to the prefix character passed into them.
+	&quot;&quot;&quot;
+	result = closeParagraph(mLastSection)
+	
+	mDTopen = False
+	if char == u&#x27;*&#x27;:
+		result += u&#x27;&lt;ul&gt;&lt;li&gt;&#x27;
+	elif char == u&#x27;#&#x27;:
+		result += u&#x27;&lt;ol&gt;&lt;li&gt;&#x27;
+	elif char == u&#x27;:&#x27;:
+		result += u&#x27;&lt;dl&gt;&lt;dd&gt;&#x27;
+	elif char == u&#x27;;&#x27;:
+		result += u&#x27;&lt;dl&gt;&lt;dt&gt;&#x27;
+		mDTopen = True
+	else:
+		result += u&#x27;&lt;!-- ERR 1 --&gt;&#x27;
+	
+	return result, mDTopen
+
+def nextItem(char, mDTopen):
+	if char == u&#x27;*&#x27; or char == &#x27;#&#x27;:
+		return u&#x27;&lt;/li&gt;&lt;li&gt;&#x27;, None
+	elif char == u&#x27;:&#x27; or char == u&#x27;;&#x27;:
+		close = u&#x27;&lt;/dd&gt;&#x27;
+		if mDTopen:
+			close = &#x27;&lt;/dt&gt;&#x27;
+		if char == u&#x27;;&#x27;:
+			return close + u&#x27;&lt;dt&gt;&#x27;, True
+		else:
+			return close + u&#x27;&lt;dd&gt;&#x27;, False
+	return u&#x27;&lt;!-- ERR 2 --&gt;&#x27;
+
+def closeList(char, mDTopen):
+	if char == u&#x27;*&#x27;:
+		return u&#x27;&lt;/li&gt;&lt;/ul&gt;\n&#x27;
+	elif char == u&#x27;#&#x27;:
+		return u&#x27;&lt;/li&gt;&lt;/ol&gt;\n&#x27;
+	elif char == u&#x27;:&#x27;:
+		if mDTopen:
+			return u&#x27;&lt;/dt&gt;&lt;/dl&gt;\n&#x27;
+		else:
+			return u&#x27;&lt;/dd&gt;&lt;/dl&gt;\n&#x27;
+	else:
+		return u&#x27;&lt;!-- ERR 3 --&gt;&#x27;
+
+_closePrePat = re.compile(u&quot;&lt;/pre&quot;, re.UNICODE | re.IGNORECASE)
+_openPrePat = re.compile(u&quot;&lt;pre&quot;, re.UNICODE | re.IGNORECASE)
+_openMatchPat = re.compile(u&quot;(&lt;table|&lt;blockquote|&lt;h1|&lt;h2|&lt;h3|&lt;h4|&lt;h5|&lt;h6|&lt;pre|&lt;tr|&lt;p|&lt;ul|&lt;ol|&lt;li|&lt;/center|&lt;/tr|&lt;/td|&lt;/th)&quot;, re.UNICODE | re.IGNORECASE)
+
+def doBlockLevels(text, linestart, mUniqPrefix):
+	&quot;&quot;&quot;Make lists from lines starting with &#x27;:&#x27;, &#x27;*&#x27;, &#x27;#&#x27;, etc.&quot;&quot;&quot;
+	# Parsing through the text line by line.  The main thing
+	# happening here is handling of block-level elements p, pre,
+	# and making lists from lines starting with * # : etc.
+	#
+	textLines = text.split(u&#x27;\n&#x27;)
+	
+	lastPrefix = output = u&#x27;&#x27;
+	mDTopen = inBlockElem = False
+	prefixLength = 0
+	paragraphStack = False
+	
+	if not linestart:
+		output = textLines.pop(0)
+	
+	mInPre = False
+	mLastSection = u&#x27;&#x27;
+	mDTopen = False
+	
+	for oLine in textLines:
+		lastPrefixLength = len(lastPrefix)
+		preCloseMatch = _closePrePat.search(oLine)
+		preOpenMatch = _openPrePat.search(oLine)
+		if not mInPre:
+			chars = u&#x27;*#:;&#x27;
+			prefixLength = 0
+			for c in oLine:
+				if c in chars:
+					prefixLength += 1
+				else:
+					break
+			pref = oLine[0:prefixLength]
+			
+			# eh?
+			pref2 = pref.replace(u&#x27;;&#x27;, u&#x27;:&#x27;)
+			t = oLine[prefixLength:]
+			mInPre = bool(preOpenMatch)
+		else:
+			# Don&#x27;t interpret any other prefixes in preformatted text
+			prefixLength = 0
+			pref = pref2 = u&#x27;&#x27;
+			t = oLine
+
+		# List generation
+		if prefixLength and lastPrefix == pref2:
+			# Same as the last item, so no need to deal with nesting or opening stuff
+			tmpOutput, tmpMDTopen = nextItem(pref[-1:], mDTopen)
+			output += tmpOutput
+			if tmpMDTopen is not None:
+				mDTopen = tmpMDTopen
+			paragraphStack = False
+			
+			if pref[-1:] == u&#x27;;&#x27;:
+				# The one nasty exception: definition lists work like this:
+				# ; title : definition text
+				# So we check for : in the remainder text to split up the
+				# title and definition, without b0rking links.
+				term = t2 = u&#x27;&#x27;
+				if findColonNoLinks(t, term, t2) != False:
+					t = t2
+					output += term
+					tmpOutput, tmpMDTopen = nextItem(u&#x27;:&#x27;, mDTopen)
+					output += tmpOutput
+					if tmpMDTopen is not None:
+						mDTopen = tmpMDTopen
+		
+		elif prefixLength or lastPrefixLength:
+			# Either open or close a level...
+			commonPrefixLength = getCommon(pref, lastPrefix)
+			paragraphStack = False
+			
+			while commonPrefixLength &lt; lastPrefixLength:
+				tmp = closeList(lastPrefix[lastPrefixLength-1], mDTopen)
+				output += tmp
+				mDTopen = False
+				lastPrefixLength -= 1
+			if prefixLength &lt;= commonPrefixLength and commonPrefixLength &gt; 0:
+				tmpOutput, tmpMDTopen = nextItem(pref[commonPrefixLength-1])
+				output += tmpOutput
+				if tmpMDTopen is not None:
+					mDTopen = tmpMDTopen
+			
+			while prefixLength &gt; commonPrefixLength:
+				char = pref[commonPrefixLength:commonPrefixLength+1]
+				tmpOutput, tmpMDTOpen = openList(char, mLastSection)
+				if tmpMDTOpen:
+					mDTopen = True
+				output += tmpOutput
+				mLastSection = u&#x27;&#x27;
+				mInPre = False
+				
+				if char == u&#x27;;&#x27;:
+					# FIXME: This is dupe of code above
+					if findColonNoLinks(t, term, t2) != False:
+						t = t2
+						output += term
+						tmpOutput, tmpMDTopen = nextItem(u&#x27;:&#x27;, mDTopen)
+						output += tmpOutput
+						if tmpMDTopen is not None:
+							mDTopen = tmpMDTopen
+				
+				commonPrefixLength += 1
+			
+			lastPrefix = pref2
+		
+		if prefixLength == 0:
+			# No prefix (not in list)--go to paragraph mode
+			# XXX: use a stack for nestable elements like span, table and div
+			openmatch = _openMatchPat.search(t)
+			_closeMatchPat = re.compile(ur&quot;(&lt;/table|&lt;/blockquote|&lt;/h1|&lt;/h2|&lt;/h3|&lt;/h4|&lt;/h5|&lt;/h6|&lt;td|&lt;th|&lt;div|&lt;/div|&lt;hr|&lt;/pre|&lt;/p|&quot; +  mUniqPrefix + ur&quot;-pre|&lt;/li|&lt;/ul|&lt;/ol|&lt;center)&quot;, re.UNICODE | re.IGNORECASE)
+			closematch = _closeMatchPat.search(t)
+			if openmatch or closematch:
+				paragraphStack = False
+				output += closeParagraph(mLastSection)
+				mLastSection = u&#x27;&#x27;
+				mInPre = False
+				if preOpenMatch and not preCloseMatch:
+					mInPre = True
+				if closematch:
+					inBlockElem = False
+				else:
+					inBlockElem = True
+			elif not inBlockElem and not mInPre:
+				if t[0:1] == u&#x27; &#x27; and (mLastSection ==  u&#x27;pre&#x27; or t.strip() != u&#x27;&#x27;):
+					# pre
+					if mLastSection != u&#x27;pre&#x27;:
+						paragraphStack = False
+						output += closeParagraph(u&#x27;&#x27;) + u&#x27;&lt;pre&gt;&#x27;
+						mInPre = False
+						mLastSection = u&#x27;pre&#x27;
+					t = t[1:]
+				else:
+					# paragraph
+					if t.strip() == u&#x27;&#x27;:
+						if paragraphStack:
+							output += paragraphStack + u&#x27;&lt;br /&gt;&#x27;
+							paragraphStack = False
+							mLastSection = u&#x27;p&#x27;
+						else:
+							if mLastSection != u&#x27;p&#x27;:
+								output += closeParagraph(mLastSection)
+								mLastSection = u&#x27;&#x27;
+								mInPre = False
+								paragraphStack = u&#x27;&lt;p&gt;&#x27;
+							else:
+								paragraphStack = u&#x27;&lt;/p&gt;&lt;p&gt;&#x27;
+					else:
+						if paragraphStack:
+							output += paragraphStack
+							paragraphStack = False
+							mLastSection = u&#x27;p&#x27;
+						elif mLastSection != u&#x27;p&#x27;:
+							output += closeParagraph(mLastSection) + u&#x27;&lt;p&gt;&#x27;
+							mLastSection = u&#x27;p&#x27;
+							mInPre = False
+		
+		# somewhere above we forget to get out of pre block (bug 785)
+		if preCloseMatch and mInPre:
+			mInPre = False
+		
+		if paragraphStack == False:
+			output += t + u&quot;\n&quot;
+	
+	while prefixLength:
+		output += closeList(pref2[prefixLength-1], mDTopen)
+		mDTopen = False
+		prefixLength -= 1
+	
+	if mLastSection != u&#x27;&#x27;:
+		output += u&#x27;&lt;/&#x27; + mLastSection + u&#x27;&gt;&#x27;
+		mLastSection = u&#x27;&#x27;
+	
+	return output
+
+def parse(text, showToc=True):
+	&quot;&quot;&quot;docstring for parse&quot;&quot;&quot;
+	utf8 = isinstance(text, str)
+	text = to_unicode(text)
+	if text[-1:] != u&#x27;\n&#x27;:
+		text = text + u&#x27;\n&#x27;
+		taggedNewline = True
+	else:
+		taggedNewline = False
+	mStripState = {}
+	mUniqPrefix = u&quot;\x07UNIQ&quot; + unicode(random.randint(1, 1000000000))
+
+	text = strip(text, mStripState, mUniqPrefix)
+	text = removeHtmlTags(text)
+	text = replaceVariables(text)
+	text = doTableStuff(text, mStripState)
+	text = parseHorizontalRule(text)
+	text, toc = checkTOC(text)
+	text = parseHeaders(text)
+	text = parseAllQuotes(text)
+	text = replaceInternalLinks(text)
+	text = replaceExternalLinks(text)
+	if not toc and text.find(u&quot;&lt;!--MWTOC--&gt;&quot;) == -1:
+		showToc = False
+	text = formatHeadings(text, True, showToc, mStripState)
+	text = unstrip(text, mStripState)
+	text = fixtags(text)
+	text = doBlockLevels(text, True, mUniqPrefix)
+	text = unstripNoWiki(text, mStripState)
+	if taggedNewline and text[-1:] == u&#x27;\n&#x27;:
+		text = text[:-1]
+	if utf8:
+		return text.encode(&quot;utf-8&quot;)
+	return text
+
+def truncate_url(url, length=40):
+	if len(url) &lt;= length:
+		return url
+	import re
+	pattern = r&#x27;(/[^/]+/?)$&#x27;
+	match = re.search(pattern, url)
+	if not match:
+		return url
+	l = len(match.group(1))
+	domain = url.replace(match.group(1), &#x27;&#x27;)
+	firstpart = url[0:len(url)-l]
+	secondpart = match.group(1)
+	if firstpart == firstpart[0:length-3]:
+		secondpart = secondpart[0:length-3] + &#x27;...&#x27;
+	else:
+		firstpart = firstpart[0:length-3]
+		secondpart = &#x27;...&#x27; + secondpart
+	t_url = firstpart+secondpart
+	return t_url
+	
+def to_unicode(text, charset=None):
+	&quot;&quot;&quot;Convert a `str` object to an `unicode` object.
+
+	If `charset` is given, we simply assume that encoding for the text,
+	but we&#x27;ll use the &quot;replace&quot; mode so that the decoding will always
+	succeed.
+	If `charset` is &#x27;&#x27;not&#x27;&#x27; specified, we&#x27;ll make some guesses, first
+	trying the UTF-8 encoding, then trying the locale preferred encoding,
+	in &quot;replace&quot; mode. This differs from the `unicode` builtin, which
+	by default uses the locale preferred encoding, in &#x27;strict&#x27; mode,
+	and is therefore prompt to raise `UnicodeDecodeError`s.
+
+	Because of the &quot;replace&quot; mode, the original content might be altered.
+	If this is not what is wanted, one could map the original byte content
+	by using an encoding which maps each byte of the input to an unicode
+	character, e.g. by doing `unicode(text, &#x27;iso-8859-1&#x27;)`.
+	&quot;&quot;&quot;
+	if not isinstance(text, str):
+		if isinstance(text, Exception):
+			# two possibilities for storing unicode strings in exception data:
+			try:
+				# custom __str__ method on the exception (e.g. PermissionError)
+				return unicode(text)
+			except UnicodeError:
+				# unicode arguments given to the exception (e.g. parse_date)
+				return &#x27; &#x27;.join([to_unicode(arg) for arg in text.args])
+		return unicode(text)
+	if charset:
+		return unicode(text, charset, &#x27;replace&#x27;)
+	else:
+		try:
+			return unicode(text, &#x27;utf-8&#x27;)
+		except UnicodeError:
+			return unicode(text, locale.getpreferredencoding(), &#x27;replace&#x27;)</pre>

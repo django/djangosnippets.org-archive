@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Partial OpenID provider implementation from idproxy.net</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Partial OpenID provider implementation from idproxy.net</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Partial OpenID provider implementation from idproxy.net</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/simon/">simon</a></dd>
+    <dt>Posted:</dt>
+    <dd>July 12, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/openid/">openid</a> <a href="/tags/incomplete/">incomplete</a> <a href="/tags/partial/">partial</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/310/download.txt" download="310.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/310/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Lots of people have asked me when the <a href="http://code.google.com/p/django-openid/">django-openid</a> package will provide tools for running an OpenID provider (in addition to an OpenID consumer). The answer is "when it's done", but since it's such a common request I've decided to post some example code to help people who want to work it out for themselves.</p>
+<p>This is the openidserver.py file from <a href="http://idproxy.net/">idproxy.net</a>. It is <strong>incomplete</strong> - the urlconf, models, templates and some utility functions are not included. In other words, it's useless for anything other than providing a few hints as to how you can go about implementing a provider.</p>
+<p>Nonetheless, it's better than nothing. I hope this will prove a useful example for people trying to figure out how to best integrate the JanRain Python OpenID library with Django to build an OpenID provider.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193
+194
+195
+196
+197
+198
+199
+200
+201
+202
+203
+204
+205
+206
+207
+208
+209
+210
+211
+212
+213
+214
+215
+216
+217
+218
+219
+220
+221
+222
+223
+224
+225
+226
+227
+228
+229
+230
+231
+232
+233</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.http</span> <span class="kn">import</span> <span class="n">HttpResponse</span><span class="p">,</span> <span class="n">HttpResponseRedirect</span>
+<span class="kn">from</span> <span class="nn">django.shortcuts</span> <span class="kn">import</span> <span class="n">render_to_response</span>
+<span class="kn">from</span> <span class="nn">models</span> <span class="kn">import</span> <span class="o">*</span>
+<span class="n">OPENID_FILESTORE</span> <span class="o">=</span> <span class="s">&#39;/tmp/openid-filestore&#39;</span>
+
+<span class="kn">from</span> <span class="nn">openid.store.filestore</span> <span class="kn">import</span> <span class="n">FileOpenIDStore</span>
+<span class="kn">from</span> <span class="nn">openid.server.server</span> <span class="kn">import</span> <span class="n">Server</span>
+
+<span class="kn">from</span> <span class="nn">idproxynet.idproxy.views</span> <span class="kn">import</span> <span class="n">yhash_from_cookie</span>
+<span class="kn">from</span> <span class="nn">idproxynet</span> <span class="kn">import</span> <span class="n">nonceprotect</span>
+<span class="kn">import</span> <span class="nn">datetime</span><span class="o">,</span> <span class="nn">pickle</span>
+
+<span class="k">def</span> <span class="nf">openid_server</span><span class="p">(</span><span class="n">req</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    This view is the actual OpenID server - running at the URL pointed to by </span>
+<span class="sd">    the &lt;link rel=&quot;openid.server&quot;&gt; tag. </span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">server</span> <span class="o">=</span> <span class="n">Server</span><span class="p">(</span><span class="n">FileOpenIDStore</span><span class="p">(</span><span class="n">OPENID_FILESTORE</span><span class="p">))</span>
+    <span class="c"># Clear AuthorizationInfo session var, if it is set</span>
+    <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;AuthorizationInfo&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">):</span>
+        <span class="k">del</span> <span class="n">req</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="s">&#39;AuthorizationInfo&#39;</span><span class="p">]</span>
+    <span class="n">querydict</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">req</span><span class="o">.</span><span class="n">REQUEST</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+    <span class="n">orequest</span> <span class="o">=</span> <span class="n">server</span><span class="o">.</span><span class="n">decodeRequest</span><span class="p">(</span><span class="n">querydict</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">orequest</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">HttpResponse</span><span class="p">(</span><span class="s">&quot;This is an OpenID server&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">orequest</span><span class="o">.</span><span class="n">mode</span> <span class="ow">in</span> <span class="p">(</span><span class="s">&quot;checkid_immediate&quot;</span><span class="p">,</span> <span class="s">&quot;checkid_setup&quot;</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">openid_is_authorized</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="p">,</span>
+            <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span><span class="p">):</span>
+            <span class="n">oresponse</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">answer</span><span class="p">(</span><span class="bp">True</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">orequest</span><span class="o">.</span><span class="n">immediate</span><span class="p">:</span>
+            <span class="n">oresponse</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">answer</span><span class="p">(</span><span class="bp">False</span><span class="p">,</span> <span class="s">&#39;http://idproxy.net/openid/server/&#39;</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">openid_decide_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">oresponse</span> <span class="o">=</span> <span class="n">server</span><span class="o">.</span><span class="n">handleRequest</span><span class="p">(</span><span class="n">orequest</span><span class="p">)</span>
+    <span class="n">webresponse</span> <span class="o">=</span> <span class="n">server</span><span class="o">.</span><span class="n">encodeResponse</span><span class="p">(</span><span class="n">oresponse</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">django_response</span><span class="p">(</span><span class="n">webresponse</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">django_response</span><span class="p">(</span><span class="n">webresponse</span><span class="p">):</span>
+    <span class="s">&quot;Convert a webresponse from the OpenID library in to a Django HttpResponse&quot;</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">HttpResponse</span><span class="p">(</span><span class="n">webresponse</span><span class="o">.</span><span class="n">body</span><span class="p">)</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">status_code</span> <span class="o">=</span> <span class="n">webresponse</span><span class="o">.</span><span class="n">code</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">webresponse</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">response</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+    <span class="k">return</span> <span class="n">response</span>
+
+<span class="k">def</span> <span class="nf">pending_request</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="nb">id</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    This page allows users to continue a pending request - i.e. one that was </span>
+<span class="sd">    stashed away because they weren&#39;t authenticated with the site.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="c"># Allows user to retry an OpenID response stashed in PendingRequest table</span>
+    <span class="n">yhash</span> <span class="o">=</span> <span class="n">yhash_from_cookie</span><span class="p">(</span><span class="n">req</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">yhash</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You are not signed in&quot;</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">yahoouser</span> <span class="o">=</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">yahoo_hash</span> <span class="o">=</span> <span class="n">yhash</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You are signed in as an invalid user&quot;</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">pendingrequest</span> <span class="o">=</span> <span class="n">PendingRequest</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
+            <span class="nb">id</span> <span class="o">=</span> <span class="nb">id</span><span class="p">,</span>
+            <span class="n">openid__user</span> <span class="o">=</span> <span class="n">yahoouser</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">PendingRequest</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;Pending request does not exist&quot;</span><span class="p">)</span>
+    <span class="n">orequest</span> <span class="o">=</span> <span class="n">pendingrequest</span><span class="o">.</span><span class="n">unpickled</span><span class="p">()</span>
+    <span class="c"># If they already trust the trust_root, log them straight in after deleting</span>
+    <span class="c"># the pending request</span>
+    <span class="k">if</span> <span class="n">openid_is_authorized</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="p">,</span> <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span><span class="p">):</span>
+        <span class="n">pendingrequest</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+        <span class="n">oresponse</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">answer</span><span class="p">(</span><span class="bp">True</span><span class="p">)</span>
+        <span class="n">server</span> <span class="o">=</span> <span class="n">Server</span><span class="p">(</span><span class="n">FileOpenIDStore</span><span class="p">(</span><span class="n">OPENID_FILESTORE</span><span class="p">))</span>
+        <span class="n">webresponse</span> <span class="o">=</span> <span class="n">server</span><span class="o">.</span><span class="n">encodeResponse</span><span class="p">(</span><span class="n">oresponse</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">django_response</span><span class="p">(</span><span class="n">webresponse</span><span class="p">)</span>
+    <span class="c"># Show them the decide page</span>
+    <span class="k">return</span> <span class="n">openid_decide_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="p">,</span> <span class="n">pendingrequest</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">openid_decide_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="p">,</span> <span class="n">pending_id</span> <span class="o">=</span> <span class="bp">None</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    The page that asks the user if they really want to sign in to the site, and</span>
+<span class="sd">    lets them add the consumer to their trusted whitelist.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="c"># If user is logged in, ask if they want to trust this trust_root</span>
+    <span class="c"># If they are NOT logged in, show the landing page</span>
+    <span class="n">yhash</span> <span class="o">=</span> <span class="n">yhash_from_cookie</span><span class="p">(</span><span class="n">req</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">yhash</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">landing_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">yahoouser</span> <span class="o">=</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">yahoo_hash</span> <span class="o">=</span> <span class="n">yhash</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You are signed in as an invalid user&quot;</span><span class="p">)</span>
+    <span class="c"># Check that the user owns the requested identity</span>
+    <span class="n">subdomain</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">&#39;http://&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span>
+        <span class="s">&#39;.idproxy.net/&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">yahoouser</span><span class="o">.</span><span class="n">openid_set</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">subdomain</span> <span class="o">=</span> <span class="n">subdomain</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">OpenId</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You are signed in to idproxy.net but do &quot;</span> <span class="o">+</span> \
+            <span class="s">&quot;not own the requested OpenID&quot;</span><span class="p">)</span>
+    <span class="c"># They are logged in - ask if they want to trust this root</span>
+    <span class="n">req</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="s">&#39;orequest&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">orequest</span>
+    <span class="k">return</span> <span class="n">render_to_response</span><span class="p">(</span><span class="s">&#39;decide.html&#39;</span><span class="p">,</span> <span class="p">{</span>
+        <span class="s">&#39;title&#39;</span><span class="p">:</span> <span class="s">&#39;Trust this site?&#39;</span><span class="p">,</span>
+        <span class="s">&#39;djnonce&#39;</span><span class="p">:</span> <span class="n">nonceprotect</span><span class="o">.</span><span class="n">new_nonce_for_path_and_yhash</span><span class="p">(</span><span class="s">&#39;/decide/&#39;</span><span class="p">,</span> <span class="n">yhash</span><span class="p">),</span>
+        <span class="s">&#39;trust_root&#39;</span><span class="p">:</span> <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span><span class="p">,</span>
+        <span class="s">&#39;identity&#39;</span><span class="p">:</span> <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="p">,</span>
+        <span class="s">&#39;yahoouser&#39;</span><span class="p">:</span> <span class="n">yahoouser</span><span class="p">,</span>
+        <span class="s">&#39;pending_id&#39;</span><span class="p">:</span> <span class="n">pending_id</span><span class="p">,</span>
+    <span class="p">})</span>
+    <span class="kn">import</span> <span class="nn">pprint</span>
+    <span class="kn">from</span> <span class="nn">cgi</span> <span class="kn">import</span> <span class="n">escape</span>
+    <span class="k">return</span> <span class="n">HttpResponse</span><span class="p">(</span>
+        <span class="p">(</span><span class="s">&quot;This is the page where you decide on identity </span><span class="si">%s</span><span class="s"> page </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span>
+            <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="p">,</span> <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span>
+        <span class="p">))</span> <span class="o">+</span> <span class="n">escape</span><span class="p">(</span><span class="n">pprint</span><span class="o">.</span><span class="n">pformat</span><span class="p">(</span><span class="n">orequest</span><span class="o">.</span><span class="n">__dict__</span><span class="o">.</span><span class="n">items</span><span class="p">()))</span>
+    <span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">render_to_response</span><span class="p">(</span><span class="s">&#39;error.html&#39;</span><span class="p">,</span> <span class="p">{</span>
+        <span class="s">&#39;title&#39;</span><span class="p">:</span> <span class="s">&#39;Error&#39;</span><span class="p">,</span>
+        <span class="s">&#39;msg&#39;</span><span class="p">:</span> <span class="n">msg</span><span class="p">,</span>
+    <span class="p">})</span>
+
+<span class="k">def</span> <span class="nf">openid_decide_post</span><span class="p">(</span><span class="n">req</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    The user has submitted the openid_decide_page</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">assert</span> <span class="n">req</span><span class="o">.</span><span class="n">POST</span><span class="p">,</span> <span class="s">&quot;POST required for this page&quot;</span>
+    <span class="n">orequest</span> <span class="o">=</span> <span class="n">req</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;orequest&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">orequest</span><span class="p">,</span> <span class="s">&quot;Should have orequest stashed in their session&quot;</span>
+    <span class="n">yhash</span> <span class="o">=</span> <span class="n">yhash_from_cookie</span><span class="p">(</span><span class="n">req</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">yhash</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You are not signed in&quot;</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">yahoouser</span> <span class="o">=</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">yahoo_hash</span> <span class="o">=</span> <span class="n">yhash</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You are signed in as an invalid user&quot;</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">nonceprotect</span><span class="o">.</span><span class="n">validate_nonce_against_path_and_yhash</span><span class="p">(</span>
+            <span class="n">req</span><span class="o">.</span><span class="n">POST</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;djnonce&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">),</span> <span class="n">req</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">yhash</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="n">nonceprotect</span><span class="o">.</span><span class="n">BadNonce</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;Your form has expired; hit back and try again&quot;</span><span class="p">)</span>
+    <span class="c"># Ensure that auth_user owns the requested domain</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">subdomain</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span>
+            <span class="s">&#39;http://&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">&#39;.idproxy.net/&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">)</span>
+        <span class="n">openid</span> <span class="o">=</span> <span class="n">yahoouser</span><span class="o">.</span><span class="n">openid_set</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">subdomain</span><span class="o">=</span><span class="n">subdomain</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">OpenId</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&quot;You do not own that OpenID&quot;</span><span class="p">)</span>
+    <span class="c"># If there was an associated pending request, delete it</span>
+    <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">POST</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;pending_id&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">):</span>
+        <span class="n">PendingRequest</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
+            <span class="nb">id</span> <span class="o">=</span> <span class="n">req</span><span class="o">.</span><span class="n">POST</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;pending_id&#39;</span><span class="p">),</span>
+            <span class="n">openid</span> <span class="o">=</span> <span class="n">openid</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">POST</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;cancel&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">):</span>
+        <span class="c"># Cancel their request</span>
+        <span class="k">del</span> <span class="n">req</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="s">&#39;orequest&#39;</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">HttpResponseRedirect</span><span class="p">(</span><span class="n">orequest</span><span class="o">.</span><span class="n">getCancelURL</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">POST</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;always&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">):</span>
+        <span class="c"># Save this to their trust roots</span>
+        <span class="n">openid</span><span class="o">.</span><span class="n">trustedroot_set</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+            <span class="n">trust_root</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span><span class="p">,</span>
+            <span class="n">created</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+        <span class="p">)</span>
+    <span class="c"># Redirect and say yes</span>
+    <span class="n">oresponse</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">answer</span><span class="p">(</span><span class="bp">True</span><span class="p">)</span>
+    <span class="n">server</span> <span class="o">=</span> <span class="n">Server</span><span class="p">(</span><span class="n">FileOpenIDStore</span><span class="p">(</span><span class="n">OPENID_FILESTORE</span><span class="p">))</span>
+    <span class="n">webresponse</span> <span class="o">=</span> <span class="n">server</span><span class="o">.</span><span class="n">encodeResponse</span><span class="p">(</span><span class="n">oresponse</span><span class="p">)</span>
+    <span class="c"># Add this to their history</span>
+    <span class="n">OpenIdHistory</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">openid</span> <span class="o">=</span> <span class="n">openid</span><span class="p">,</span>
+        <span class="n">trust_root</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">django_response</span><span class="p">(</span><span class="n">webresponse</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">landing_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">orequest</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    The page shown when the user attempts to sign in somewhere using OpenID </span>
+<span class="sd">    but is not authenticated with the site. For idproxy.net, a message telling</span>
+<span class="sd">    them to log in manually is displayed.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="c"># stash details so when they have logged in they can complete the auth</span>
+    <span class="n">subdomain</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">identity</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">&#39;http://&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span>
+        <span class="s">&#39;.idproxy.net/&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">openid</span> <span class="o">=</span> <span class="n">OpenId</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">subdomain</span> <span class="o">=</span> <span class="n">subdomain</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">OpenId</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">error_page</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="s">&#39;That OpenID does not exist&#39;</span><span class="p">)</span>
+    <span class="n">openid</span><span class="o">.</span><span class="n">pendingrequest_set</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">trust_root</span> <span class="o">=</span> <span class="n">orequest</span><span class="o">.</span><span class="n">trust_root</span><span class="p">,</span>
+        <span class="n">orequest</span> <span class="o">=</span> <span class="n">pickle</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">orequest</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">render_to_response</span><span class="p">(</span><span class="s">&#39;landing.html&#39;</span><span class="p">,</span> <span class="p">{</span>
+        <span class="s">&#39;title&#39;</span><span class="p">:</span> <span class="s">&#39;You need to sign in&#39;</span><span class="p">,</span>
+    <span class="p">})</span>
+
+<span class="k">def</span> <span class="nf">openid_cancel</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+    <span class="s">&quot;Called when the user cancels a pending OpenID auth request&quot;</span>
+    <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;AuthorizationInfo&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">):</span>
+        <span class="k">del</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="s">&#39;AuthorizationInfo&#39;</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">HttpResponseRedirect</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;n&#39;</span><span class="p">,</span> <span class="s">&#39;/&#39;</span><span class="p">))</span>
+
+<span class="kn">import</span> <span class="nn">urlparse</span>
+<span class="k">def</span> <span class="nf">openid_is_authorized</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">identity_url</span><span class="p">,</span> <span class="n">trust_root</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Check that they own the given identity URL, and that the trust_root is </span>
+<span class="sd">    in their whitelist of trusted sites.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">domain</span> <span class="o">=</span> <span class="n">urlparse</span><span class="o">.</span><span class="n">urlparse</span><span class="p">(</span><span class="n">identity_url</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">subdomain</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&#39;.&#39;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">yhash</span> <span class="o">=</span> <span class="n">yhash_from_cookie</span><span class="p">(</span><span class="n">req</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">yhash</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">yahoouser</span> <span class="o">=</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">yahoo_hash</span> <span class="o">=</span> <span class="n">yhash</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">YahooUser</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">False</span>
+    <span class="c"># Ensure that auth_user owns the requested domain</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">openid</span> <span class="o">=</span> <span class="n">yahoouser</span><span class="o">.</span><span class="n">openid_set</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">subdomain</span><span class="o">=</span><span class="n">subdomain</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">OpenId</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">False</span>
+    <span class="k">if</span> <span class="n">openid</span><span class="o">.</span><span class="n">trustedroot_set</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span>
+        <span class="n">trust_root</span> <span class="o">=</span> <span class="n">trust_root</span>
+    <span class="p">)</span><span class="o">.</span><span class="n">count</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="c"># They don&#39;t trust this root yet</span>
+        <span class="k">return</span> <span class="bp">False</span>
+    <span class="c"># Add this to their history</span>
+    <span class="n">OpenIdHistory</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">openid</span><span class="o">=</span><span class="n">openid</span><span class="p">,</span> <span class="n">trust_root</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">trust_root</span><span class="p">))</span>
+    <span class="k">return</span> <span class="bp">True</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

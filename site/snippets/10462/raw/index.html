@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10462</title>
+<pre>from operator import itemgetter
+
+from django.utils.formats import localize
+from django.views.generic.edit import FormView
+from django.utils.translation import ugettext_lazy as _
+
+from constance import settings, LazyConfig
+from constance.admin import ConstanceForm
+
+
+config = LazyConfig()
+
+
+class ConstanceConfigView(FormView):
+    form_class = ConstanceForm
+    template_name = &#x27;dashboard/constance/config.html&#x27;
+
+    def __init__(self, *args, **kwargs):
+        if &#x27;fields&#x27; in kwargs:
+            self.fields = kwargs.pop(&#x27;fields&#x27;)
+        else:
+            self.fields = settings.CONFIG.keys()
+        super(ConstanceConfigView, self).__init__(*args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        context = super(ConstanceConfigView, self).get_context_data(**kwargs)
+        context[&#x27;config&#x27;] = []
+        form_class = self.get_form_class()
+        form = self.get_form(form_class)
+        initial = self.get_initial()
+        for name, (default, help_text) in settings.CONFIG.items():
+            value = initial.get(name)
+            if value is None:
+                value = getattr(config, name)
+            context[&#x27;config&#x27;].append({
+                &#x27;name&#x27;: name,
+                &#x27;default&#x27;: localize(default),
+                &#x27;help_text&#x27;: _(help_text),
+                &#x27;value&#x27;: localize(value),
+                &#x27;modified&#x27;: value != default,
+                &#x27;form_field&#x27;: form[name],
+            })
+        context[&#x27;config&#x27;].sort(key=itemgetter(&#x27;name&#x27;))
+        return context
+
+    def get_initial(self):
+        data = super(ConstanceConfigView, self).get_initial()
+        default_initial = ((name, default) for name, (default, help_text) in settings.CONFIG.items() if name in self.fields)
+        initial = dict(default_initial, **dict(config._backend.mget([k for k in settings.CONFIG.keys() if k in self.fields])))
+        data.update(initial)
+        return data
+
+    def form_valid(self, form):
+        form.save()
+        return super(ConstanceConfigView, self).form_valid(form)</pre>

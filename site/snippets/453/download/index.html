@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 453</title>
+<pre>THUMBNAILS = &#x27;thumbnails&#x27;
+SCALE_WIDTH = &#x27;w&#x27;
+SCALE_HEIGHT = &#x27;h&#x27;
+
+def scale(max_x, pair):
+    x, y = pair
+    new_y = (float(max_x) / x) * y
+    return (int(max_x), int(new_y))
+    
+# Thumbnail filter based on code from http://batiste.dosimple.ch/blog/2007-05-13-1/
+@register.filter
+def thumbnail(original_image_path, arg):  
+    if not original_image_path:  
+        return &#x27;&#x27;  
+        
+    if arg.find(&#x27;,&#x27;):
+        size, upload_path = [a.strip() for a in  arg.split(&#x27;,&#x27;)]
+    else:
+        size = arg
+        upload_path = &#x27;&#x27;
+
+    if (size.lower().endswith(&#x27;h&#x27;)):
+        mode = &#x27;h&#x27;
+    else:
+        mode = &#x27;w&#x27;
+        
+    # defining the size  
+    size = size[:-1]
+    max_size = int(size.strip())
+    
+    # defining the filename and the miniature filename  
+    basename, format = original_image_path.rsplit(&#x27;.&#x27;, 1)  
+    basename, name = basename.rsplit(os.path.sep, 1)  
+
+    miniature = name + &#x27;_&#x27; + str(max_size) + mode + &#x27;.&#x27; + format
+    thumbnail_path = os.path.join(basename, THUMBNAILS)
+    if not os.path.exists(thumbnail_path):  
+        os.mkdir(thumbnail_path)  
+    
+    miniature_filename = os.path.join(thumbnail_path, miniature)  
+    miniature_url = &#x27;/&#x27;.join((settings.MEDIA_URL, upload_path, THUMBNAILS, miniature))  
+    
+    # if the image wasn&#x27;t already resized, resize it  
+    if not os.path.exists(miniature_filename) \
+        or os.path.getmtime(original_image_path) &gt; os.path.getmtime(miniature_filename):
+        image = Image.open(original_image_path)  
+        image_x, image_y = image.size  
+        
+        if mode == SCALE_HEIGHT:
+            image_y, image_x = scale(max_size, (image_y, image_x))
+        else:
+            image_x, image_y = scale(max_size, (image_x, image_y))
+            
+        
+        image = image.resize((image_x, image_y), Image.ANTIALIAS)
+              
+        image.save(miniature_filename, image.format)  
+
+    return miniature_url  
+</pre>

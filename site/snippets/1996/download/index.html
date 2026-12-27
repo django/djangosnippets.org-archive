@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1996</title>
+<pre>from django import template
+from django.template import Node
+from django.template import TemplateSyntaxError, VariableDoesNotExist
+
+register = template.Library()
+
+class SmartWidthRatioNode(Node):
+    def __init__(self, val_expr, max_expr, max_width):
+        self.val_expr = val_expr
+        self.max_expr = max_expr
+        self.max_width = max_width
+
+    def render(self, context):
+        try:
+            value = self.val_expr.resolve(context)
+            maxvalue = self.max_expr.resolve(context)
+            max_width = int(self.max_width.resolve(context))
+        except VariableDoesNotExist:
+            return &#x27;&#x27;
+        except ValueError:
+            raise TemplateSyntaxError(&quot;widthratio final argument must be an number&quot;)
+        try:
+            value = float(value)
+            maxvalue = float(maxvalue)
+            if value &gt; maxvalue:
+                value = maxvalue
+            ratio = (value / maxvalue) * max_width
+        except (ValueError, ZeroDivisionError):
+            return str(max_width)
+        return str(int(round(ratio)))
+
+def smart_widthratio(parser, token):
+    bits = token.contents.split()
+    if len(bits) != 4:
+        raise TemplateSyntaxError(&quot;widthratio takes three arguments&quot;)
+    tag, this_value_expr, max_value_expr, max_width = bits
+        
+    return SmartWidthRatioNode(parser.compile_filter(this_value_expr),
+                               parser.compile_filter(max_value_expr),
+                               parser.compile_filter(max_width))
+
+smart_widthratio = register.tag(smart_widthratio)</pre>

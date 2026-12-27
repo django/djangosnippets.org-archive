@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1152</title>
+<pre>import socket
+import subprocess
+
+from django.conf import settings
+from django.core.cache import cache
+
+class CheckCacheServer(object):
+    &quot;&quot;&quot;
+    Request-phase cache middleware that checks to make sure the Cache server is running.
+    Starting it if it is not
+
+    Must be first in the middleware stack so it can check before anything else runs
+    &quot;&quot;&quot;
+    def __init__(self):
+        self.cache_backend = settings.CACHE_BACKEND
+        self.servers = self.cache_backend[self.cache_backend.index(&#x27;//&#x27;)+2 : self.cache_backend.rindex(&#x27;/&#x27;)].split(&#x27;;&#x27;)
+
+    def process_request(self, request):
+        &quot;&quot;&quot;
+            This is run for every request, it checks to see if it can get a
+            defined item out of the cache, if that fails it tries to set it
+            Failing that it decides the server is probably crashed, but
+            goes though and attempts to connect to the server. Failing a connection
+            It will launch a new server.
+        &quot;&quot;&quot;
+        if not self.cache_backend.startswith(&#x27;memcached&#x27;):
+            return None
+            
+        alive = cache.get(&quot;test-connection&quot;)
+        if not alive and not cache.set(&quot;test-connection&quot;, 1, 604800):        
+            try:
+                memcached = settings.CACHE_SERVER_STRING
+            except AttributeError:
+                memcached = &quot;memcached -l %s -p %d -c 10 -d&quot;
+                
+            for server in self.servers:
+                ip, port = server.split(&#x27;:&#x27;)
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                
+                try:
+                    s.connect((ip, int(port)))
+                except socket.error, e:
+                    # not running, start it
+                    subprocess.Popen(memcached % (ip, int(port)), shell=True)
+                finally:
+                    s.close()
+        
+        return None</pre>

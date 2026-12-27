@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1882</title>
+<pre>### apps_verbose/templatetags/verbose_tags.py  ###
+
+#!/usr/bin/env python
+# -*- coding: UTF-8 -*-
+
+from django import template
+from django.template.defaultfilters import *
+
+from my_project.apps_verbose.models import * ### define import for your project (my_project) ###
+
+register = template.Library()
+
+@register.simple_tag
+def verbose_name(app_name, language_code):
+
+    try:
+        app = Verbose_Name.objects.get(app = app_name.lower())
+        app_name_translated = app.verbose_name_tranlations_set.get(language = language_code)
+        return app_name_translated.name
+    except:
+        return app_name
+
+@register.simple_tag
+def verbose_name_title(title, language_code):
+    
+    title = title.split(&#x27; &#x27;)
+    title_translated = []
+    for word in title:
+        title_translated.append(verbose_name(word, language_code))
+    
+    return &#x27; &#x27;.join(title_translated)
+
+
+
+### apps_verbose/models.py  ###
+
+#!/usr/bin/env python
+# -*- coding: UTF-8 -*-
+
+from django.db import models
+from django.conf import settings 
+from django.db.models import get_app, get_apps
+
+def get_app_name (path):
+    path = path.split(&#x27;.&#x27;)
+    i=len(path)-1
+    return path[i]
+
+app_list = ((get_app_name(app),get_app_name(app))for app in settings.INSTALLED_APPS if get_app_name(app))
+
+class Verbose_Name(models.Model):
+    &quot;&quot;&quot;
+    Apps
+    &quot;&quot;&quot;
+    class Meta:
+        verbose_name = u&#x27;Verbose_Name&#x27;
+        verbose_name_plural = u&#x27;Verbose_Name&#x27;        
+
+    app          = models.CharField(max_length=200,unique=False,choices=app_list)
+    
+    def __unicode__(self):
+        return u&#x27;%s&#x27; % (self.app)
+
+class Verbose_Name_Tranlations(models.Model):
+    &quot;&quot;&quot;
+    Translations
+    &quot;&quot;&quot;
+    class Meta:
+        verbose_name = u&#x27;Verbose_Name Tranlations&#x27;
+        verbose_name_plural = u&#x27;Verbose_Name Tranlations&#x27;
+        unique_together = (&#x27;name&#x27;,&#x27;language&#x27;)
+        
+    verbose_name = models.ForeignKey(Verbose_Name)
+    language     = models.CharField(max_length=20,unique=True,choices = settings.LANGUAGES)
+    name         = models.CharField(verbose_name = u&#x27;Name&#x27;, max_length = 200, null = False, blank = False,)
+
+
+
+### apps_verbose/admin.py  ###
+
+#!/usr/bin/env python
+# -*- coding: UTF-8 -*-
+
+from django.contrib import admin
+from django.contrib.admin.options import ModelAdmin
+
+from my_project.apps_verbose.models import * ### define import for your project (my_project) ###
+
+class Child_Verbose_Name_Tranlations(admin.TabularInline):
+    model = Verbose_Name_Tranlations
+    extra = 3
+
+class Admin_Verbose_Name(ModelAdmin):  
+    fieldsets = (
+        (u&#x27;Verbose Name&#x27;,
+            {&#x27;fields&#x27;:(&#x27;app&#x27;,)}),
+    )
+
+    inlines = [Child_Verbose_Name_Tranlations,]
+
+    list_display = (&#x27;__unicode__&#x27;,)
+    list_display_links = (&#x27;__unicode__&#x27;,)
+
+admin.site.register(Verbose_Name,Admin_Verbose_Name)
+
+
+&lt;!-- templates/admin/object_history.html --&gt;
+
+{% extends &quot;admin/base_site.html&quot; %}
+{% load i18n %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% block breadcrumbs %}
+&lt;div class=&quot;breadcrumbs&quot;&gt;
+    &lt;a href=&quot;../../../../&quot;&gt;{% trans &#x27;Home&#x27; %}&lt;/a&gt; &amp;rsaquo; 
+&lt;!-- Changes made here --&gt;
+    &lt;a href=&quot;../../../&quot;&gt;{% get_current_language as LANGUAGE_CODE %}{% verbose_name app_label LANGUAGE_CODE %}&lt;/a&gt; &amp;rsaquo; 
+    &lt;a href=&quot;../../&quot;&gt;{{ module_name }}&lt;/a&gt; &amp;rsaquo; 
+    &lt;a href=&quot;../&quot;&gt;{{ object|truncatewords:&quot;18&quot; }}&lt;/a&gt; &amp;rsaquo; 
+    {% trans &#x27;History&#x27; %}
+&lt;/div&gt;
+{% endblock %}
+
+
+
+&lt;!-- templates/admin/delete_selected_confirmation.html --&gt;
+
+{% extends &quot;admin/base_site.html&quot; %}
+{% load i18n %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% block breadcrumbs %}
+&lt;div class=&quot;breadcrumbs&quot;&gt;
+     &lt;a href=&quot;../../&quot;&gt;{% trans &quot;Home&quot; %}&lt;/a&gt; &amp;rsaquo;
+&lt;!-- Changes made here --&gt;
+     &lt;a href=&quot;../&quot;&gt;{% get_current_language as LANGUAGE_CODE %}{% verbose_name app_label LANGUAGE_CODE %}&lt;/a&gt; &amp;rsaquo; 
+     &lt;a href=&quot;./&quot;&gt;{{ opts.verbose_name_plural|capfirst }}&lt;/a&gt; &amp;rsaquo;
+     {% trans &#x27;Delete multiple objects&#x27; %}
+&lt;/div&gt;
+{% endblock %}
+
+
+
+&lt;!-- templates/admin/delete_confirmation.html --&gt;
+
+{% extends &quot;admin/base_site.html&quot; %}
+{% load i18n %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% block breadcrumbs %}
+&lt;div class=&quot;breadcrumbs&quot;&gt;
+     &lt;a href=&quot;../../../../&quot;&gt;{% trans &quot;Home&quot; %}&lt;/a&gt; &amp;rsaquo;
+&lt;!-- Changes made here --&gt;
+     &lt;a href=&quot;../&quot;&gt;{% get_current_language as LANGUAGE_CODE %}{% verbose_name app_label LANGUAGE_CODE %}&lt;/a&gt; &amp;rsaquo; 
+     &lt;a href=&quot;../../&quot;&gt;{{ opts.verbose_name_plural|capfirst }}&lt;/a&gt; &amp;rsaquo;
+     &lt;a href=&quot;../&quot;&gt;{{ object|truncatewords:&quot;18&quot; }}&lt;/a&gt; &amp;rsaquo;
+     {% trans &#x27;Delete&#x27; %}
+&lt;/div&gt;
+{% endblock %}
+
+
+
+&lt;!-- templates/admin/app_index.html --&gt;
+
+{% extends &quot;admin/index.html&quot; %} 
+{% load i18n %} 
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% if not is_popup %}
+
+{% block breadcrumbs %}
+&lt;div class=&quot;breadcrumbs&quot;&gt;&lt;a href=&quot;../&quot;&gt;
+{% trans &quot;Home&quot; %}&lt;/a&gt; &amp;rsaquo; 
+{% for app in app_list %}
+&lt;!-- Changes made here --&gt;
+ {% get_current_language as LANGUAGE_CODE %}{% verbose_name app.name LANGUAGE_CODE %} 
+{% endfor %}&lt;/div&gt;{% endblock %}
+
+{% endif %} 
+
+{% block sidebar %}{% endblock %}
+
+
+
+&lt;!-- templates/admin/change_form.html --&gt;
+
+{% extends &quot;admin/base_site.html&quot; %}
+{% load i18n admin_modify adminmedia %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% block extrahead %}{{ block.super }}
+&lt;script type=&quot;text/javascript&quot; src=&quot;../../../jsi18n/&quot;&gt;&lt;/script&gt;
+{{ media }}
+{% endblock %}
+
+{% block extrastyle %}{{ block.super }}&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% admin_media_prefix %}css/forms.css&quot; /&gt;{% endblock %}
+
+{% block coltype %}{% if ordered_objects %}colMS{% else %}colM{% endif %}{% endblock %}
+
+{% block bodyclass %}{{ opts.app_label }}-{{ opts.object_name.lower }} change-form{% endblock %}
+
+{% block breadcrumbs %}{% if not is_popup %}
+&lt;div class=&quot;breadcrumbs&quot;&gt;
+     &lt;a href=&quot;../../../&quot;&gt;{% trans &quot;Home&quot; %}&lt;/a&gt; &amp;rsaquo;
+&lt;!-- Changes made here --&gt;
+     &lt;a href=&quot;../../&quot;&gt;{% get_current_language as LANGUAGE_CODE %}{% verbose_name app_label LANGUAGE_CODE %}&lt;/a&gt; &amp;rsaquo; 
+     {% if has_change_permission %}&lt;a href=&quot;../&quot;&gt;{{ opts.verbose_name_plural|capfirst }}&lt;/a&gt;{% else %}{{ opts.verbose_name_plural|capfirst }}{% endif %} &amp;rsaquo; 
+     {% if add %}{% trans &quot;Add&quot; %} {{ opts.verbose_name }}{% else %}{{ original|truncatewords:&quot;18&quot; }}{% endif %}
+&lt;/div&gt;
+{% endif %}{% endblock %}
+
+
+
+&lt;!-- templates/admin/index.html --&gt;
+
+{% extends &quot;admin/base_site.html&quot; %}
+{% load i18n %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% block extrastyle %}{{ block.super }}&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% load adminmedia %}{% admin_media_prefix %}css/dashboard.css&quot; /&gt;{% endblock %}
+
+{% block coltype %}colMS{% endblock %}
+
+{% block bodyclass %}dashboard{% endblock %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+&lt;div id=&quot;content-main&quot;&gt;
+
+{% if app_list %}
+    {% for app in app_list %}
+        &lt;div class=&quot;module&quot;&gt;
+        &lt;table summary=&quot;{% blocktrans with app.name as name %}Models available in the {{ name }} application.{% endblocktrans %}&quot;&gt;
+&lt;!-- Changes made here --&gt;
+        &lt;caption&gt;&lt;a href=&quot;{{ app.app_url }}&quot; class=&quot;section&quot;&gt;{% get_current_language as LANGUAGE_CODE %}{% verbose_name app.name LANGUAGE_CODE %}&lt;/a&gt;&lt;/caption&gt; 
+        {% for model in app.models %}
+            &lt;tr&gt;
+            {% if model.perms.change %}
+                &lt;th scope=&quot;row&quot;&gt;&lt;a href=&quot;{{ model.admin_url }}&quot;&gt;{{ model.name }}&lt;/a&gt;&lt;/th&gt;
+            {% else %}
+                &lt;th scope=&quot;row&quot;&gt;{{ model.name }}&lt;/th&gt;
+            {% endif %}
+
+            {% if model.perms.add %}
+                &lt;td&gt;&lt;a href=&quot;{{ model.admin_url }}add/&quot; class=&quot;addlink&quot;&gt;{% trans &#x27;Add&#x27; %}&lt;/a&gt;&lt;/td&gt;
+            {% else %}
+                &lt;td&gt;&amp;nbsp;&lt;/td&gt;
+            {% endif %}
+
+(...)
+
+
+&lt;!-- templates/admin/change_list.html --&gt;
+
+{% extends &quot;admin/base_site.html&quot; %}
+{% load adminmedia admin_list i18n %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+{% block extrastyle %}
+  {{ block.super }}
+  &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% admin_media_prefix %}css/changelists.css&quot; /&gt;
+  {% if cl.formset %}
+    &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% admin_media_prefix %}css/forms.css&quot; /&gt;
+    &lt;script type=&quot;text/javascript&quot; src=&quot;../../jsi18n/&quot;&gt;&lt;/script&gt;
+  {% endif %}
+  {{ media }}
+  {% if not actions_on_top and not actions_on_bottom %}
+    &lt;style&gt;
+      #changelist table thead th:first-child {width: inherit}
+    &lt;/style&gt;
+  {% endif %}
+{% endblock %}
+
+{% block bodyclass %}change-list{% endblock %}
+
+{% if not is_popup %}
+  {% block breadcrumbs %}
+    &lt;div class=&quot;breadcrumbs&quot;&gt;
+      &lt;a href=&quot;../../&quot;&gt;
+        {% trans &quot;Home&quot; %}
+      &lt;/a&gt;
+       &amp;rsaquo; 
+       &lt;a href=&quot;../&quot;&gt;
+&lt;!-- Changes made here --&gt;
+         {% get_current_language as LANGUAGE_CODE %}{% verbose_name app_label LANGUAGE_CODE %} 
+      &lt;/a&gt;
+      &amp;rsaquo; 
+      {{ cl.opts.verbose_name_plural|capfirst }}
+    &lt;/div&gt;
+  {% endblock %}
+{% endif %}
+
+(...)
+
+
+
+&lt;!-- templates/admin/base.html --&gt;
+
+&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Strict//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd&quot;&gt;
+&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot; lang=&quot;{{ LANGUAGE_CODE }}&quot; xml:lang=&quot;{{ LANGUAGE_CODE }}&quot; {% if LANGUAGE_BIDI %}dir=&quot;rtl&quot;{% endif %}&gt;
+&lt;head&gt;
+&lt;title&gt;{% block title %}{% endblock %}&lt;/title&gt;
+&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% block stylesheet %}{% load adminmedia %}{% admin_media_prefix %}css/base.css{% endblock %}&quot; /&gt;
+{% block extrastyle %}{% endblock %}
+&lt;!--[if lte IE 7]&gt;&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% block stylesheet_ie %}{% load adminmedia %}{% admin_media_prefix %}css/ie.css{% endblock %}&quot; /&gt;&lt;![endif]--&gt;
+{% if LANGUAGE_BIDI %}&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;{% block stylesheet_rtl %}{% admin_media_prefix %}css/rtl.css{% endblock %}&quot; /&gt;{% endif %}
+{% block extrahead %}{% endblock %}
+{% block blockbots %}&lt;meta name=&quot;robots&quot; content=&quot;NONE,NOARCHIVE&quot; /&gt;{% endblock %}
+&lt;/head&gt;
+{% load i18n %}
+{% load verbose_tags %} &lt;!-- Add Tag Library here --&gt;
+
+&lt;body class=&quot;{% if is_popup %}popup {% endif %}{% block bodyclass %}{% endblock %}&quot;&gt;
+
+&lt;!-- Container --&gt;
+
+(...)
+
+    &lt;!-- Content --&gt;
+    &lt;div id=&quot;content&quot; class=&quot;{% block coltype %}colM{% endblock %}&quot;&gt;
+        {% block pretitle %}{% endblock %}
+&lt;!-- Changes made here --&gt;
+        {% block content_title %}{% if title %}&lt;h1&gt;{% get_current_language as LANGUAGE_CODE %}{% verbose_name_title title LANGUAGE_CODE %}&lt;/h1&gt;{% endif %}{% endblock %} 
+        {% block content %}
+        {% block object-tools %}{% endblock %}
+        {{ content }}
+        {% endblock %}
+        {% block sidebar %}{% endblock %}
+        &lt;br class=&quot;clear&quot; /&gt;
+    &lt;/div&gt;
+    &lt;!-- END Content --&gt;
+
+(...)
+
+</pre>

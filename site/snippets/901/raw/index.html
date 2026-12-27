@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 901</title>
+<pre>In settings:
+AD_DNS_NAME=&#x27;your-ldap-server.com&#x27;
+# If using non-SSL use these
+#AD_LDAP_PORT=389
+#AD_LDAP_URL=&#x27;ldap://%s:%s&#x27; % 
+(AD_DNS_NAME,AD_LDAP_PORT)
+# If using SSL use these:
+AD_LDAP_PORT=636
+AD_LDAP_URL=&#x27;ldaps://%s:%s&#x27; % (AD_DNS_NAME,AD_LDAP_PORT)
+AD_SEARCH_DN=&#x27;dc=mygroup,dc=net,dc=com&#x27;
+AD_NT4_DOMAIN=&#x27;YOURDOMAIN&#x27;
+AD_SEARCH_FIELDS= [&#x27;mail&#x27;,&#x27;givenName&#x27;,&#x27;sn&#x27;,&#x27;sAMAccountName&#x27;,&#x27;memberOf&#x27;]
+AD_MEMBERSHIP_REQ=[&#x27;Group_Required&#x27;,&#x27;Alternative_Group&#x27;]
+AD_CERT_FILE=&#x27;/path/to/your/cert.txt&#x27;
+AUTHENTICATION_BACKENDS = (&#x27;reviewboard.accounts.backends.ActiveDirectoryGroupMembershipSSLBackend&#x27;,
+&#x27;django.contrib.auth.backends.ModelBackend&#x27;)
+AD_DEBUG=True
+AD_DEBUG_FILE=&#x27;/path/to/writable/log/file/ldap.debug&#x27;
+
+In accounts/backends.py:
+
+class ActiveDirectoryGroupMembershipSSLBackend:
+
+  def authenticate(self,username=None,password=None):
+      try:
+         if len(password) == 0:
+            return None
+         ldap.set_option(ldap.OPT_X_TLS_CACERTFILE,settings.AD_CERT_FILE)
+         l = ldap.initialize(settings.AD_LDAP_URL)
+         l.set_option(ldap.OPT_PROTOCOL_VERSION, 3)
+         binddn = &quot;%s@%s&quot; % (username,settings.AD_NT4_DOMAIN)
+         l.simple_bind_s(binddn,password)
+         l.unbind_s()
+         return self.get_or_create_user(username,password)
+
+      except ImportError:
+         pass
+      except ldap.INVALID_CREDENTIALS:
+         pass
+
+  def get_or_create_user(self, username, password):
+      try:
+         user = User.objects.get(username=username)
+      except User.DoesNotExist:
+
+         try:
+            # debug info
+            debug=0
+            if len(settings.AD_DEBUG_FILE) &gt; 0:
+               if settings.AD_DEBUG:
+                   debug=open(settings.AD_DEBUG_FILE,&#x27;w&#x27;)
+                   print &gt;&gt;debug, &quot;create user %s&quot; % username
+
+            ldap.set_option(ldap.OPT_X_TLS_CACERTFILE,settings.AD_CERT_FILE)
+            ldap.set_option(ldap.OPT_REFERRALS,0) # DO NOT TURN THIS OFF OR SEARCH WON&#x27;T WORK!      
+            # initialize
+            if debug:
+               print &gt;&gt;debug, &#x27;ldap.initialize...&#x27;
+            l = ldap.initialize(settings.AD_LDAP_URL)
+            l.set_option(ldap.OPT_PROTOCOL_VERSION, 3)
+
+            # bind
+            if debug:
+               print &gt;&gt;debug, &#x27;bind...&#x27;
+            binddn = &quot;%s@%s&quot; % (username,settings.AD_NT4_DOMAIN)
+            l.bind_s(binddn,password)
+
+            # search
+            if debug:
+               print &gt;&gt;debug, &#x27;search...&#x27;
+            result = l.search_ext_s(settings.AD_SEARCH_DN,ldap.SCOPE_SUBTREE,&quot;sAMAccountName=%s&quot; % username,settings.AD_SEARCH_FIELDS)[0][1]
+            if debug:
+               print &gt;&gt;debug, result
+
+            # Validate that they are a member of review board group
+            if result.has_key(&#x27;memberOf&#x27;):
+                membership = result[&#x27;memberOf&#x27;]
+            else:
+                membership = None
+            if debug:
+               print &gt;&gt;debug, &quot;required:%s&quot; % settings.AD_MEMBERSHIP_REQ
+            bValid=0
+            for req_group in settings.AD_MEMBERSHIP_REQ:
+               if debug:
+                  print &gt;&gt;debug, &quot;Check for %s group...&quot; % req_group
+               for group in membership:
+                   group_str=&quot;CN=%s,&quot; % req_group
+                   if group.find(group_str) &gt;= 0:
+                        if debug:
+                           print &gt;&gt;debug, &quot;User authorized: group_str membership found!&quot;
+                        bValid=1
+                        break
+            if bValid == 0:
+               if debug:
+                   print &gt;&gt;debug, &quot;User not authorized, correct group membership not found!&quot;
+               return None
+
+            # get email
+            if result.has_key(&#x27;mail&#x27;):
+                mail = result[&#x27;mail&#x27;][0]
+            else:
+                mail = None
+            if debug:
+                print &gt;&gt;debug, &quot;mail=%s&quot; % mail
+            # get surname
+            if result.has_key(&#x27;sn&#x27;):
+                last_name = result[&#x27;sn&#x27;][0]
+            else:
+                last_name = None
+            if debug:
+                print &gt;&gt;debug, &quot;sn=%s&quot; % last_name
+
+            # get display name
+            if result.has_key(&#x27;givenName&#x27;):
+                first_name = result[&#x27;givenName&#x27;][0]
+            else:
+                first_name = None
+            if debug:
+               print &gt;&gt;debug, &quot;first_name=%s&quot; % first_name
+
+            l.unbind_s()
+
+            user = User(username=username,first_name=first_name,last_name=last_name,email=mail)
+
+         except Exception, e:
+            if debug:
+               print &gt;&gt;debug, &quot;exception caught!&quot;
+               print &gt;&gt;debug, e
+            return None
+
+         user.is_staff = False
+         user.is_superuser = False
+         user.set_password(&#x27;ldap authenticated&#x27;)
+         user.save()
+
+         # add user to default group
+         group=Group.objects.get(pk=1)
+         if debug:
+             print &gt;&gt;debug, group
+         if debug:
+             print &gt;&gt;debug, &quot;add %s to group %s&quot; % (username,group)
+         user.groups.add(group)
+         user.save()
+         if debug:
+             print &gt;&gt;debug, &quot;successful group add&quot;
+
+         if debug:
+            debug.close()
+
+
+      return user
+
+  def get_user(self, user_id):
+      try:
+        return User.objects.get(pk=user_id)
+      except User.DoesNotExist:
+        return None
+
+
+</pre>

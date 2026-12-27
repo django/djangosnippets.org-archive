@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2305</title>
+<pre>&quot;&quot;&quot;
+Tools for persisting object graphs with Django ORM.
+
+These classes make some assumptions about your datamodel:
+Object graph does not have cyclic SQL insertion order dependencies.
+Objects with pk=None are being inserted, all other pk values indicate an update.
+&quot;&quot;&quot;
+
+import threading
+
+from django.db.models.base import Model
+from django.db.models.query import QuerySet
+from django.db.models.fields.related import ForeignKey
+
+def is_managed(item):
+    &quot;&quot;&quot;Return True if item is managed by Django ORM.&quot;&quot;&quot;
+    
+    return isinstance(item, Model)
+
+def is_persistent(item):
+    &quot;&quot;&quot;Return True if an item has already been saved.&quot;&quot;&quot;
+    
+    return item.pk is not None
+
+class GraphError(Exception):
+    pass
+
+class Collection(object):
+    &quot;&quot;&quot;
+    Allows iterables to be persisted in an object graph in an easier way.
+    &quot;&quot;&quot;
+    
+    @classmethod
+    def set_property(cls, model, attr, parent_attr, set_attr=None):
+        &quot;&quot;&quot;
+        Call this method with a model class as the 1st argument to
+        create a property function which returns a Collection object.
+        &quot;&quot;&quot;
+        
+        private_attr = &#x27;_&#x27; + attr
+    
+        def _get(self):
+            val = getattr(self, private_attr, None)
+            if val is None:
+                val = cls(self, parent_attr, set_attr=set_attr)
+                setattr(self, private_attr, val)
+            return val
+    
+        def _set(self, val):
+            setattr(self, private_attr, val)
+        setattr(model, attr, property(_get, _set))
+    
+        collection_attrs = getattr(model, &#x27;_collection_attrs&#x27;, None)
+        if collection_attrs is None:
+            collection_attrs = []
+            setattr(model, &#x27;_collection_attrs&#x27;, collection_attrs)
+        collection_attrs.append((attr, private_attr))
+    
+    def __init__(self, parent, parent_attr, set_attr=None, list_cls=None):
+        self.parent = parent
+        self.parent_attr = parent_attr
+        self.set_attr = set_attr
+        
+        if list_cls is None:
+            list_cls = list
+        self.list_cls = list_cls
+        
+        # Holds list of items if parent is not persisted
+        self._item_list = None
+        
+        # Holds set of items that have been accessed
+        self._accessed_items = set()
+        
+    def __iter__(self):
+        for item in self._items:
+            self._accessed_items.add(item)
+            yield item
+            
+    def __getitem__(self, k):
+        if isinstance(k, slice):
+            def _gen():
+                items = self._items.__getitem__(k)
+                for item in items:
+                    self._accessed_items.add(item)
+                    yield item
+            return _gen()
+        else:
+            item = self._items.__getitem__(k)
+            self._accessed_items.add(item)
+            return item
+    
+    def __len__(self):
+        items = self._items
+        if isinstance(items, QuerySet):
+            return items.count()
+        else:
+            return len(items)
+    
+    def _get_accessed_items(self):
+        if is_persistent(self.parent) is True:
+            # Return all items that have been accessed,
+            # but only if they still belong in the collection.
+            accessed_items = set()
+            for item in self._accessed_items:
+                parent = getattr(item, self.parent_attr, None)
+                if parent is None:
+                    continue
+                
+                if parent.pk != self.parent.pk:
+                    continue
+                
+                accessed_items.add(item)
+            return accessed_items
+        else:
+            return self._items
+    accessed_items = property(_get_accessed_items)
+    
+    def _get_items(self):
+        &quot;&quot;&quot;Returns all items in the collection.&quot;&quot;&quot;
+        
+        if is_persistent(self.parent) is True:
+            return self.get_item_query()
+        else:
+            if self._item_list is None:
+                self._item_list = self.list_cls()
+            return self._item_list
+    _items = property(_get_items)
+    
+    def add(self, item):
+        &quot;&quot;&quot;Add an item to the collection.&quot;&quot;&quot;
+        
+        if is_managed(item) is False:
+            # Bad things will happen
+            raise GraphError(&#x27;Cannot add unmanaged object.&#x27;)
+        
+        setattr(item, self.parent_attr, self.parent)
+        if is_persistent(self.parent) is True:
+            item.save()
+        else:
+            found = False
+            for existing_item in self._items:
+                if existing_item is item:
+                    found = True
+                    break
+            
+            if found is False:
+                self._items.append(item)
+    
+    def remove(self, item, delete=False):
+        &quot;&quot;&quot;Remove an item from the collection.&quot;&quot;&quot;
+        
+        if delete is False:
+            setattr(item, self.parent_attr, None)
+            
+        if is_persistent(self.parent) is True:
+            if delete is True:
+                item.delete()
+            else:
+                item.save()
+        else:
+            if item in self._items:
+                self._items.remove(item)
+    
+    def clear(self, delete=False):
+        &quot;&quot;&quot;Remove all items from the collection.&quot;&quot;&quot;
+        
+        to_remove = list(self._items)
+        for item in to_remove:
+            self.remove(item, delete=delete)
+    
+    def update(self, new):
+        &quot;&quot;&quot;[].update&quot;&quot;&quot;
+        
+        for item in new:
+            self.add(item)
+    
+    def get_item_query(self):
+        &quot;&quot;&quot;Override this method to use a custom QuerySet.&quot;&quot;&quot;
+        
+        return getattr(self.parent, self.set_attr).all()
+
+class DependencyList(object):
+    &quot;&quot;&quot;Lists all parents for a child where parent == dependency.&quot;&quot;&quot;
+    
+    __slots__ = [&#x27;obj&#x27;, &#x27;deps&#x27;]
+    
+    def __init__(self, obj=None, deps=None):
+
+        self.obj = obj
+        self.deps = deps
+
+class Dependency(object):
+    &quot;&quot;&quot;Signifies a dependency between two objects in the graph.&quot;&quot;&quot;
+
+    __slots__ = [&#x27;parent&#x27;, &#x27;field&#x27;, &#x27;level&#x27;]
+
+    def __init__(self, parent=None, field=None, level=None):
+
+        self.parent = parent
+        self.field = field
+        self.level = level
+
+class GraphSaver(object):
+    &quot;&quot;&quot;Provides methods to simplify the persistence of large object graphs.&quot;&quot;&quot;
+
+    def _add_dep(self, parent, child, field, deps, level):
+        &quot;&quot;&quot;Adds a dependency to the list.&quot;&quot;&quot;
+
+        dep_list = self._get_dep_list(child, deps)
+        if dep_list is None:
+            raise GraphError(&#x27;Dependency list not found!&#x27;)
+        
+        for dep in dep_list.deps:
+            if dep.parent is parent:
+                raise GraphError(&#x27;Circular dependency detected.&#x27;)
+
+        dep_list.deps.append(Dependency(
+            parent=parent,
+            field=field,
+            level=level))
+        
+    def _get_dep_list(self, obj, deps):
+        &quot;&quot;&quot;Returns a list that dependencies can be added to, or None&quot;&quot;&quot;
+        
+        dep_key = id(obj)
+        return deps.get(dep_key, None)
+    
+    def _init_dep_list(self, obj, deps):
+        &quot;&quot;&quot;Returns a list that dependencies can be added to.&quot;&quot;&quot;
+        
+        dep_key = id(obj)
+        dep_list = deps.get(dep_key, None)
+        dep_list = self._get_dep_list(obj, deps)
+        if dep_list is None:
+            dep_list = DependencyList(obj=obj, deps=[])
+            deps[dep_key] = dep_list
+        return dep_list
+
+    def _build_deps(self, parent, deps, update=True, level=1):
+        
+        if self._get_dep_list(parent, deps) is not None:
+            # This object has already had it&#x27;s dependencies added!
+            return
+
+        if (is_persistent(parent) is False) or (update is True):
+            # Makes sure the parent obj shows
+            # up in the dependency list, so that
+            # it gets saved!
+            self._init_dep_list(parent, deps)
+
+        for name in parent._meta.get_all_field_names():
+            field_info = parent._meta.get_field_by_name(name)
+            if field_info[2] is False:
+                # This is a magic reverse reference to
+                # some other related field. Ignore it.
+                continue
+            
+            field = field_info[0]
+            if isinstance(field, ForeignKey):
+               child = getattr(parent, name)
+               if child is not None:
+                   # This is a dependency!
+                   # Recursively add to deps.
+                   self._build_deps(child, deps, update=update, level=level + 1)
+                   self._add_dep(parent, child, field, deps, level)
+                   
+        # Save items in any collections
+        self._build_collection_deps(parent, deps, update=update, level=level)
+        
+    def _build_collection_deps(self, parent, deps, update=True, level=1):
+        &quot;&quot;&quot;Add dependencies from collection objects.&quot;&quot;&quot;
+        
+        collection_attrs = getattr(parent.__class__, &#x27;_collection_attrs&#x27;, [])
+        for collection_attr in collection_attrs:
+            collection = getattr(parent, collection_attr[0], None)
+            if collection is not None:
+                for item in collection.accessed_items:
+                    self._build_deps(item, deps, update=update, level=level)
+    
+    def _save_deps(self, deps):
+        # Group dependencies by their level
+        dep_levels = {}
+        for dep_list in deps.itervalues():
+            max_level = 0
+            for dep in dep_list.deps:
+                if dep.level &gt; max_level:
+                    max_level = dep.level
+            
+            level_list = dep_levels.get(max_level, None)
+            if level_list is None:
+                level_list = []
+                dep_levels[max_level] = level_list
+            level_list.append(dep_list)
+
+        self._save_by_level(dep_levels)
+
+    def _save_by_level(self, levels):
+        # Save children by their dependency level
+        level_keys = levels.keys()
+        level_keys.sort()
+        level_keys.reverse()
+        for level in level_keys:
+            for dep_list in levels[level]:
+                self._save_dep_list(dep_list)
+
+    def _save_dep_list(self, dep_list):
+        # All children in the list should be the same,
+        # so we only need to save the 1st one.
+        child = dep_list.obj
+        child.save()
+
+        for dep in dep_list.deps:
+            setattr(dep.parent, dep.field.name, child)
+
+    def save_many(self, items, update=True):
+        &quot;&quot;&quot;Save multiple object graphs.&quot;&quot;&quot;
+        
+        deps = {}
+        for item in items:
+            if is_managed(item) is False:
+                raise GraphError(&#x27;Cannot save unmanaged item.&#x27;)
+            self._build_deps(item, deps, level=1, update=update)
+        self._save_deps(deps)
+
+    def save(self, item, update=True):
+        &quot;&quot;&quot;Save an object graph.&quot;&quot;&quot;
+        
+        return self.save_many((item,), update=update)
+
+class Session(object):
+    &quot;&quot;&quot;
+    Modifies QuerySets to return consistent object graphs.
+    
+    This will modify query behavior for all code executed
+    during a &#x27;with&#x27; statement.
+    &quot;&quot;&quot;
+    
+    _session_objs = threading.local()
+    
+    def __init__(self):
+        self._entered = False
+        self._teardown_on_exit = False
+    
+    def __enter__(self, *args, **kwargs):
+        &quot;&quot;&quot;Setup session system.&quot;&quot;&quot;
+        
+        if self._entered is True:
+            raise GraphError(&#x27;Cannot re-enter session!&#x27;)
+        
+        if self._is_setup() is False:
+            self._setup()
+            
+        self._entered = True
+            
+    def __exit__(self, *args, **kwargs):
+        if self._teardown_on_exit is True:
+            self._teardown()
+            
+    def _is_setup(self):
+        return getattr(self._session_objs, &#x27;_setup&#x27;, False)
+    
+    def _setup(self):
+        self._clear()
+        self._patch_query_set()
+        self._patch_model_base()
+        self._session_objs._setup = True
+        self._teardown_on_exit = True
+        
+    def _teardown(self):
+        self._clear()
+        self._session_objs._setup = False
+    
+    def _clear(self):
+        &quot;&quot;&quot;Clear all existing session objects.&quot;&quot;&quot;
+        
+        self._session_objs.objs = {}
+    
+    def _patch_query_set(self):
+        &quot;&quot;&quot;Monkey patches QuerySet to return cached objects.&quot;&quot;&quot;
+
+        if getattr(QuerySet, &#x27;_session_enabled&#x27;, False) is True:
+            return
+
+        f = QuerySet.iterator
+        def _gen(q, *args, **kwargs):
+            itr = f(q, *args, **kwargs)
+            for item in itr:
+                yield self.add(item)
+        
+        def _s_iterator(q, *args, **kwargs):
+            if self._is_setup():
+                return _gen(q, *args, **kwargs)
+            else:
+                return f(q, *args, **kwargs)
+        QuerySet.iterator = _s_iterator
+        QuerySet._session_enabled = True
+
+    def _patch_model_base(self):
+        &quot;&quot;&quot;Monkey patches Model to added saved items to session.&quot;&quot;&quot;
+       
+        if getattr(Model, &#x27;_session_enabled&#x27;, False) is True:
+            return
+ 
+        f = Model.save
+        def _s_save(item, *args, **kwargs):
+            if self._is_setup():
+                if is_persistent(item) is True:
+                    # updating this object
+                    if (&#x27;force_insert&#x27; not in kwargs) and (&#x27;force_update&#x27; not in kwargs):
+                        kwargs[&#x27;force_update&#x27;] = True
+                    self.add_with_dup_check(item)
+                    f(item, *args, **kwargs)
+                else:
+                    # inserting this object
+                    if (&#x27;force_insert&#x27; not in kwargs) and (&#x27;force_update&#x27; not in kwargs):
+                        kwargs[&#x27;force_insert&#x27;] = True
+                    f(item, *args, **kwargs)
+                    self.add_with_dup_check(item)
+            else:
+                return f(item, *args, **kwargs)
+        Model.save = _s_save
+        Model._session_enabled = True
+
+    def _obj_key(self, cls, pk):
+        &quot;&quot;&quot;Returns session key for an object.&quot;&quot;&quot;
+        
+        cls_key = getattr(cls, &#x27;_cls_key&#x27;, None)
+        if cls_key is None:
+            cls_key = cls.__module__ + &#x27;.&#x27; + cls.__name__
+            cls._cls_key = cls_key
+        
+        return &#x27;%s:%s&#x27; % (cls_key, pk)
+
+    def add(self, item):
+        &quot;&quot;&quot;
+        Adds an object to the session.
+
+        Added object is returned.
+        If item&#x27;s key matches existing key,
+        existing object is returned.
+        &quot;&quot;&quot;
+        
+        if is_persistent(item) is False:
+            raise GraphError(&#x27;Cannot add unpersisted object.&#x27;)
+        
+        key = self._obj_key(item.__class__, item.pk)
+        existing = self._session_objs.objs.get(key, None)
+        if existing is None:
+            self._session_objs.objs[key] = item
+            return item
+        else:
+            return existing
+
+    def add_with_dup_check(self, item):
+       &quot;&quot;&quot;Add a persistent object to the session.&quot;&quot;&quot;
+
+       if self.add(item) is not item:
+           raise GraphError(&#x27;Instance with identical id already exists in session.&#x27;)</pre>

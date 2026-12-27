@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1804</title>
+<pre>from django.http import Http404
+
+from functools import update_wrapper
+from django.utils.translation import ugettext_lazy as _
+
+from django.contrib.admin.util import unquote
+from django.utils.encoding import force_unicode
+
+
+class ExtendibleModelAdminMixin(object):
+    def _getobj(self, request, object_id):
+            opts = self.model._meta
+
+            try:
+                obj = self.queryset(request).get(pk=unquote(object_id))
+            except self.model.DoesNotExist:
+                # Don&#x27;t raise Http404 just yet, because we haven&#x27;t checked
+                # permissions yet. We don&#x27;t want an unauthenticated user to
+                # be able to determine whether a given object exists.
+                obj = None
+
+            if obj is None:
+                raise Http404(
+                    _(
+                        &#x27;%(name)s object with primary key &#x27;
+                        &#x27;%(key)r does not exist.&#x27;
+                    ) % {
+                        &#x27;name&#x27;: force_unicode(opts.verbose_name),
+                        &#x27;key&#x27;: unicode(object_id)
+                    }
+                )
+
+            return obj
+
+    def _wrap(self, view):
+        def wrapper(*args, **kwargs):
+            return self.admin_site.admin_view(view)(*args, **kwargs)
+        return update_wrapper(wrapper, view)
+
+    def _view_name(self, name):
+        info = self.model._meta.app_label, self.model._meta.module_name, name
+
+        return &#x27;%s_%s_%s&#x27; % info</pre>

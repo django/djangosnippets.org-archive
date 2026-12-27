@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 758</title>
+<pre>&quot;&quot;&quot;
+replacement for ModelForm to make certain (or all) fields display-only
+&quot;&quot;&quot;
+
+import django.newforms as forms
+from django.db.models.fields import FieldDoesNotExist
+from django.utils.encoding import force_unicode
+from django.utils.html import escape, conditional_escape
+from django.utils.safestring import mark_safe
+from django.utils.html import linebreaks
+from django.conf import settings
+import datetime, time
+from itertools import chain
+import markdown
+
+class DisplayModelForm(forms.ModelForm):
+    &quot;&quot;&quot;
+    Subclass of ModelForm
+    Can be used as normal ModelForm
+    but has the following extra&#x27;s:
+        - making form display_only:
+        - determine the widget to use when displaying as display_only
+            (to add links to foreign keys and M2M fields: use the links attribute)
+        and
+        - adding attrs to widgets
+        - modifying help_texts in widgets
+        - set links on FK and M2M fields when display-only (requires the target
+            to have a get_absolute_url attribute)
+        - reorder fields
+        - set input and output formats on datefields uses settings.DATE_INPUT_FORMATS
+            and settings.DATE_OUTPUT_FORMAT
+
+    How to use?
+
+        Render a form display_only: this renders all the fields not with form fields
+        but with normal html.
+
+        example:
+            class MyForm(DisplayModelForm):
+                ...
+            use form for editing:
+                form = MyForm(instance=myobject)
+            use form for displaying info (all fields display_only):
+                form = EventForm(instance=myobject, display_only = True)
+            or make only a few field display_only:
+                form = EventForm(instance=myobject, display_only = True,
+                    display_fields=[&#x27;title&#x27;,&#x27;category&#x27;])
+
+
+        to determine the widgets used when rendering as display_only add a
+        &#x27;displaywidgets&#x27; dict to the Meta class of the ModelForm
+
+        example:
+            class MyForm(DisplayModelForm):
+                class Meta:
+                    displaywidgets = {
+                            &#x27;location&#x27;: DisplayTextURL(urlbase=&#x27;/documents/&#x27;)
+                        }
+                # PS: do this if location is a charfield, not a foreign key
+                # for foreign keys, use the links attribute (see further)
+
+        Extra&#x27;s:
+            - add an &#x27;attrs&#x27; dict to the Meta class, for each field a dict of attrs
+            - add a &#x27;help_texts&#x27; dict to Meta
+            - add a &#x27;links&#x27; list of fields to Meta
+            - field ordering uses the fields list (as in ModelForm)
+
+        example:
+            class MyForm(DisplayModelForm):
+                class Meta:
+                    model = Event
+                    attrs = {
+                        &#x27;title&#x27;: {&#x27;size&#x27;: 90},
+                        }
+                    help_texts = {
+                        &#x27;title&#x27;: &#x27;Give me a title!&#x27;
+                        }
+                    links = [&#x27;category&#x27;,]
+
+    &quot;&quot;&quot;
+    def __init__(self, display_only = False, display_fields=[], *args, **kwargs):
+        super(DisplayModelForm, self).__init__(*args, **kwargs)
+        if display_only:
+            self._make_form_display_only(display_fields)
+        else:
+            self._set_defaults()
+            
+        # add attrs to widgets
+        attrs = getattr(self.Meta, &#x27;attrs&#x27;, {})
+        for field in attrs:
+            try:
+                self.fields[field].widget.attrs.update(attrs[field])
+            except:
+                pass
+            
+        # modify help_texts
+        help_texts = getattr(self.Meta, &#x27;help_texts&#x27;, {})
+        for field in help_texts:
+            try:
+                self.fields[field].help_text = help_texts[field]
+            except:
+                pass
+            
+        # Reorder fields
+        fields = list(getattr(self.Meta, &#x27;fields&#x27;, []))
+        if fields:
+            for f in self.fields:
+                if not f in fields:
+                    fields.append(f)
+            self.fields.keyOrder = fields
+
+    def _make_form_display_only(self, display_fields=[]):
+        links = getattr(self.Meta, &#x27;links&#x27;, [])
+        displaywidgets = getattr(self.Meta, &#x27;displaywidgets&#x27;, [])
+
+        dfields = display_fields or self.fields
+        for field in dfields:
+            if not field in self.fields:
+                raise FieldDoesNotExist, &#x27;Item %s in display_fields is no field on the form&#x27; % field
+            else:
+                self.fields[field].help_text = u&#x27;&#x27;
+                # replace widgets
+                if field in displaywidgets:
+                    self.fields[field].widget = displaywidgets[field]
+                else:
+                    if isinstance(self.fields[field].widget, forms.Select):
+                        if field in links:
+                            newfield = DisplayLinkedModelChoiceField(self.fields[field].queryset,
+                                widget = DisplaySelect,
+                                label = self.fields[field].label,
+                                help_text = self.fields[field].help_text,
+                                )
+                            self.fields[field] = newfield
+                        else:
+                            self.fields[field].widget = DisplaySelect(choices=self.fields[field].widget.choices)
+                    elif isinstance(self.fields[field].widget, forms.SelectMultiple):
+                        if field in links:
+                            newfield = DisplayLinkedModelMultipleChoiceField(self.fields[field].queryset,
+                                widget = DisplaySelectMultiple,
+                                label = self.fields[field].label,
+                                help_text = self.fields[field].help_text,
+                                )
+                            self.fields[field] = newfield
+                        else:
+                            self.fields[field].widget = DisplaySelectMultiple(choices=self.fields[field].widget.choices)
+                    elif isinstance(self.fields[field].widget, forms.Textarea):
+                        self.fields[field].widget = DisplayTextarea()
+                    elif isinstance(self.fields[field].widget, forms.TextInput):
+                        self.fields[field].widget = DisplayTextInput()
+                    elif isinstance(self.fields[field].widget, forms.CheckboxInput):
+                        self.fields[field].widget = DisplayCheckboxInput()
+                    elif isinstance(self.fields[field].widget, forms.FileInput):
+                        self.fields[field].widget = DisplayTextInput()
+                    # special cases
+                    if isinstance(self.fields[field], forms.DateField):
+                        self.fields[field].widget = DisplayTextInputDate()
+                    if isinstance(self.fields[field], forms.URLField):
+                        self.fields[field].widget = DisplayTextURL()
+
+    def _set_defaults(self):
+        for field in self.fields:
+            if isinstance(self.fields[field], forms.DateField):
+                self.fields[field].input_formats = settings.DATE_INPUT_FORMATS
+                self.fields[field].widget = forms.DateTimeInput(format=settings.DATE_OUTPUT_FORMAT)
+                
+
+# widgets
+
+class DisplayInput(forms.Widget):
+    &quot;&quot;&quot; basic class display data only&quot;&quot;&quot;
+    def format_value(self, value):
+        return u&#x27;%s&#x27; % conditional_escape(force_unicode(value))
+
+    def render(self, name, value, attrs=None):
+        if value is None: value = &#x27;&#x27;
+        final_attrs = u&#x27;&#x27;
+        if attrs.get(&#x27;id&#x27;):
+            final_attrs = u&#x27; id=&quot;%s&quot;&#x27; % attrs[&#x27;id&#x27;]
+        return mark_safe(u&#x27;&lt;div%s&gt;%s&lt;/div&gt;&#x27; % (final_attrs,
+                self.format_value(value)))
+
+class DisplayTextInput(DisplayInput):
+    &quot;&quot;&quot;Custom class display data only for TextInput&quot;&quot;&quot;
+    pass
+
+class DisplayTextarea(DisplayInput):
+    &quot;&quot;&quot;Custom class display data only for Textarea&quot;&quot;&quot;
+    def format_value(self, value):
+        if value:
+            return u&#x27;%s&#x27; % linebreaks(conditional_escape(force_unicode(value)))
+        return u&#x27;&#x27;
+
+class DisplayMarkdown(DisplayInput):
+    &quot;&quot;&quot;Custom class display data only for Markdown&quot;&quot;&quot;
+    def format_value(self, value):
+        if value:
+            return u&#x27;%s&#x27; % markdown(force_unicode(value))
+        return u&#x27;&#x27;
+
+class DisplayTextInputDate(DisplayInput):
+    &quot;&quot;&quot;Custom class display data only for Dates&quot;&quot;&quot;
+    def format_value(self, value):
+        if value:
+            return u&#x27;%s&#x27; % datetime.date.strftime(value, settings.DATE_OUTPUT_FORMAT)
+        return &#x27;&#x27;
+
+class DisplayTextURL(DisplayInput):
+    &quot;&quot;&quot;Custom class display data only for URLs&quot;&quot;&quot;
+    def __init__(self, urlbase=&#x27;&#x27;, *args, **kwargs):
+        super(DisplayTextURL, self).__init__(*args, **kwargs)
+        self.urlbase=urlbase
+
+    def format_value(self, value):
+        url = value
+        if url[:4] != &#x27;http&#x27;:
+            if self.urlbase:
+                url = &#x27;%s%s&#x27; % (self.urlbase, url)
+            else:
+                url = &quot;http://%s&quot; % url
+        return u&#x27;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&#x27; % (conditional_escape(force_unicode(url)),conditional_escape(force_unicode(value)))
+
+class DisplaySelect(forms.Select):
+    def render(self, name, value, attrs=None, choices=()):
+        if value is None: value = &#x27;&#x27;
+        final_attrs = u&#x27;&#x27;
+        if attrs.get(&#x27;id&#x27;):
+            final_attrs = u&#x27; id=&quot;%s&quot;&#x27; % attrs[&#x27;id&#x27;]
+        str_value = force_unicode(value) # Normalize to string.
+        output = u&#x27;&#x27;
+        for option_value, option_label in chain(self.choices, choices):
+            option_value = force_unicode(option_value)
+            if option_value == str_value:
+                output = u&#x27;%s&#x27; % conditional_escape(force_unicode(option_label))
+        return mark_safe(u&#x27;&lt;div%s&gt;%s&lt;/div&gt;&#x27; % (final_attrs, output))
+
+class DisplaySelectMultiple(forms.SelectMultiple):
+    def render(self, name, value, attrs=None, choices=()):
+        if value is None: value = []
+        final_attrs = u&#x27;&#x27;
+        if attrs.get(&#x27;id&#x27;):
+            final_attrs = u&#x27; id=&quot;%s&quot;&#x27; % attrs[&#x27;id&#x27;]
+        output = []
+        str_values = set([force_unicode(v) for v in value]) # Normalize to strings.
+        for option_value, option_label in chain(self.choices, choices):
+            option_value = force_unicode(option_value)
+            if option_value in str_values:
+                output.append(u&#x27;%s&#x27; % conditional_escape(force_unicode(option_label)))
+        if output:
+            o = u&#x27;&lt;br /&gt;&#x27;.join(output)
+        else:
+            o = u&#x27;---&#x27;
+        return mark_safe(u&#x27;&lt;div%s&gt;%s&lt;/div&gt;&#x27; % (final_attrs, o))
+
+class DisplayCheckboxInput(DisplayInput, forms.CheckboxInput):
+    def format_value(self, value):
+        try:
+            result = self.check_test(value)
+        except: # Silently catch exceptions
+            result = False
+        if result:
+            return u&#x27;X&#x27;
+        return u&#x27;-&#x27;
+
+# Fields
+
+class DisplayLinkedModelChoiceField(forms.ModelChoiceField):
+    &quot;&quot;&quot; ModelChoiceField displaying with a link
+    &quot;&quot;&quot;
+    def label_from_instance(self, obj):
+        value = super(DisplayLinkedModelChoiceField, self).label_from_instance(obj)
+        if hasattr(obj, &#x27;get_absolute_url&#x27;):
+            url = obj.get_absolute_url()
+            return mark_safe(u&#x27;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&#x27; % (url, value))
+        return value
+
+class DisplayLinkedModelMultipleChoiceField(forms.ModelMultipleChoiceField):
+    &quot;&quot;&quot; ModelMultipleChoiceField displaying with links
+    &quot;&quot;&quot;
+    def label_from_instance(self, obj):
+        value = super(DisplayLinkedModelMultipleChoiceField, self).label_from_instance(obj)
+        if hasattr(obj, &#x27;get_absolute_url&#x27;):
+            url = obj.get_absolute_url()
+            return mark_safe(u&#x27;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&#x27; % (url, value))
+        return value
+</pre>

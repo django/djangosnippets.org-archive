@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 747</title>
+<pre># -*- coding: utf-8 -*-
+from django.newforms import widgets
+from django.utils.safestring import mark_safe
+from django.utils.datastructures import MultiValueDict
+from django.newforms.util import flatatt
+
+TPL_OPTION = &quot;&quot;&quot;&lt;option value=&quot;%(value)s&quot; %(selected)s&gt;%(desc)s&lt;/option&gt;&quot;&quot;&quot;
+
+TPL_SELECT = &quot;&quot;&quot;
+&lt;select class=&quot;dropdown_select&quot; %(attrs)s&gt;
+%(opts)s
+&lt;/select&gt;
+&quot;&quot;&quot;
+
+TPL_SCRIPT = &quot;&quot;&quot;
+&lt;script&gt;
+    $(&#x27;span#%(id)s&gt;select.dropdown_select&#x27;).change(function(){
+        var pattern = &#x27;span#%(id)s&gt;select.dropdown_select&#x27;;
+        var last_item = $(pattern+&#x27;:last&#x27;);
+
+        if (last_item.val()) {
+            last_item.clone(true).appendTo($(&#x27;span#%(id)s&#x27;));
+            $(&#x27;span#%(id)s&#x27;).append(&#x27; &#x27;);
+        };
+
+        var values = [];
+
+        for (var i=$(pattern).length-1; i&gt;=0; i--) {
+            if (values.indexOf($($(pattern).get(i)).val()) &gt;= 0) {
+                $($(pattern).get(i)).remove();
+            } else {
+                values.push($($(pattern).get(i)).val());
+            }
+        };
+    });
+&lt;/script&gt;
+&quot;&quot;&quot;
+
+TPL_FULL = &quot;&quot;&quot;
+&lt;span class=&quot;dropdown_multiple&quot; id=&quot;%(id)s&quot;&gt;
+%(values)s
+%(script)s
+&lt;/span&gt;
+&quot;&quot;&quot;
+
+class DropDownMultiple(widgets.Widget):
+    choices = None
+
+    def __init__(self, attrs=None, choices=()):
+        self.choices = choices
+
+        super(DropDownMultiple, self).__init__(attrs)
+
+    def render(self, name, value, attrs=None, choices=()):
+        if value is None: value = []
+        final_attrs = self.build_attrs(attrs, name=name)
+
+        # Pop id
+        id = final_attrs[&#x27;id&#x27;]
+        del final_attrs[&#x27;id&#x27;]
+
+        # Insert blank value
+        choices = [(&#x27;&#x27;,&#x27;---&#x27;)] + list(self.choices)
+
+        # Build values
+        items = []
+        for val in value:
+            opts = &quot;\n&quot;.join([TPL_OPTION %{&#x27;value&#x27;: k, &#x27;desc&#x27;: v, &#x27;selected&#x27;: val == k and &#x27;selected=&quot;selected&quot;&#x27; or &#x27;&#x27;} for k, v in choices])
+            
+            items.append(TPL_SELECT %{&#x27;attrs&#x27;: flatatt(final_attrs), &#x27;opts&#x27;: opts})
+
+        # Build blank value
+        opts = &quot;\n&quot;.join([TPL_OPTION %{&#x27;value&#x27;: k, &#x27;desc&#x27;: v, &#x27;selected&#x27;: &#x27;&#x27;} for k, v in choices])
+        items.append(TPL_SELECT %{&#x27;attrs&#x27;: flatatt(final_attrs), &#x27;opts&#x27;: opts})
+
+        script = TPL_SCRIPT %{&#x27;id&#x27;: id}
+        output = TPL_FULL %{&#x27;id&#x27;: id, &#x27;values&#x27;: &#x27;\n&#x27;.join(items), &#x27;script&#x27;: script}
+
+        return mark_safe(output)
+
+    def value_from_datadict(self, data, files, name):
+        if isinstance(data, MultiValueDict):
+            return [i for i in data.getlist(name) if i]
+        
+        return data.get(name, None)
+</pre>

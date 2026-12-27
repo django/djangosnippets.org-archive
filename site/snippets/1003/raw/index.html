@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1003</title>
+<pre>#guestbook/forms.py
+#
+from django.forms import ModelForm, CharField, ValidationError
+from guestbook.models import Entry
+
+class EmptyField(CharField):
+	def clean(self, value):
+		if value!=&#x27;&#x27;:
+			raise ValidationError(&#x27;Please DO NOT fill this field!&#x27;)
+class EntryForm(ModelForm):
+	do_not_use=EmptyField(label=&quot;Do not fill&quot;)
+	def __init__(self, data=None, *args, **kwargs):
+		if data=={}:
+			data=None
+		ModelForm.__init__(self, data, *args, **kwargs)
+	class Meta:
+		model=Entry
+#guestbook/models.py
+from django.db import models
+from django.contrib import admin
+
+class Entry(models.Model):
+	nick=models.CharField(max_length=50)
+	url=models.URLField(blank=True)
+	date=models.DateTimeField(auto_now_add=True)
+	text=models.TextField()
+try:
+	admin.site.register(Entry)
+except admin.sites.AlreadyRegistered:
+	pass
+#guestbook/views.py
+from django.shortcuts import render_to_response
+from guestbook.models import Entry
+from guestbook.forms import EntryForm
+
+def guestbook(request):
+	form=EntryForm(request.POST)
+	if form.is_valid():
+		form.save()
+	entries=Entry.objects.all().order_by(&quot;-date&quot;)
+	templates={&#x27;form&#x27;: form, &#x27;entries&#x27;: entries}
+	return render_to_response(&quot;gbook.html&quot;, templates)
+#guestbook/templates/gbook.html
+{% extends &quot;base.html&quot; %}
+{%block content%}
+&lt;h1&gt;Guestbook&lt;/h1&gt;
+&lt;form action=&quot;&quot; method=&quot;POST&quot;&gt;
+&lt;table&gt;
+{{form}}
+&lt;/table&gt;
+&lt;input type=&quot;submit&quot; value=&quot;send&quot; /&gt;
+&lt;/form&gt;
+&lt;div class=&quot;guestbook&quot;&gt;
+{%for entry in entries %}
+&lt;div class=&quot;entry&quot;&gt;
+&lt;div class=&quot;header&quot;&gt;
+{%if entry.url%}&lt;a href=&quot;{{entry.url}}&quot;&gt;{%endif%}
+&lt;span class=&quot;nick&quot;&gt;{{entry.nick}}&lt;/span&gt;
+{%if entry.url%}&lt;/a&gt;{%endif%} 
+wrote at
+&lt;span class=&quot;date&quot;&gt;{%load humanize%}{{entry.date.date|naturalday}}&lt;/span&gt;
+&lt;span class=&quot;time&quot;&gt;{{entry.date.time}}&lt;/span&gt;:
+&lt;/div&gt;
+&lt;div class=&quot;text&quot;&gt;
+{{entry.text|linebreaks}}
+&lt;/div&gt;
+&lt;/div&gt;
+{%endfor%}
+&lt;/div&gt;
+{%endblock%}
+</pre>

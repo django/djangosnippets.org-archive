@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1819</title>
+<pre>    import re
+
+    def publish(master_fn):
+        &#x27;&#x27;&#x27;
+        We use one master file that contains all the Showell markup, and 
+        then we publish to Django templates.
+
+        master_fn should be the name of a file that has several sections
+        with banners like you get from the unix &quot;more&quot; command...
+
+        ::::::::::::::
+        ./apps/comment/templates/comment_form.html
+        ::::::::::::::
+        [some markup to be preprocessed]
+
+        Each section of the master file gets converted and written to
+        the output file. 
+        &#x27;&#x27;&#x27;
+        f = open(master_fn)
+        fn = body = None
+        while True:
+            line = f.readline()
+            if not line: break
+            if line.startswith(&#x27;::::&#x27;):
+                if fn:
+                    convert(fn, body)
+                fn = f.readline().strip()
+                f.readline()
+                body = &#x27;&#x27;
+            else:
+                body += line
+        convert(fn, body)
+
+    def convert(fn, in_body):
+        out_body = convert_text(in_body)
+        open(fn, &#x27;w&#x27;).write(out_body)
+
+    def convert_text(in_body):
+        &#x27;&#x27;&#x27;
+        You can call convert_text directly to convert Showell markup
+        to HTML/Django markup.
+        &#x27;&#x27;&#x27;
+        lines = []
+        indenter = Indenter()
+        for line in in_body.split(&#x27;\n&#x27;):
+            m = re.match(&#x27;(\s*)(.*\S)(.*)&#x27;, line)
+            if m:
+                prefix, line, cruft = m.groups()
+                if line.startswith(&#x27;&gt;&gt;&#x27;):
+                    block_tag(prefix, line, indenter)
+                elif line.startswith(&#x27;%%&#x27;):
+                    django_block(prefix, line, indenter)
+                elif line.startswith(&#x27;DEDENT&#x27;):
+                    indenter.dedent()
+                elif line.startswith(&#x27;END_DEDENT&#x27;):
+                    indenter.end_dedent(prefix)
+                else:
+                    line = fix_line(line)
+                    indenter.add(prefix, line+cruft)
+            else:
+                indenter.add(&#x27;&#x27;, line)
+        return indenter.body()
+
+    def block_tag(prefix, line, indenter):
+        &#x27;&#x27;&#x27;
+        Block tags have syntax like this:
+
+        &gt;&gt; table
+            &gt;&gt; tr
+                &gt;&gt; td
+                    foo
+                &gt;&gt; td
+                    bar
+
+        FORM is just a shortcut.
+        &#x27;&#x27;&#x27;
+        m = re.match(&#x27;&gt;&gt; (.*)&#x27;, line)
+        markup = m.group(1)
+        m = re.match(&#x27;FORM (.*)&#x27;, markup)
+        if m:
+            markup = &#x27;form action=&quot;{%% url %s %%}&quot; method=&quot;POST&quot;&#x27; % m.group(1)
+        start_tag = &#x27;&lt;%s&gt;&#x27; % markup
+        end_tag = &#x27;&lt;/%s&gt;&#x27; % markup.split()[0]
+        indenter.push(prefix, start_tag, end_tag)
+
+    def django_block(prefix, line, indenter):
+        &#x27;&#x27;&#x27;
+        Enable code like this:
+
+        %% extends &#x27;base.html&#x27;
+        %% load smartif
+
+        %% block body
+            %% for book in books
+                {{ book }}
+
+            %% if condition
+                Display this
+            %% elif condition
+                Display that
+            %% else
+                %% include &#x27;other.html&#x27; 
+        &#x27;&#x27;&#x27;
+        m = re.match(&#x27;%% (.*)&#x27;, line)
+        markup = m.group(1)
+        tag = markup.split()[0]
+        start_tag = &#x27;{%% %s %%}&#x27; % markup
+        if tag in [&#x27;elif&#x27;, &#x27;else&#x27;, &#x27;include&#x27;, &#x27;extends&#x27;, &#x27;load&#x27;]:
+            indenter.insert(prefix, start_tag)
+        else:
+            end_tag = &#x27;{%% end%s %%}&#x27; % tag
+            indenter.push(prefix, start_tag, end_tag)
+
+    def fix_line(line):
+        &#x27;&#x27;&#x27;
+        Fix up individual lines of HTML:
+
+            List item one | b | li ; br
+            Home LINK home.home
+        
+        LINK is just a django-specific shortcut.
+
+        This is a bit crufty...there are some mini features
+        that just allowed me to match some old markup without
+        creating diffs.
+        &#x27;&#x27;&#x27;
+        if line == &#x27;&#x27;:
+            return &#x27;&#x27;
+        if line[-1] in [&#x27;:&#x27;, &#x27;,&#x27;]:
+            return fix_line(line[:-1]) + line[-1]
+        if line.endswith(&#x27;| ()&#x27;):
+            line = line[:-len(&#x27;| ()&#x27;)]
+            return &#x27;(%s)&#x27; % fix_line(line).rstrip()
+        if line.endswith(&#x27;; br&#x27;):
+            line = line[:-len(&#x27;; br&#x27;)]
+            return fix_line(line).rstrip() + &#x27;&lt;br /&gt;&#x27;
+        if line.endswith(&#x27;; hr&#x27;):
+            line = line[:-len(&#x27;; hr&#x27;)]
+            return fix_line(line).rstrip() + &#x27;&lt;hr /&gt;&#x27;
+        m = re.match(&#x27;(.*)\| (.*)&#x27;, line)
+        if m:
+            content, markup = m.groups()
+            return inline_html_tag(content, markup)
+        m = re.match(&#x27;(.*) LINK (.*)&#x27;, line)
+        if m:
+            label, url = m.groups()
+            return &#x27;&lt;a href=&quot;{%% url %s %%}&quot;&gt;%s&lt;/a&gt;&#x27; % (url.rstrip(), label.rstrip())
+            content, markup = m.groups()
+            return inline_html_tag(content, markup)
+        return line
+
+    def inline_html_tag(content, markup):
+        &#x27;&#x27;&#x27;
+        Enclose one HTML tag a time
+
+            hello | b =&gt; &lt;b&gt;hello&lt;/b&gt;
+        
+        HIDDEN is just a django-specific shortcut.
+
+        / means write a singleton tag like &lt;tag ... /&gt;
+
+        NOCLOSE is legacy to avoid diffs...it writes the singleton tag
+        without the /&gt; at the end.
+        &#x27;&#x27;&#x27;
+        content = fix_line(content.strip())
+        markup = markup.strip()
+        if markup.startswith(&#x27;HIDDEN&#x27;):
+            name = markup.split()[1]
+            return &#x27;&lt;input type=&quot;hidden&quot; name=&quot;%s&quot; value=&quot;{{ referral.id }}&quot; /&gt;&#x27; % name
+        if markup.endswith(&#x27; NOCLOSE&#x27;):
+            markup = markup[:-len(&#x27; NOCLOSE&#x27;)]
+            start_tag = &#x27;&lt;%s&gt;&#x27; % markup
+            end_tag = &#x27;&#x27;
+        elif markup.endswith(&#x27; /&#x27;):
+            start_tag = &#x27;&lt;%s&gt;&#x27; % markup
+            end_tag = &#x27;&#x27;
+        else:
+            start_tag = &#x27;&lt;%s&gt;&#x27; % markup
+            end_tag = &#x27;&lt;/%s&gt;&#x27; % markup.split()[0]
+        return start_tag + content + end_tag
+
+
+    class Indenter:
+        &#x27;&#x27;&#x27;
+        Example usage:
+
+        indenter = Indenter()
+        indenter.push(&#x27;&#x27;, &#x27;Start&#x27;, &#x27;End&#x27;)
+        indenter.push(&#x27;    &#x27;, &#x27;Foo&#x27;, &#x27;/Foo&#x27;)
+        indenter.add (&#x27;        &#x27;, &#x27;bar&#x27;)
+        indenter.add (&#x27;    &#x27;, &#x27;yo&#x27;)
+        print indenter.body()
+        &#x27;&#x27;&#x27;
+        def __init__(self):
+            self.stack = []
+            self.lines = []
+            self.adj = 0
+
+        def push(self, prefix, start, end):
+            self.add(prefix, start)
+            self.stack.append((prefix, end))
+
+        def dedent(self):
+            self.adj += 4
+
+        def end_dedent(self, prefix):
+            self.pop(prefix)
+            self.adj -= 4
+
+        def add(self, prefix, line):
+            if line:
+                self.pop(prefix)
+            self.insert(prefix, line)
+
+        def insert(self, prefix, line):
+            prefix = prefix[self.adj:]
+            self.lines.append(prefix+line)
+
+        def pop(self, prefix):
+            while self.stack:
+                start_prefix, end =  self.stack[-1]
+                if len(prefix) &lt;= len(start_prefix):
+                    whitespace_lines = []
+                    while self.lines and self.lines[-1] == &#x27;&#x27;:
+                        whitespace_lines.append(self.lines.pop())
+                    self.insert(start_prefix, end)
+                    self.lines += whitespace_lines
+                    self.stack.pop()
+                else:
+                    return
+
+        def body(self):
+            self.pop(&#x27;&#x27;)
+            return &#x27;\n&#x27;.join(self.lines)
+                
+    if __name__ == &#x27;__main__&#x27;:
+        publish(&#x27;TEMPLATES&#x27;)
+</pre>

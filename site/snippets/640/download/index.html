@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 640</title>
+<pre># -*- coding: utf-8 -*-
+
+import base64, string
+from xml.marshal.generic import Marshaller, Unmarshaller
+from django.db.models import Model
+from django.db.models.loading import get_model
+
+from django.db.models import query as django_query
+from copy import copy
+
+class QMarshaller (Marshaller) :
+
+	def dumps (self, value, use_base64=False) :
+		o = Marshaller.dumps(self, value)
+		if use_base64 :
+			return base64.b64encode(o)
+		else :
+			return o
+
+	def _marshal(self, value, dict):
+		if isinstance(value, Model) :
+			meth = &quot;m_django_object&quot;
+			return getattr(self, meth)(value, dict)
+
+		return Marshaller._marshal(self, value, dict)
+
+	def m_unicode (self, value, dict) :
+		return self.m_string(value.encode(&quot;utf8&quot;), dict)
+
+	def m_django_object (self, object, dict) :
+		name = &quot;django_object&quot;
+
+		model_name = &quot;%s.%s&quot; % (object._meta.app_label, object._meta.module_name, )
+		L = [&quot;&lt;%s model=\&quot;%s\&quot; pk=\&quot;%s\&quot;&gt;&quot; % (name, model_name, object.pk)]
+		L.append(&quot;&lt;/%s&gt;&quot; % name)
+		return L
+
+	def m_condition (self, c, dict, ) :
+		name = &quot;condition&quot;
+		k, v, = c
+		L = [&quot;&lt;%s key=\&quot;%s\&quot;&gt;&quot; % (name, k, )]
+		L = L + self._marshal(v, dict)
+		L.append(&quot;&lt;/%s&gt;&quot; % name)
+		return L
+
+	def m_Q (self, q, dict, ) :
+		name = &quot;Q&quot;
+		L = [&quot;&lt;%s&gt;&quot; % (name, )]
+		for c in q.kwargs.items() :
+			L = L + self.m_condition(c, dict)
+		L.append(&quot;&lt;/%s&gt;&quot; % name)
+		return L
+
+	def m_QOr (self, q, dict, ) :
+		name = &quot;QOr&quot;
+		L = [&quot;&lt;%s operator=\&quot;%s\&quot;&gt;&quot; % (name, q.operator.strip(), )]
+		for elem in q.args :
+			L = L + self._marshal(elem, dict)
+		L.append(&quot;&lt;/%s&gt;&quot; % name)
+		return L
+
+	def m_QAnd (self, q, dict, ) :
+		name = &quot;QAnd&quot;
+		L = [&quot;&lt;%s operator=\&quot;%s\&quot;&gt;&quot; % (name, q.operator.strip(), )]
+		for elem in q.args :
+			L = L + self._marshal(elem, dict)
+		L.append(&quot;&lt;/%s&gt;&quot; % name)
+		return L
+
+class QUnmarshaller (Unmarshaller) :
+	def __init__(self):
+		self.unmarshal_meth.update(
+			{
+				&quot;django_object&quot;: (&quot;um_start_django_object&quot;, &quot;um_end_django_object&quot;, ),
+				&quot;condition&quot;: (&quot;um_start_condition&quot;, &quot;um_end_condition&quot;, ),
+				&quot;Q&quot;: (&quot;um_start_Q&quot;, &quot;um_end_Q&quot;, ),
+				&quot;QOr&quot;: (&quot;um_start_QOr&quot;, &quot;um_end_QOr&quot;, ),
+				&quot;QAnd&quot;: (&quot;um_start_QAnd&quot;, &quot;um_end_QAnd&quot;, ),
+			}
+		)
+		Unmarshaller.__init__(self)
+
+	def loads (self, s, use_base64=False) :
+		if use_base64 :
+			s = base64.b64decode(s)
+
+		return Unmarshaller.loads(self, s)
+
+	def um_end_string(self, name):
+		ds = self.data_stack
+		ds[-1] = string.join(ds[-1], &quot;&quot;).encode(&quot;utf8&quot;)
+
+	def um_start_QOr (self, name, attrs) :
+		pass
+
+	def um_end_QOr (self, name) :
+		q = django_query.QOr()
+
+		for i in self.data_stack :
+			q = q | i
+
+		self.data_stack[:] = [q]
+
+	def um_start_QAnd (self, name, attrs) :
+		pass
+
+	def um_end_QAnd (self, name) :
+		q = django_query.QAnd()
+
+		for i in self.data_stack :
+			q = q &amp; i
+
+		self.data_stack[:] = [q]
+
+	def um_start_Q (self, name, attrs) :
+		pass
+
+	def um_end_Q (self, name) :
+		if len(self.data_stack) &lt; 1 :
+			self.data_stack.append(django_query.Q())
+		else :
+			key, value, = self.data_stack[-1]
+			self.data_stack[-1] = django_query.Q(**{str(key): value})
+
+	def um_start_condition (self, name, attrs) :
+		self.data_stack.append(attrs.get(&quot;key&quot;), )
+
+	def um_end_condition (self, name) :
+		key, value, = self.data_stack[-2:]
+
+		self.data_stack[-2:] = [(key, value, )]
+
+	def um_start_django_object (self, name, attrs) :
+		m = get_model(*attrs.get(&quot;model&quot;).split(&quot;.&quot;))
+		self.data_stack.append(m.objects.get(pk=attrs.get(&quot;pk&quot;)))
+
+	def um_end_django_object (self, name) :
+		pass
+
+
+if __name__ == &quot;__main__&quot; :
+	import sys, base64
+	from django.contrib.auth import models as django_models
+	qs = django_query.Q(username__contains=&quot;spike&quot;) | django_query.Q(email__contains=&quot;spike&quot;)
+
+	_m = QMarshaller()
+	a = _m.dumps(qs)
+
+	print &quot;Marshalled:&quot;
+	print a
+	print
+
+	_u = QUnmarshaller()
+	qs = _u.loads(a)
+	print &quot;UnMarshalled:&quot;
+	print qs
+	for i in qs.args :
+		print i.kwargs
+	print
+
+</pre>

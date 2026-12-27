@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 103</title>
+<pre>from cStringIO import StringIO
+import zipfile
+
+from django import newforms as forms
+from zippers.upload.models import QueuedImageSet # The model that uses the zipfile (has a FileField called &#x27;zip_file&#x27;)
+
+class ZipUploadForm(forms.Form):
+	
+	zip_file = forms.Field( widget=forms.FileInput() )
+	owner = forms.CharField( max_length=88 )
+	
+	def clean_zipfile(zip_file):
+		if zip_file.get(&#x27;content-type&#x27;) != &#x27;application/zip&#x27;:
+			msg = &#x27;File upload must be a valid ZIP archive.&#x27;
+			raise forms.ValidationError( msg )
+		else:
+			try:
+				zip = zipfile.ZipFile( StringIO( zip_file[&#x27;content&#x27;] ) )
+			except:
+				raise forms.ValidationError( &quot;Could not unzip file.&quot; )
+			bad_file = zip.testzip()
+			zip.close()
+			del zip
+			if bad_file:
+				raise forms.ValidationError( msg )
+		return zip_file # Return the clean zip_file
+			
+	# The line below hooks the function above into the base form.
+	# When the form calls full_clean() it will automatically clean the 
+        # zip_file field and add it to the form&#x27;s clean_data dictionary.
+	zip_file.clean = clean_zipfile
+					
+	def save(self):
+		owner = self.clean_data[&#x27;owner&#x27;]
+                # Get the cleaned zip_file stuff
+		filename = self.clean_data[&#x27;zip_file&#x27;][&#x27;filename&#x27;]
+		zipdata = self.clean_data[&#x27;zip_file&#x27;][&#x27;content&#x27;]
+		q = QueuedImageSet(file_owner=owner)
+		q.save_zip_file_file(filename, zipdata)
+		q.save()</pre>

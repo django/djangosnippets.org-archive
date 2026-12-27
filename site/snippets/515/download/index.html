@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 515</title>
+<pre>&quot;&quot;&quot;
+mtimport.py
+
+Imports Movable Type entries and comments.
+
+File format:
+http://www.sixapart.com/movabletype/docs/3.2/01_installation_and_upgrade/mt_export.html
+
+
+&quot;&quot;&quot;
+
+import os
+import re
+import sys
+import datetime
+
+from app.blog.models import Entry
+from django.contrib.auth.models import User
+from django.contrib.comments import models as comment_models
+from django.contrib.contenttypes.models import ContentType
+from django.db import models
+
+def read_file():
+    
+    &quot;&quot;&quot; File to read&quot;&quot;&quot;
+    f=open(os.getcwd() + &#x27;/movable_type_export.txt&#x27;, &#x27;r&#x27;)
+    
+    &quot;&quot;&quot; Field names to look for &quot;&quot;&quot;
+    pattern = re.compile(r&#x27;^([A-Z|\s]+):\s*(.*)\n&#x27;)
+    
+    body = &quot;&quot;
+    comment = {}
+    entry_attrs = {}
+    comments = []
+    commentbody = &quot;&quot;
+    broken = 0
+    i = 1
+    
+    &quot;&quot;&quot; Get line count &quot;&quot;&quot;
+    count_lines = len(f.readlines())
+    &quot;&quot;&quot; Go back to beginning of file &quot;&quot;&quot;
+    f.seek(0)
+    
+    &quot;&quot;&quot; Iterate through the entire file &quot;&quot;&quot;
+    for line_num in range(0, count_lines):
+        &quot;&quot;&quot; Read the current line &quot;&quot;&quot;
+        line = f.readline()
+        
+        &quot;&quot;&quot; If this line denotes the end of entry, then save it, else go through, getting relevant fields &quot;&quot;&quot;
+        if (line != &quot;--------\n&quot;):
+            &quot;&quot;&quot; In case &quot;&quot;&quot;
+            try:
+                search_results = pattern.search(line).groups()
+                if (search_results[0] == &quot;TITLE&quot;):
+                    entry_attrs[&#x27;headline&#x27;] = search_results[1]
+                if (search_results[0] == &quot;DATE&quot;):
+                    try:
+                        dt = search_results[1].split(&#x27; &#x27;)
+                        date = dt[0].split(&#x27;/&#x27;)
+                        time = dt[1].split(&#x27;:&#x27;)
+                        if(dt[2] == &#x27;PM&#x27; and int(time[0]) &lt; 12):
+                            time[0] = str(int(time[0]) + 12)
+                        dt = date + time
+                        dt_ro = [int(dt[2]), int(dt[0]), int(dt[1]), int(dt[3]), int(dt[4]), int(dt[5])]
+                        entry_attrs[&#x27;pub_date&#x27;] = datetime.datetime(*dt_ro)
+                    except:
+                        print sys.exc_info()
+                        pass
+                    
+                if (search_results[0] == &quot;BODY&quot;):
+                    while(1):
+                        line = f.readline()
+                        if (line == &quot;-----\n&quot;):
+                            break
+                        else:
+                            body += line
+                    try:
+                        entry_attrs[&#x27;body&#x27;] = body.decode(&#x27;iso-8859-1&#x27;)
+                    except:
+                        print sys.exc_info()
+                if (search_results[0] == &quot;COMMENT&quot;):
+                    while(1):
+                        if(broken == 0):
+                            line = f.readline()
+                        try:
+                            search_results2 = pattern.search(line).groups()
+                        except:
+                            pass
+                        if (line == &quot;-----\n&quot; or broken == 1):
+                            try:
+                                comments.append(comment)
+                            except:
+                                print sys.exc_info()
+                                pass
+                            comment = {}
+                            broken = 0
+                            break
+                        else:
+                            if(search_results2[0] == &quot;AUTHOR&quot;):
+                                comment[&#x27;person_name&#x27;] = search_results2[1] 
+                            elif(search_results2[0] == &quot;DATE&quot;):
+                                dt = search_results2[1].split(&#x27; &#x27;)
+                                date = dt[0].split(&#x27;/&#x27;)
+                                time = dt[1].split(&#x27;:&#x27;)
+                                if(dt[2] == &#x27;PM&#x27; and int(time[0]) &lt; 12):
+                                    time[0] = str(int(time[0]) + 12)
+                                dt = date + time
+                                dt_ro = [int(dt[2]), int(dt[0]), int(dt[1]), int(dt[3]), int(dt[4]), int(dt[5])]
+                                comment[&#x27;submit_date&#x27;] = datetime.datetime(*dt_ro)
+                                print comment[&#x27;submit_date&#x27;]
+                                while(1):
+                                    line = f.readline()
+                                    if (line == &quot;-----\n&quot;):
+                                        broken = 1
+                                        break
+                                    else:
+                                        commentbody += line
+                                comment[&#x27;comment&#x27;] = commentbody.decode(&#x27;iso-8859-1&#x27;)
+                                commentbody = &quot;&quot;
+                            elif(search_results2[0] == &quot;IP&quot;):
+                                comment[&#x27;ip_address&#x27;] = search_results2[1]
+                            elif(search_results2[0] == &quot;EMAIL&quot;):
+                                pass
+                            elif(search_results2[0] == &quot;URL&quot;):
+                                pass
+             
+            except:
+                #print sys.exc_info()
+                pass
+        else:
+            
+            &quot;&quot;&quot; Static Entry attrs &quot;&quot;&quot;
+            entry_attrs[&#x27;slug&#x27;] = re.sub(r&#x27;[^a-zA-Z0-9]&#x27;, &#x27;_&#x27;, entry_attrs[&#x27;headline&#x27;])
+            entry_attrs[&#x27;summary&#x27;] = &quot;This entry came from my old site, and is password protected.&quot;
+            entry_attrs[&#x27;author&#x27;] = User(1)
+            entry_attrs[&#x27;enable_comments&#x27;] = True
+            entry_attrs[&#x27;is_published&#x27;] = True
+            entry_attrs[&#x27;is_private&#x27;] = True
+            entry = Entry(**entry_attrs)
+            entry.save()
+            add_comments(entry, comments)
+            body = &quot;&quot;
+            comments = []
+    
+def add_comments(entryIn, comments):
+    entry = ContentType.objects.get_for_model(Entry)
+    for comment in comments:
+        comment[&#x27;object_id&#x27;] = entryIn.id
+        comment[&#x27;is_public&#x27;] = True
+        comment[&#x27;approved&#x27;] = True
+        comment[&#x27;site_id&#x27;] = 1
+        comment[&#x27;content_type&#x27;] = entry
+        c = comment_models.FreeComment(**comment)
+        c.save()
+            
+    
+if __name__ == &#x27;__main__&#x27;:
+    read_file()
+
+</pre>

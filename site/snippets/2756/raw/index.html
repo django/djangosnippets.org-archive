@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2756</title>
+<pre>### View implementation in a views.py
+class RelatedMixin(object):
+    relation_chain = None
+    context_list_name = &#x27;related_list&#x27;
+    keep_intermediaries = False
+    def get_context_data(self, **kwargs):
+        context = super(RelatedMixin, self).get_context_data(**kwargs)
+        assert hasattr(self, &#x27;object&#x27;), &quot;RelatedMixin must be used with a view containing an instance of a model named &#x27;object&#x27;,\nnormally a subclass of SingleObjectMixin.&quot;
+        assert hasattr(self, &#x27;relation_chain&#x27;), &quot;RelatedMixin must supply an OrderedDict named &#x27;relation_chain&#x27; of fk/queryset tuples honing in on the desired object_list\n(refer to http://djangosnippets.org/snippets/2756/)&quot;
+        ids = [self.object.id]
+        current_qs = not self.keep_intermediaries
+        for fk, qs in self.relation_chain.iteritems():
+            qs = qs.filter(**{fk+&quot;__in&quot;:ids})
+            ids = qs.only(&#x27;id&#x27;)
+            if self.keep_intermediaries:
+                if current_qs:
+                    context[fk+&quot;_list&quot;] = current_qs
+                current_qs = qs
+        context[&#x27;object_list&#x27;] = context[self.context_list_name] = qs
+        return context
+
+
+### Example mixin application
+from mixins.views import RelatedMixin
+from django.views.generic import DetailView, UpdateView
+class DetailRelatedView(RelatedMixin,DetailView):
+    pass
+class UpdateRelatedView(RelatedMixin,UpdateView):
+    pass
+
+### Example usage in a urls.py
+from django.conf.urls import patterns, url
+from extra.views import DetailRelatedView
+from collections import OrderedDict
+
+from organization.models import Company, People, Computers
+
+urlpatterns = patterns(&#x27;organization.views&#x27;,
+
+    ## One level deep
+    ## yields &#x27;object&#x27;=&#x27;company&#x27; and &#x27;object_list&#x27;=&#x27;related_list&#x27; in context
+    url(r&#x27;^companies/(?P&lt;pk&gt;\d+)/people/$&#x27;,
+        ShowRelatedView.as_view(
+            template_name=&quot;company/related/people.html&quot;,
+            model=Company,
+            relation_chain=OrderedDict([(&#x27;company&#x27;,People.objects.all())])
+        ),
+        name=&#x27;people_for_company&#x27;
+    ),
+
+    ## Two levels deep, non-standard fk on Computers, extra context variable
+    ## yields &#x27;object&#x27;=&#x27;company&#x27;, and &#x27;object_list&#x27;=&#x27;computer_list&#x27; in context
+    url(r&#x27;^companies/(?P&lt;pk&gt;\d+)/computers/$&#x27;,
+        ShowRelatedView.as_view(
+            template_name=&quot;company/related/computers.html&quot;,
+            model=Company,
+            context_object_name=&#x27;company&#x27;,
+            relation_chain=OrderedDict([ (&#x27;company&#x27;,People.objects.all()) , (&#x27;owner&#x27;,Computer.objects.all()) ])
+            context_list_name=&#x27;computer_list&#x27;,
+        ),
+        name=&#x27;computers_for_company&#x27;
+    ),
+
+    ## Three levels deep, keep intermediary object lists, don&#x27;t use alias for final &#x27;object_list&#x27;
+    ## yields &#x27;object&#x27;=&#x27;company&#x27;, &#x27;owner_list&#x27;, &#x27;computer_list&#x27;, and &#x27;object_list&#x27; (of Software objects) in context
+    url(r&#x27;^companies/(?P&lt;pk&gt;\d+)/software_downloads/$&#x27;,
+        ShowRelatedView.as_view(
+            template_name=&quot;company/related/software.html&quot;,
+            model=Company,
+            context_object_name=&#x27;company&#x27;,
+            relation_chain=OrderedDict([ (&#x27;company&#x27;,People.objects.all()) , (&#x27;owner&#x27;,Computer.objects.all()) , (&#x27;computer&#x27;,Software.objects.all()) ])
+            context_list_name=None,
+            keep_intermediaries = True,
+        ),
+        name=&#x27;software_downloads_for_company&#x27;
+    ),
+)</pre>

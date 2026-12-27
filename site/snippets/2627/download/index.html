@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2627</title>
+<pre>from django.http import Http404
+from django.views.generic.list_detail import object_detail
+from django.core.exceptions import MultipleObjectsReturned, ObjectDoesNotExist
+
+def filtered_object_detail(request, queryset, filters=[], **kwargs):
+    &quot;&quot;&quot;
+    Generic object-detail view that can filter a QuerySet
+    on multiple named URL parameters
+
+    This generic view will filter a QuerySet on any number of
+    named URL parameters and will &quot;error early&quot;. It expects a
+    single object from the QuerySet and will raise exceptions
+    without having to step into object_detail(), which will
+    ultimately run the QuerySet again and raise the same
+    exceptions.
+
+    Usage:
+        The named URL parameters must match the filter list.
+
+        url(r&#x27;^(?P&lt;blog__slug&gt;[-\w]+)/(?P&lt;slug&gt;[-\w]+)/$&#x27;, filtered_object_detail, {
+                &#x27;queryset&#x27;: BlogPost.objects.all(),
+                &#x27;filters&#x27;: [&#x27;blog__slug&#x27;, &#x27;slug&#x27;],
+            },
+        name=&#x27;blog-post&#x27;),
+
+    &quot;&quot;&quot;
+    args = {}
+
+    for item in filters:
+        if item in kwargs.keys():
+            args[item] = kwargs.pop(item)
+        else:
+            raise AttributeError(&quot;filtered_object_detail view must used all &quot;\
+                                 &quot;the given `filters` as named URL kwargs.&quot;)
+
+    queryset = queryset.filter(**args)
+
+    try:
+        object_id = queryset.get().id
+    except MultipleObjectsReturned:
+        raise MultipleObjectsReturned(&quot;filtered_object_detail view is &quot;\
+                                      &quot;designed to return a single object&quot;)
+    except ObjectDoesNotExist:
+        raise Http404(&quot;No %s found matching the query&quot; \
+                      % (queryset.model._meta.verbose_name))
+
+    return object_detail(request, queryset, object_id, **kwargs)
+</pre>

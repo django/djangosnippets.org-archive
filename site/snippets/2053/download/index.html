@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2053</title>
+<pre>from copy import copy
+from django.core.cache import cache
+
+
+class Cacheable(object):
+    &#x27;&#x27;&#x27;A higher level API for caching results of callables.
+
+    This class provides a simple API for caching and retrieving transparently
+    the result of a call using Django&#x27;s cache, as well as (re)setting and
+    deleting the cached value.
+
+    In addition to being themselves callable, ``Cacheable`` instances are
+    non-data descriptors and work seamlessly as methods.
+
+    Example::
+
+        class Foo(object):
+            @Cacheable.decorate(key=&#x27;bar_{1}&#x27;)
+            def bar(self, x):
+                print(&#x27;Computing bar(%s)..&#x27; % x)
+                return x*x
+
+        &gt;&gt;&gt; foo = Foo()
+        &gt;&gt;&gt; foo.bar(4)
+        Computing bar(4)..
+        16
+        &gt;&gt;&gt; foo.bar(4)              # result is now cached
+        16
+        &gt;&gt;&gt; foo.bar.delete_cache(4) # delete the cache for this param
+        &gt;&gt;&gt; foo.bar(4)              # recompute (and cache) it
+        Computing bar(4)..
+        16
+    &#x27;&#x27;&#x27;
+
+    def __init__(self, func, key, timeout=None):
+        &#x27;&#x27;&#x27;Initializes a cacheable wrapper of ``func``.
+
+        :param func: The callable to be wrapped. It may take any number of
+            positional and/or keywords arguments.
+        :param key: Specifies how to determine the cache key for a given
+            ``func(*args, **kwds)`` call; it can be:
+
+            - A callable: The cache key is computed as ``key(*args, **kwds)``.
+              Obviously ``key`` must have the same (or compatible) signature
+              with ``func``.
+            - A string: A format string in PEP 3101 syntax. The cache key is
+              determined as ``key.format(*args, **kwds)``.
+        :param timeout: If given, that timeout will be used for the key;
+            otherwise the default cache timeout will be used.
+        &#x27;&#x27;&#x27;
+        self._func = func
+        self._timeout = timeout
+        self._obj = None    # for bound methods&#x27; im_self object
+        if callable(key):
+            self._key = key
+        elif isinstance(key, basestring):
+            self._key = key.format
+        else:
+            raise TypeError(&#x27;%s keys are invalid&#x27; % key.__class__.__name__)
+
+
+    @classmethod
+    def decorate(cls, *args, **kwds):
+        &#x27;&#x27;&#x27;A decorator for wrapping a callable into a :class:`Cacheable` instance.&#x27;&#x27;&#x27;
+        return lambda func: cls(func, *args, **kwds)
+
+    def __call__(self, *args, **kwds):
+        &#x27;&#x27;&#x27;Returns the cached result of ``func(*args, **kwds)`` or computes and
+        caches it if it&#x27;s not already cached.
+
+        This method alone covers the majority of use cases, allowing clients to
+        use ``Cacheable`` instances as plain callables.
+
+        :returns: The cached or computed result.
+        &#x27;&#x27;&#x27;
+        if self._obj is not None:
+            args = (self._obj,) + args
+        key = self._key(*args, **kwds)
+        value = cache.get(key)
+        if value is None:
+            value = self._func(*args, **kwds)
+            cache.set(key, value, timeout=self._timeout)
+        return value
+
+    def set_cache(self, *args, **kwds):
+        &#x27;&#x27;&#x27;Computes ``func(*args, **kwds)`` and stores it in the cache.
+
+        Unlike :meth:`__call__`, this method sets the cache unconditionally,
+        without checking first if a key corresponding to a call with the same
+        parameters already exists.
+
+        :returns: The newly computed (and cached) result.
+        &#x27;&#x27;&#x27;
+        if self._obj is not None:
+            args = (self._obj,) + args
+        key = self._key(*args, **kwds)
+        value = self._func(*args, **kwds)
+        cache.set(key, value, timeout=self._timeout)
+        return value
+
+    def delete_cache(self, *args, **kwds):
+        &#x27;&#x27;&#x27;Deletes the cached result (if any) corresponding to a call with
+        ``args`` and ``kwds``.
+        &#x27;&#x27;&#x27;
+        cache.delete(self.get_cache_key(*args, **kwds))
+
+    def get_cache_key(self, *args, **kwds):
+        &#x27;&#x27;&#x27;Returns the cache key corresponding to a call with ``args`` and ``kwds``.
+
+        This is mainly for debugging and for interfacing with external services;
+        clients of this class normally don&#x27;t need to deal with cache keys explicitly.
+        &#x27;&#x27;&#x27;
+        if self._obj is not None:
+            return self._key(self._obj, *args, **kwds)
+        return self._key(*args, **kwds)
+
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        new = copy(self)
+        new._obj = obj
+        return new
+
+
+class CacheableProperty(property, Cacheable):
+    &#x27;&#x27;&#x27;A :class:`Cacheable` that is also a property.
+
+    Example::
+
+        class Foo(object):
+            @CacheableProperty.decorate(key=&#x27;bar_{0}&#x27;)
+            def bar(self):
+                print(&#x27;Computing bar()..&#x27;)
+                return 42
+
+        &gt;&gt;&gt; foo = Foo()
+        &gt;&gt;&gt; foo.bar       # just like a regular property
+        Computing bar()..
+        42
+        &gt;&gt;&gt; foo.bar       # result is now cached
+        42
+        &gt;&gt;&gt; # Cacheable methods are available through the class
+        &gt;&gt;&gt; Foo.bar.delete_cache(foo)
+        &gt;&gt;&gt; foo.bar
+        Computing bar()..
+        42
+    &#x27;&#x27;&#x27;
+
+    def __init__(self, func, key, timeout=None, fset=None, fdel=None, doc=None):
+        Cacheable.__init__(self, func, key, timeout=timeout)
+        property.__init__(self, fget=self.__call__, fset=fset, fdel=fdel)
+        self.__doc__ = doc or getattr(func, &#x27;__doc__&#x27;, None)
+</pre>

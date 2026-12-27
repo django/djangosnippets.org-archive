@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10619</title>
+<pre># -*- coding: utf-8 -*-
+# code is in the public domain
+#
+# Based on:
+#     https://djangosnippets.org/snippets/2915/
+# Updated to work with Django 1.11
+#
+# Place this file in:
+#     myapp/management/commands/update_primary_key.py
+#
+# and it should then be available as:
+# 
+# ./manage.py update_primary_key table_name column_name value_old value_new
+u&#x27;&#x27;&#x27;
+
+Management command to update a primary key and update all child-tables with a foreign key to this table.
+
+Does use django&#x27;s db introspection feature. Tables don&#x27;t need to have django ORM models.
+
+Usage: manage.py update_primary_key table_name column_name value_old value_new
+&#x27;&#x27;&#x27;
+import logging
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import connection
+from django.db.transaction import atomic
+
+table_list=None
+def get_table_list(cursor):
+    global table_list
+    if not table_list:
+        table_list=connection.introspection.table_names(cursor)
+    return table_list
+
+relations={} # Cache
+def get_relations(cursor, table_name):
+    rels=relations.get(table_name)
+    if rels is None:
+        rels=connection.introspection.get_relations(cursor, table_name)
+        relations[table_name]=rels
+    return rels
+
+def get_back_relations(cursor, table_name):
+    backs=[]
+    relations_back={}
+    for ref_table in get_table_list(cursor):
+        ref_relations=get_relations(cursor, ref_table)
+        for ref_col_idx, ref_relation in ref_relations.items():
+            to_col=ref_relation[0]
+            to_table=ref_relation[1]
+            if to_table!=table_name:
+                continue
+            # Found a reference to table_name
+            backs=relations_back.get(to_col)
+            if not backs:
+                backs=[]
+                relations_back[to_col]=backs
+            backs.append((ref_col_idx, ref_table))
+    return (backs, relations_back)
+
+class Command(BaseCommand):
+    args = &#x27;table_name column_name value_old value_new&#x27;
+    help = &#x27;Update a primary key and update all child-tables with a foreign key to this table.&#x27;
+    
+    def add_arguments(self, parser):
+        parser.add_argument(&#x27;table_name&#x27;)    
+        parser.add_argument(&#x27;column_name&#x27;)    
+        parser.add_argument(&#x27;value_old&#x27;)    
+        parser.add_argument(&#x27;value_new&#x27;)    
+    
+    @atomic
+    def handle(self, *args, **options):
+        rootLogger = logging.getLogger(&#x27;&#x27;)
+        rootLogger.setLevel(logging.INFO)
+
+        table_name = options[&#x27;table_name&#x27;]
+        column_name = options[&#x27;column_name&#x27;]
+        value_old = options[&#x27;value_old&#x27;]
+        value_new = options[&#x27;value_new&#x27;]
+        
+        cursor=connection.cursor()
+        descr=connection.introspection.get_table_description(cursor, table_name)
+        
+        for col in descr:
+            if col.name==column_name:
+                break
+        else:
+            raise CommandError(&#x27;Column %r not in table %r&#x27; % (column_name, table_name))
+
+        relations = connection.introspection.get_relations(cursor, table_name)
+        
+        _, relations_back = get_back_relations(cursor, table_name)
+        
+        if col.name in relations_back:
+            relations_all = relations_back[col.name]
+            #Find if there are any relations for the relations themselves. 
+            #This case is mainly to support model inheritance
+            for rel in relations_back[col.name]:
+                _, _relations_back = get_back_relations(cursor, rel[1])
+                if rel[0] in _relations_back:
+                    relations_all += _relations_back[rel[0]]
+        else:
+            relations_all = []
+
+        sql=&#x27;select count(*) from &quot;%s&quot; where &quot;%s&quot; = %%s&#x27; % (table_name, column_name)
+        cursor.execute(sql, [value_old])
+        count=cursor.fetchone()[0]
+        sql=sql % value_old
+        if count==0:
+            raise CommandError(&#x27;No row found: %s&#x27; % sql)
+        if count&gt;1:
+            raise CommandError(&#x27;More than one row found???: %s&#x27; % sql)
+        def execute(sql, args):
+            logging.info(&#x27;%s %s&#x27; % (sql, args))
+            cursor.execute(sql, args)
+        execute(&#x27;update &quot;%s&quot; set &quot;%s&quot; = %%s where &quot;%s&quot; = %%s&#x27; % (table_name, column_name, column_name), [value_new, value_old])
+        for col_idx, ref_table in relations_all:
+            cursor.execute(&#x27;update &quot;%s&quot; set &quot;%s&quot; = %%s where &quot;%s&quot; = %%s&#x27; % (table_name, column_name, column_name), [value_new, value_old])
+            ref_descr=connection.introspection.get_table_description(cursor, ref_table)
+            
+            for ref_col in ref_descr:
+                if ref_col.name==col_idx:
+                    break
+            else:
+                raise CommandError(&#x27;Column %r not in table %r&#x27; % (column_name, table_name))
+            
+            execute(&#x27;update &quot;%s&quot; set &quot;%s&quot; = %%s where &quot;%s&quot; = %%s&#x27; % (ref_table, ref_col.name, ref_col.name), [value_new, value_old])</pre>

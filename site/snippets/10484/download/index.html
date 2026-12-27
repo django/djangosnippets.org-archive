@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10484</title>
+<pre>JavaScript
+==========
+
+/* For dynamically adding/deleting Django inline formsets
+ * Original snippet from: https://djangosnippets.org/snippets/1389/
+ * Original snippet by: elo80ka
+ * This version by: halfnibble (Josh Wedekind)
+ * Updated 5/13/2015
+ */
+
+var Formset = (function() {
+    var callbacks = {},
+        empty_form = {},
+        form_count = 0,
+        form_manager = {},
+        form_placeholder = $(&#x27;#formset-placeholder&#x27;)[0],
+        form_selector = &#x27;.dynamic-form&#x27;,
+        prefix = &#x27;formset&#x27;;        
+
+    function setup(context) {
+        /***************************************
+         * Common context attributes           *
+         *   prefix:           &#x27;formset&#x27;       *
+         *   form_selector:    &#x27;.dynamic-form&#x27; *
+         *   form_placeholder: DOM.element     *
+         *   callbacks:        { funcs... }    *
+         ***************************************/
+        $.extend(this, context);
+
+        // Set a few more attributes
+        this.form_manager = $(&#x27;#id_&#x27; + this.prefix + &#x27;-TOTAL_FORMS&#x27;);
+        this.form_count = parseInt(this.form_manager.val());        
+        if (this.form_placeholder === undefined || this.form_placeholder === [])
+            this.form_placeholder = $(&#x27;#&#x27; + this.prefix + &#x27;-placeholder&#x27;);
+
+        // Setup the empty form for add_form()
+        var empty_form = $(this.form_selector + &#x27;:first&#x27;).clone(true).get(0);
+        // Clear all values except for hidden field values.
+        $(empty_form).find(&#x27;:input&#x27;)
+            .removeAttr(&#x27;checked&#x27;)
+            .removeAttr(&#x27;selected&#x27;)
+            .not(&#x27;:button, :submit, :reset, [type=&quot;hidden&quot;], :radio, :checkbox&#x27;)
+            .val(&#x27;&#x27;)
+            .attr(&#x27;value&#x27;,&#x27;&#x27;); // Handle UpdateView default values
+        this.empty_form = empty_form;
+
+        if (this.callbacks.setup)
+            this.callbacks.setup(this);
+    }
+
+    function add_form() {
+        var self = this;
+
+        // Assume new forms get last index counter
+        var index = this.form_count;
+
+        // Create form to add
+        var form = $(this.empty_form).clone(true).get(0);
+        this.update_index(form, index, false);
+        
+        // Add form after last one, or after the placeholder if none exist.
+        if ($(this.form_selector + &#x27;:last&#x27;).length &gt; 0)
+            $(form).insertAfter(
+                $(this.form_selector + &#x27;:last&#x27;)
+            );
+        else
+            $(form).insertAfter(this.form_placeholder);
+
+        // Update all pertinent form field indexes
+        $(form).children(&#x27;.hidden&#x27;).removeClass(&#x27;hidden&#x27;);
+        $(form).find(&#x27;div, input, select, label, button&#x27;).each( function() {
+            self.update_index(this, index, false);
+        });
+
+        // Update index counter
+        ++this.form_count;
+        this.form_manager.val(this.form_count);
+
+        if (this.callbacks.add_form)
+            this.callbacks.add_form(this, form, index);
+
+        return false;
+    }
+
+    function delete_form(button) {
+        var self = this;
+        $(button).parents(this.form_selector).hide(400, function() {
+            var form = this;
+            $(form).remove();
+            --self.form_count;
+            self.form_manager.val(self.form_count);
+
+            // Delete anything else before updating
+            if (self.callbacks.delete_form)
+                self.callbacks.delete_form(self, form);
+
+            // Update all formset indexes, etc.
+            self.update_all();
+        });
+
+        return false;
+    }
+
+    function update_all() {
+        var self = this;
+        // Get list of all forms in formset
+        var forms = $(this.form_selector);
+
+        for (var index = 0; index &lt; this.form_count; index++) {
+            /*jshint loopfunc: true */
+            var form = forms.get(index);
+
+            // Update form index, then all pertinent field indexes
+            this.update_index(form, index);
+            $(form).find(&#x27;div, input, select, label, button&#x27;)
+                .each( function() { self.update_index(this, index); });
+
+            if (this.callbacks.update_all)
+                this.callbacks.update_all(this, form, index);
+        }
+    }
+
+    function update_index(element, index, external_links) { 
+        if (external_links === undefined)
+            external_links = true; // Default: update links to element ID
+        var regex = new RegExp(&#x27;(&#x27; + this.prefix + &#x27;-\\d+)&#x27;);
+        var replacement = this.prefix + &#x27;-&#x27; + index;
+
+        if ($(element).attr(&quot;for&quot;))
+            $(element).attr(
+                &quot;for&quot;,
+                $(element).attr(&quot;for&quot;)
+                .replace(regex, replacement)
+            );
+        if (element.id) {
+            // Update targets to element
+            if (external_links === true)
+                $(&#x27;a[href=&quot;#&#x27;+element.id+&#x27;&quot;]&#x27;).attr(&#x27;href&#x27;, function (i, attr) {
+                    return attr.replace(regex, replacement);
+                });
+            element.id = element.id.replace(regex, replacement);
+        }
+        if (element.name)
+            element.name = element.name.replace(regex, replacement);
+        if (element.getAttribute(&#x27;data-prefix&#x27;))
+            element.setAttribute(
+                &#x27;data-prefix&#x27;,
+                element.getAttribute(&#x27;data-prefix&#x27;)
+                .replace(regex, replacement)
+            );
+
+        // Use if you want to replace more field attributes
+        // E.g. element.className
+        if (this.callbacks.update_index)
+            this.callbacks.update_index(this, element, index,
+                                        regex, replacement);
+    }
+
+    return {
+        // Properties
+        callbacks: callbacks,
+        empty_form: empty_form,
+        form_count: form_count,
+        form_manager: form_manager,
+        form_placeholder: form_placeholder,
+        form_selector: form_selector,
+        prefix: prefix,
+        // Methods
+        setup: setup,
+        add_form: add_form,
+        delete_form: delete_form,
+        update_all: update_all,
+        update_index: update_index
+    };
+});
+
+
+
+Example Usage
+=============
+
+(Placed below formset in template)
+
+&lt;script type=&quot;text/javascript&quot;&gt;
+    &lt;!--
+    var callbacks = {
+        &#x27;setup&#x27;: function(formset) {
+            $(formset.form_selector).find(&#x27;.delete-form-row&#x27;).click( function(e) {
+                e.preventDefault();
+                formset.delete_form(this);
+            });
+            $(&#x27;.add-form-row&#x27;).click( function(e) {
+                e.preventDefault();
+                formset.add_form();
+            });
+        }, 
+
+        &#x27;add_form&#x27;: function(formset, form, index) {
+            $(form).find(&#x27;.delete-form-row&#x27;).click( function(e) {
+                e.preventDefault();
+                formset.delete_form(this);
+            });
+            if (index % 2 !== 0)
+                $(form).removeClass(&#x27;light&#x27;);
+        },
+
+        &#x27;update_all&#x27;: function(formset, form, index) {
+            if (index % 2 === 0)
+                $(form).addClass(&#x27;light&#x27;);
+            else
+                $(form).removeClass(&#x27;light&#x27;);
+        }
+    };
+
+    var formset = new Formset();
+
+    formset.setup({
+        prefix: &#x27;{{ formset.prefix }}&#x27;,
+        callbacks: callbacks
+    });
+    //--&gt;
+&lt;/script&gt;</pre>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 432</title>
+<pre>from django.http import HttpResponse, Http404
+from django.conf import settings
+
+def csspp(request, css):
+	
+	try:
+		f = open(&quot;%s/%s.css&quot; % (settings.CSS_DIR, css))
+		css = f.read().strip(&quot;\n&quot;).strip()
+		f.close()
+	except:
+		raise Http404
+	
+	css_dict = {}
+
+	for line in [line.strip() for line in css.split(&quot;}&quot;) if line.find(&quot;{&quot;) &gt; 0]:
+		selector = line.split(&quot;{&quot;)[0].strip()
+		line = line.split(&quot;{&quot;)[1].strip()
+		rules = {}
+		rule_list = [rule.strip() for rule in line.split(&quot;;&quot;) if rule.find(&quot;:&quot;) &gt; 0]
+		for rule in rule_list:
+			prop = rule.split(&quot;:&quot;)[0].strip()
+			value = rule.split(&quot;:&quot;)[1].strip()
+			if value.startswith(&quot;$&quot;):
+				value = css_dict[&quot;@variables&quot;][value]
+			rules[prop] = value
+		css_dict[selector] = rules
+
+	for selector in [selector for selector in css_dict if selector.endswith(&quot;)&quot;) and selector.find(&quot;(&quot;) &gt; 0]:
+		old_selector = selector
+		selector = selector.split(&quot;(&quot;)[0]
+		css_dict[selector] = css_dict[old_selector]
+		for extend in old_selector.split(&quot;(&quot;)[1].split(&quot;)&quot;)[0].split(&quot;,&quot;):
+			try:
+				if css_dict[extend]:
+					for rule in css_dict[extend]:
+						css_dict[selector][rule] = css_dict[extend][rule]
+			except:
+				pass
+		del css_dict[old_selector]
+	
+	try:
+		del css_dict[&quot;@variables&quot;]
+	except:
+		pass
+
+	css = &quot;&quot;
+
+	for selector in css_dict:
+		css += selector+&quot; { &quot;
+		for rule in css_dict[selector]:
+			css += &quot;%s: %s; &quot; % (rule, css_dict[selector][rule])
+		css += &quot;} \n&quot;
+
+	return HttpResponse(css, mimetype=&quot;text/css; charset=utf-8&quot;)</pre>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2160</title>
+<pre># models.py
+from django.db import models
+from filebrowser.fields import FileBrowseField
+from autoslug.fields import AutoSlugField
+import datetime
+
+class Project(models.Model):
+	title = models.CharField(max_length = 200, blank = True)
+	publish_date = models.DateField(default = datetime.date.today)
+	client = models.CharField(max_length = 200, blank = True)
+	slug = AutoSlugField(populate_from=&#x27;title&#x27;)
+	thumbnail = FileBrowseField(&quot;Thumbnail&quot;, max_length=200, format=&#x27;Image&#x27;, blank = True)
+	details = models.TextField(blank = True)
+	featured = models.BooleanField()
+	order = models.PositiveIntegerField(default = 1, blank = True)
+	sector = models.ForeignKey(Sector)
+	url = models.CharField(max_length = 200, blank = True)
+	
+	def get_absolute_url(self):
+		return &#x27;/portfolio/project/%s&#x27; % self.slug
+	
+	def __unicode__(self):
+		return self.title
+		
+	class Meta:
+		ordering = (&#x27;order&#x27;,)
+
+# admin.py
+from django.contrib import admin
+from abstraktion.portfolio.models import *
+
+class ProjectAdmin(admin.ModelAdmin):
+	fieldsets = (
+		(&#x27;Summary&#x27;, {
+			&#x27;fields&#x27;: (&#x27;title&#x27;, &#x27;client&#x27;, &#x27;publish_date&#x27;)
+		}),
+		(&#x27;Description&#x27;, {
+			&#x27;fields&#x27;: (&#x27;details&#x27;, &#x27;sector&#x27;)
+		}),
+		(&#x27;Listing&#x27;, {
+			&#x27;fields&#x27;: (&#x27;thumbnail&#x27;, &#x27;url&#x27;, &#x27;order&#x27;, &#x27;featured&#x27;)
+		})
+	)
+	
+	list_display_links = (&#x27;title&#x27;,)
+	list_display = (&#x27;title&#x27;, &#x27;client&#x27;, &#x27;sector&#x27;, &#x27;publish_date&#x27;, &#x27;order&#x27;)
+	list_editable = (&#x27;order&#x27;,)
+	
+	class Media:
+		js = [
+			&#x27;/media/tinymce/jscripts/tiny_mce/tiny_mce.js&#x27;, 
+			&#x27;/media/tinymce_setup/tinymce_setup.js&#x27;,
+			&#x27;/media/js/sortable_list.js&#x27;
+		]
+
+# sortable_list.js
+(function($) {
+	// Matching regex with jQuery
+	$.expr[&#x27;:&#x27;].regex = function(elem, index, match) {
+	    var matchParams = match[3].split(&#x27;,&#x27;),
+	        validLabels = /^(data|css):/,
+	        attr = {
+	            method: matchParams[0].match(validLabels) ? 
+	                        matchParams[0].split(&#x27;:&#x27;)[0] : &#x27;attr&#x27;,
+	            property: matchParams.shift().replace(validLabels,&#x27;&#x27;)
+	        },
+	        regexFlags = &#x27;ig&#x27;,
+	        regex = new RegExp(matchParams.join(&#x27;&#x27;).replace(/^\s+|\s+$/g,&#x27;&#x27;), regexFlags);
+	    return regex.test($(elem)[attr.method](attr.property));
+	}
+	
+	$(document).ready(function(){
+		$(&#x27;table tbody tr&#x27;).css({ &#x27;cursor&#x27;: &#x27;move&#x27; });
+		
+		$(&#x27;table tbody&#x27;).sortable({
+			axis: &#x27;y&#x27;,
+			update: function(){
+				$(&#x27;.footer&#x27;).show();
+				
+				$.each($(&#x27;table tbody tr&#x27;), function(i){
+					$(this).find(&#x27;input:regex(name, .*-order)&#x27;).val(i + 1);
+				});
+				
+				$(this).find(&#x27;tr&#x27;).removeClass(&#x27;row1&#x27;).removeClass(&#x27;row2&#x27;);
+				
+				$(this).find(&#x27;tr:odd&#x27;).addClass(&#x27;row2&#x27;);
+				$(this).find(&#x27;tr:even&#x27;).addClass(&#x27;row1&#x27;);
+			}
+		});
+	});
+})(django.jQuery);</pre>

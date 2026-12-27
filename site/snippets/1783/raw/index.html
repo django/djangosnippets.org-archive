@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1783</title>
+<pre>from django import forms
+from django.template import loader, Context
+from django.core.context_processors import media as media_processor
+
+class StackedItem(object):
+    &quot;&quot;&quot; 
+    An item inside a ``FieldStack``
+    Can be either an actual form field, or a group of fields
+    &quot;&quot;&quot;
+    def __init__(self, form, stackitem):
+        self.form = form
+        self.stackitem = stackitem
+        
+    def is_group(self):
+        if isinstance(self.stackitem, tuple):
+            return True
+        return False
+    
+    def __iter__(self):
+        if not self.is_group():
+            raise AttributeError(&#x27;This stacked item is not a group and therefore not iterable&#x27;)
+        
+        for stackitem in self.stackitem:
+            yield StackedItem(self.form, stackitem)
+
+    def __unicode__(self):
+        &quot;&quot;&quot; Either render the html, or print some information about this group of fields &quot;&quot;&quot;
+        if self.is_group():
+            return u&#x27;StackGroup %s&#x27; % self.stackitem
+        tpl = self.form.get_field_template()
+        context_dict = dict(
+            form=self.form,
+            field=self.form[self.stackitem],
+        )
+        context_dict.update(media_processor(None))
+        return tpl.render(
+            Context(
+                context_dict
+            )
+        )
+        
+        return unicode(self.form[self.stackitem])
+
+class FieldStack(object):
+    &quot;&quot;&quot;
+    A stack of fields yielded by ``StackedForm``
+    &quot;&quot;&quot;
+    def __init__(self, form, stack):
+        self.form = form
+        self.stack = stack
+    
+    def __iter__(self):
+        for stackitem in self.stack.get(&#x27;fields&#x27;, ()):
+            yield StackedItem(self.form, stackitem)
+
+    def __len__(self):
+        # ... or the for templatetag throws an error
+        return len(self.stack.get(&#x27;fields&#x27;, ()))
+            
+    def __getattr__(self, name):
+        return self.stack.get(name, None)
+
+class StackedForm(object):
+    &quot;&quot;&quot;
+    Mixin to provide support for stacked forms with or without grouped fields.
+    One particular example of such a form (without groups though) is the Basecamp
+    signup page https://signup.37signals.com/basecamp/Plus/signup/new 
+        
+    Example:
+    
+        # ---------------------------------------------------------- Django form
+    
+        from django import forms
+        from toolbox.forms import StackedForm
+        
+        class MyForm(forms.Form, StackedForm):
+            username = forms.CharField()
+            pw1 = forms.CharField()
+            pw2 = forms.CharField()
+            email1 = forms.CharField()
+            email2 = forms.CharField()
+            first_name = forms.CharField()
+            last_name = forms.CharField()
+            website = forms.CharField()
+            twitter = forms.CharField()
+            facebook = forms.CharField()
+            
+            class Stack:
+                stack = (
+                    dict(
+                        label = &#x27;User Information&#x27;,
+                        fields = (&#x27;username&#x27;,(&#x27;first_name&#x27;,&#x27;last_name&#x27;))
+                    ),
+                    dict(
+                        label = &#x27;Security Information&#x27;,
+                        css_class = &#x27;smaller-h1&#x27;,
+                        fields = ((&#x27;email1&#x27;,&#x27;email2&#x27;),(&#x27;pw1&#x27;,&#x27;pw2&#x27;))
+                    ),
+                    dict(
+                        label = &#x27;Elsewhere&#x27;,
+                        fields = (&#x27;website&#x27;,&#x27;twitter&#x27;,&#x27;facebook&#x27;)
+                    )
+                )
+        
+        # ------------------------------------------------------------- Template
+        
+        &lt;form action=&quot;.&quot; method=&quot;POST&quot;&gt;
+            {{ form.as_stack }}
+            &lt;input type=&quot;submit&quot; value=&quot;Submit&quot; /&gt;
+        &lt;/form&gt;
+        
+        # ---------------------------------------------------- stacked_form.html
+        
+        &lt;ul&gt;
+        {% for stack in form.get_stacks %}
+            {% if stack.label %}
+                &lt;li&gt;
+                    &lt;h1{% if stack.css_class %} class=&quot;{{ stack.css_class }}&quot;{% endif %}&gt;{{ stack.label }}&lt;/h1&gt;
+                &lt;/li&gt;
+            {% endif %}
+            &lt;li&gt;
+                &lt;ul&gt;
+                    {% for field in stack %}
+                        &lt;li&gt;
+                            {% if field.is_group %}
+                                &lt;ul&gt;
+                                    {% for f in field %}
+                                        &lt;li&gt;{{ f }}&lt;/li&gt;
+                                    {% endfor %}
+                                &lt;/ul&gt;
+                            {% else %}
+                                {{ field }}
+                            {% endif %}
+                        &lt;/li&gt;
+                    {% endfor %}
+                &lt;/ul&gt;
+            &lt;/li&gt;
+        {% endfor %}
+        &lt;/ul&gt;
+        
+        # ----------------------------------------------------- stack_field.html
+        
+        &lt;p{% if field.errors %} class=&quot;error&quot;{% endif %}&gt;
+            &lt;label for=&quot;{{ field.auto_id }}&quot;&gt;{{ field.label.title }}&lt;/label&gt;
+            {{ field }}
+            &lt;span class=&quot;tooltip-help&quot;&gt;{{ field.help_text }}&lt;/span&gt;
+        &lt;/p&gt;
+        
+        # --------------------------------------------------------------- Output
+        &lt;ul&gt;
+            &lt;li&gt;
+                &lt;h1&gt;User Information&lt;/h1&gt;
+            &lt;/li&gt;
+            &lt;li&gt;
+                &lt;ul&gt;
+                    &lt;li&gt;
+                        &lt;p&gt;
+                            &lt;label for=&quot;id_username&quot;&gt;Username&lt;/label&gt;
+                            &lt;input type=&quot;text&quot; name=&quot;username&quot; id=&quot;id_username&quot; /&gt;
+                            &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                        &lt;/p&gt;
+                    &lt;/li&gt;
+                    &lt;li&gt;
+                        &lt;ul&gt;
+                            &lt;li&gt;
+                                &lt;p&gt;
+                                    &lt;label for=&quot;id_first_name&quot;&gt;First Name&lt;/label&gt;
+                                    &lt;input type=&quot;text&quot; name=&quot;first_name&quot; id=&quot;id_first_name&quot; /&gt;
+                                    &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                                &lt;/p&gt;
+                            &lt;/li&gt;                                                    
+                            &lt;li&gt;
+                                &lt;p&gt;
+                                    &lt;label for=&quot;id_last_name&quot;&gt;Last Name&lt;/label&gt;
+                                    &lt;input type=&quot;text&quot; name=&quot;last_name&quot; id=&quot;id_last_name&quot; /&gt;
+                                    &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                                &lt;/p&gt;
+                            &lt;/li&gt;
+                        &lt;/ul&gt;
+                    &lt;/li&gt;
+                &lt;/ul&gt;
+            &lt;/li&gt;
+            &lt;li&gt;
+                &lt;h1 class=&quot;smaller-h1&quot;&gt;Security Information&lt;/h1&gt;
+            &lt;/li&gt;
+            &lt;li&gt;
+                &lt;ul&gt;
+                    &lt;li&gt;
+                        &lt;ul&gt;
+                            &lt;li&gt;
+                                &lt;p&gt;
+                                    &lt;label for=&quot;id_email1&quot;&gt;Email1&lt;/label&gt;
+                                    &lt;input type=&quot;text&quot; name=&quot;email1&quot; id=&quot;id_email1&quot; /&gt;
+                                    &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                                &lt;/p&gt;
+                            &lt;/li&gt;
+                            &lt;li&gt;
+                                &lt;p&gt;
+                                    &lt;label for=&quot;id_email2&quot;&gt;Email2&lt;/label&gt;
+                                    &lt;input type=&quot;text&quot; name=&quot;email2&quot; id=&quot;id_email2&quot; /&gt;
+                                    &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                                &lt;/p&gt;
+                            &lt;/li&gt;                            
+                        &lt;/ul&gt;
+                    &lt;/li&gt;
+                    &lt;li&gt;
+                        &lt;ul&gt;
+                            &lt;li&gt;
+                                &lt;p&gt;
+                                    &lt;label for=&quot;id_pw1&quot;&gt;Pw1&lt;/label&gt;
+                                    &lt;input type=&quot;text&quot; name=&quot;pw1&quot; id=&quot;id_pw1&quot; /&gt;
+                                    &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                                &lt;/p&gt;
+                            &lt;/li&gt;
+                            &lt;li&gt;
+                                &lt;p&gt;
+                                    &lt;label for=&quot;id_pw2&quot;&gt;Pw2&lt;/label&gt;
+                                    &lt;input type=&quot;text&quot; name=&quot;pw2&quot; id=&quot;id_pw2&quot; /&gt;
+                                    &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                                &lt;/p&gt;    
+                            &lt;/li&gt;
+                        &lt;/ul&gt;
+                    &lt;/li&gt;            
+                &lt;/ul&gt;
+            &lt;/li&gt;
+            &lt;li&gt;
+                &lt;h1&gt;Elsewhere&lt;/h1&gt;
+            &lt;/li&gt;
+            &lt;li&gt;
+                &lt;ul&gt;
+                    &lt;li&gt;
+                        &lt;p&gt;
+                            &lt;label for=&quot;id_website&quot;&gt;Website&lt;/label&gt;
+                            &lt;input type=&quot;text&quot; name=&quot;website&quot; id=&quot;id_website&quot; /&gt;
+                            &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                        &lt;/p&gt;
+                    &lt;/li&gt;
+                    &lt;li&gt;                                            
+                        &lt;p&gt;
+                            &lt;label for=&quot;id_twitter&quot;&gt;Twitter&lt;/label&gt;
+                            &lt;input type=&quot;text&quot; name=&quot;twitter&quot; id=&quot;id_twitter&quot; /&gt;
+                            &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                        &lt;/p&gt;                    
+                    &lt;/li&gt;            
+                    &lt;li&gt;                    
+                        &lt;p&gt;
+                            &lt;label for=&quot;id_facebook&quot;&gt;Facebook&lt;/label&gt;
+                            &lt;input type=&quot;text&quot; name=&quot;facebook&quot; id=&quot;id_facebook&quot; /&gt;
+                            &lt;span class=&quot;tooltip-help&quot;&gt;&lt;/span&gt;
+                        &lt;/p&gt;            
+                    &lt;/li&gt;            
+                &lt;/ul&gt;
+            &lt;/li&gt;
+        &lt;/ul&gt;        
+    &quot;&quot;&quot;
+    
+    form_template = &#x27;toolbox/forms/stacked_form.html&#x27;
+    field_template = &#x27;toolbox/forms/stack_field.html&#x27;
+    
+    def get_template(self):
+        if getattr(self, &#x27;_form_tpl&#x27;, None) is None:
+            self._form_tpl = loader.get_template(self.form_template)
+        return self._form_tpl
+    
+    def get_field_template(self):
+        if getattr(self, &#x27;_field_tpl&#x27;, None) is None:
+            self._field_tpl = loader.get_template(self.field_template)
+        return self._field_tpl
+   
+    def get_stacks(self):
+        for stack in self.Stack.stack:
+            yield FieldStack(self, stack)
+    
+    def __iter__(self):
+        &quot;&quot;&quot; If this is the first inherit we can loop directly, else we&#x27;d have
+        to use ``get_stacks`` &quot;&quot;&quot;
+        return self.get_stacks()
+    
+    def as_stack(self):
+        &quot;&quot;&quot;
+        Renders a form like specified by the inner class ``Stack``
+        &quot;&quot;&quot;
+        if not hasattr(self, &#x27;Stack&#x27;):
+            raise AttributeError(&#x27;No inner class ``Stack`` defined&#x27;)
+        if not hasattr(self.Stack, &#x27;stack&#x27;):
+            raise AttributeError(&#x27;No attribute ``stack`` on the inner class ``Stack`` defined&#x27;)
+        
+        tpl = self.get_template()
+        
+        context_dict = dict(
+            form=self,
+        )
+
+        context_dict.update(media_processor(None))
+        
+        return tpl.render(
+            Context(context_dict)
+        )
+        
+        </pre>

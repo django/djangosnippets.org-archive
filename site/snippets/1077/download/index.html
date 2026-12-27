@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1077</title>
+<pre>from django import forms
+from django.core.exceptions import PermissionDenied
+from django.contrib.csrf.middleware import _make_token, _ERROR_MSG
+
+class HiddenInputWithoutID(forms.HiddenInput):
+    def render(self, name, value, attrs=None):
+        if attrs and &#x27;id&#x27; in attrs:
+            del attrs[&#x27;id&#x27;]
+        return super(HiddenInputWithoutID, self).render(name, value, attrs=attrs)
+
+class SignedForm(forms.Form):
+    csrf_token = forms.CharField(max_length=32, widget=HiddenInputWithoutID)
+
+    def __init__(self, *args, **kwargs):
+        request = kwargs.pop(&#x27;request&#x27;, None)
+        if request:
+            csrf_token = _make_token(request.session.session_key)
+            kwargs.setdefault(&#x27;initial&#x27;, {})[&#x27;csrf_token&#x27;] = csrf_token
+        return super(SignedForm, self).__init__(*args, **kwargs)
+
+    def clean_csrf_token(self):
+        csrf_token = self.initial.get(&#x27;csrf_token&#x27;)
+        value = self.cleaned_data.get(&#x27;csrf_token&#x27;)
+        if csrf_token != value:
+            raise PermissionDenied(_ERROR_MSG)
+        return value
+</pre>

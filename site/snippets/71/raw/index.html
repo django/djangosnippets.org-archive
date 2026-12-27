@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 71</title>
+<pre># Author: limodou@gmail.com
+# version: 0.2
+# Format the request and response from/to json and other format
+#
+# Update:
+#  0.1 support json format
+#  0.2 support xmlrpc, html format 
+#
+
+from django.http import HttpResponse
+from utils.ajax import json_response
+from django.conf import settings
+
+class FormatMiddleware(object):
+    def process_request(self, request):
+        format_string = getattr(settings, &#x27;FORMAT_STRING&#x27;, &#x27;format&#x27;)
+        format = request.GET.get(format_string, &#x27;&#x27;)
+        if format:
+            request.format = format.lower() #could be &quot;json&quot;, &quot;xmlrpc&quot;, etc
+        else:
+            request.format = getattr(settings, &#x27;DEFAULT_FORMAT&#x27;, &#x27;json&#x27;)
+        if request.format == &#x27;xmlrpc&#x27;:
+            import xmlrpclib
+            p, u = xmlrpclib.getparser()
+            p.feed(request.raw_post_data)
+            p.close()
+            
+            args = u.close()
+            if len(args) &gt; 0:
+                args = args[0]
+                if not isinstance(args, dict):
+                    xml = xmlrpclib.dumps(xmlrpclib.Fault(-32400, &#x27;system error: %s&#x27; % &#x27;Arguments should be a dict&#x27;), methodresponse=1)				
+                    return HttpResponse(xml, mimetype=&#x27;text/xml; charset=utf-8&#x27;)
+                    
+                old = request.POST._mutable
+                request.POST._mutable = True
+                for k, v in args.items():
+                    request.POST[k] = v
+                request.POST._mutable = old
+            
+    def process_response(self, request, response):
+        if isinstance(response, HttpResponse):
+            return response
+        elif request.format == &#x27;json&#x27;:
+            return json_response(response)
+        elif request.format == &#x27;xmlrpc&#x27;:
+            import xmlrpclib
+            try:
+            	xml = xmlrpclib.dumps((response,), methodresponse=1)
+            except Exception, e:
+            	xml = xmlrpclib.dumps(xmlrpclib.Fault(-32400, &#x27;system error: %s&#x27; % e), methodresponse=1)				
+            return HttpResponse(xml, mimetype=&#x27;text/xml; charset=utf-8&#x27;)
+        elif request.format == &#x27;html&#x27;:
+            if hasattr(request, &#x27;format_processor&#x27;):
+                return request.format_processor(response)
+            else:
+                return HttpResponse(response)
+        raise Exception, &#x27;Not support this format [%s]&#x27; % request.format</pre>

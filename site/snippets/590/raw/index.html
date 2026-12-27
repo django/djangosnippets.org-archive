@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 590</title>
+<pre>class SplitTimeField(forms.MultiValueField):
+    &quot;&quot;&quot;
+    Field written to accept two fields Hour Field and Time Field
+    and combine them into TimeField.
+    &quot;&quot;&quot;
+    default_error_messages = {
+        &#x27;invalid_time&#x27;: _(u&#x27;Enter a valid time.&#x27;),
+    }    
+
+    def __init__(self, *args, **kwargs):
+        errors = self.default_error_messages.copy()
+        if &#x27;error_messages&#x27; in kwargs:
+            errors.update(kwargs[&#x27;error_messages&#x27;])
+        fields = (
+            forms.CharField(error_messages={&#x27;invalid&#x27;: errors[&#x27;invalid_time&#x27;]}),
+            forms.CharField(error_messages={&#x27;invalid&#x27;: errors[&#x27;invalid_time&#x27;]}),
+        )
+        super(SplitTimeField, self).__init__(fields, *args, **kwargs)
+
+    def compress(self, data_list):
+        if data_list:
+            # Raise a validation error if time or date is empty
+            # (possible if SplitDateTimeField has required=False).
+            if data_list[0] in (None, &#x27;&#x27;) or data_list[1] in (None, &#x27;&#x27;):
+                raise forms.ValidationError(self.error_messages[&#x27;invalid_time&#x27;])
+            return datetime.time(int(data_list[0]),int(data_list[1]))
+        return None
+
+class SplitTimeWidget(forms.MultiWidget):
+    &quot;&quot;&quot;
+    Widget written to split widget into hours and minutes.
+    &quot;&quot;&quot;
+    def __init__(self, attrs=None):
+        widgets = (
+                    forms.Select(attrs=attrs, choices=([(hour,hour) for hour in range(0,24)])), \
+                    forms.Select(attrs=attrs, choices=([(minute, str(minute).zfill(2)) for minute in [0,15,30,45]]))
+                  )
+        super(SplitTimeWidget, self).__init__(widgets, attrs)
+
+    def decompress(self, value):
+        if value:
+            return [value.hour, value.minute]
+        return [None, None]</pre>

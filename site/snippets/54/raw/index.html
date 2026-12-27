@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 54</title>
+<pre>import memcache
+import re
+import sys
+from django.conf.settings import CACHE_BACKEND
+#gfranxman
+
+verbose = False
+
+if not CACHE_BACKEND.startswith( &#x27;memcached://&#x27; ):
+    print &quot;you are not configured to use memcched as your django cache backend&quot;
+else:
+    m = re.search( r&#x27;//(.+:\d+)&#x27;, CACHE_BACKEND )
+    cache_host =  m.group(1)
+
+    h = memcache._Host( cache_host )
+    h.connect()
+    h.send_cmd( &#x27;stats&#x27; )
+
+    stats = {}
+
+    pat = re.compile( r&#x27;STAT (\w+) (\w+)&#x27; )
+
+    l = &#x27;&#x27; ;
+    while l.find( &#x27;END&#x27; ) &lt; 0 :
+        l = h.readline()
+        if verbose:
+            print l
+        m = pat.match( l )
+        if m :
+            stats[ m.group(1) ] =  m.group(2)
+
+
+    h.close_socket()
+
+    if verbose:
+        print stats
+
+    items = int( stats[ &#x27;curr_items&#x27; ] )
+    bytes = int( stats[ &#x27;bytes&#x27; ] )
+    limit_maxbytes = int( stats[ &#x27;limit_maxbytes&#x27; ] ) or bytes
+    current_conns = int( stats[ &#x27;curr_connections&#x27; ] )
+
+    print &quot;MemCache status for %s&quot; % ( CACHE_BACKEND )
+    print &quot;%d items using %d of %d&quot; % ( items, bytes, limit_maxbytes )
+    print &quot;%5.2f%% full&quot; % ( 100.0 * bytes / limit_maxbytes )
+    print &quot;%d connections being handled&quot; % ( current_conns )
+    print
+</pre>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2096</title>
+<pre>from django import template
+
+# see http://djangosnippets.org/snippets/2093/
+from looptags import Loop
+
+register = template.Library()
+
+@register.tag(&#x27;while&#x27;)
+class WhileNode(template.Node):
+    &#x27;&#x27;&#x27;Loops over a block as long as a boolean expression is &quot;true&quot;.
+
+    For example, to pop each athlete from a list of athletes ``athlete_list``::
+
+        &lt;ul&gt;
+        {% while athlete_list %}
+            &lt;li&gt;{{ athlete_list.pop.name }}&lt;/li&gt;
+        {% endwhile %}
+        &lt;/ul&gt;
+
+    The while loop sets a number of variables available within the loop:
+
+        ==========================  ================================================
+        Variable                    Description
+        ==========================  ================================================
+        ``whileloop.counter``       The current iteration of the loop (1-indexed)
+        ``whileloop.counter0``      The current iteration of the loop (0-indexed)
+                                    loop (0-indexed)
+        ``whileloop.first``         True if this is the first time through the loop
+        ``whileloop.parentloop``    For nested loops, this is the loop &quot;above&quot; the
+                                    current one
+        ==========================  ================================================
+
+    You can also ``continue`` or ``break`` from the loop by using the respective
+    filters on the ``whileloop`` variable::
+
+        &lt;ul&gt;
+        {% while athlete_list %}
+            {% with athlete_list.pop.name as athlete %}
+                {% if athlete == &#x27;Woods&#x27; %}
+                    {{ whileloop|continue }}
+                {% endif %}
+                &lt;li&gt;{{ athlete }}&lt;/li&gt;
+                {% if athlete == &#x27;Pele&#x27; %}
+                    {{ whileloop|break }}
+                {% endif %}
+            {% endwith %}
+        {% endwhile %}
+        &lt;/ul&gt;
+    &#x27;&#x27;&#x27;
+
+    child_nodelists = (&#x27;nodelist_loop&#x27;,)
+
+    def __init__(self, parser, token):
+        bits = token.split_contents()[1:]
+        self.var = template.defaulttags.TemplateIfParser(parser, bits).parse()
+        self.nodelist_loop = parser.parse((&#x27;endwhile&#x27;,))
+        parser.delete_first_token()
+
+    def __rer__(self):
+        return &quot;&lt;While node&gt;&quot;
+
+    def __iter__(self):
+        return self.nodelist_loop
+
+    def render(self, context):
+        loop = Loop(&#x27;whileloop&#x27;, context, self.nodelist_loop)
+        eval_var = self.var.eval
+        while True:
+            try:
+                if not eval_var(context):
+                    break
+            except template.VariableDoesNotExist:
+                break
+            if loop.next() is loop.BREAK:
+                break
+        return loop.render(close=True)
+</pre>

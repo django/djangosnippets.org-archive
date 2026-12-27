@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2835</title>
+<pre>#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+
+from akismet import Akismet
+from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.contrib.sites.models import Site
+from django.contrib.comments.models import Comment
+
+
+
+class Command(BaseCommand):
+    args = &quot;&lt;date&gt; in format dd.mm.yyyy&quot;
+    help = &quot;Sends daily email repot about intranet changes&quot;
+
+    def handle(self, *args, **options):
+        akismet = Akismet(key=settings.SPAMINSPECTOR_AKISMET_KEY,
+                          blog_url=&quot;http://%s/&quot; % Site.objects.get(pk=settings.SITE_ID).domain)
+        if not akismet.verify_key():
+            raise ValueError(&#x27;no key set&#x27;)
+
+        for comment in Comment.objects.all():
+            data = {
+            &#x27;user_ip&#x27;: comment.ip_address,
+            &#x27;user_agent&#x27;: &#x27;&#x27;,
+            &#x27;referrer&#x27;: &#x27;&#x27;,
+            &#x27;comment_type&#x27;: &#x27;comment&#x27;,
+            &#x27;comment_author&#x27;: comment.user_name.encode(&#x27;utf-8&#x27;),
+            &#x27;comment_email&#x27;: comment.user_email.encode(&#x27;utf-8&#x27;),
+            &#x27;comment_url&#x27;: comment.user_url.encode(&#x27;utf-8&#x27;),
+            }
+            if akismet.comment_check(comment.comment.encode(&#x27;utf-8&#x27;), data, build_data=True):
+                 comment.delete()
+</pre>

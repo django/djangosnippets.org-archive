@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2316</title>
+<pre>&quot;&quot;&quot;
+Django Jcrop form
+
+Author: Markus Thielen, mt@thiguten.de
+
+= Description =
+
+Implements a Django form that integrates image uploading plus cropping using
+the awesome Jcrop plugin (http://deepliquid.com/content/Jcrop.html).
+
+It does not create or use any models, so to use it, simply copy it to
+your project tree and import it as appropriate.
+
+= License =
+
+MIT
+
+= Limitations =
+
+Many, probably ;-) It does basically work but lacks proper error handling.
+If you upload something that is not an image, no error is dispayed.
+I hope I find the time to fix this. If you have a hint, I&#x27;d be grateful if you
+dropped me a note.
+
+= Usage =
+
+In your views.py, import JcropForm.
+The view function that displays the form has three parts (or control flows):
+
+ * if request is POSTed but contains no uploaded files, crop coordinates
+   were submitted. Use JcropForm&#x27;s crop/resize/save methods to apply.
+ * if request was posted with file data, the user just uploaded a new
+   image. Use JcropForm&#x27;s static method prepare_uploaded_img to scale the
+   image to a reasonable size (that does not break your layout) and save it
+ * for normal GET requests just display the form with the current image.
+
+
+Example view function:
+
+@login_required # the view func expects a logged on user
+def img_edit_view(request):
+  # get the profile (i.e. the model containing the image to edit);
+  # In this example, the model in question is the user profile model,
+  # so we can use Django&#x27;s get_profile() method.
+  profile = request.user.get_profile()
+  
+  # define a fixed aspect ratio for the user image
+  aspect = 105.0 / 75.0
+  # the final size of the user image
+  final_size = (105, 75)
+  
+  if request.method == &quot;POST&quot; and len(request.FILES) == 0:
+    # user submitted form with crop coordinates
+    form = JcropForm(request.POST)
+    if form.is_valid():
+      # apply cropping
+      form.crop()
+      form.resize(final_size)
+      form.save()
+      # redirect to profile display page
+      return HttpResponseRedirect(&quot;/myprofile/&quot;)
+    
+  elif request.method == &quot;POST&quot; and len(request.FILES):
+    # user uploaded a new image; save it and make sure it is not too large
+    # for our layout
+    img_fn = JcropForm.prepare_uploaded_img(request.FILES, image_upload_to, 
+                                            profile, (370, 500))
+    if img_fn:
+      # store new image in the member instance
+      profile.avatar = img_fn # &#x27;avatar&#x27; is an ImageField
+      profile.save()
+      
+      # redisplay the form with the new image; this is the same as for
+      # GET requests -&gt; fall through to GET
+      
+  elif request.method != &quot;GET&quot;:
+    # only POST and GET, please
+    return HttpResponse(status=400)
+  
+  # for GET requests, just display the form with current image
+  form = JcropForm(initial        = { &quot;imagefile&quot;: profile.avatar },
+                   jcrop_options  = { 
+                                      &quot;aspectRatio&quot;:aspect,
+                                      &quot;setSelect&quot;: &quot;[100, 100, 50, 50]&quot;,
+                                    }
+                  )
+
+  return render_to_response(&quot;profile/img_edit.html&quot;,
+                            {
+                              &quot;form&quot;: form,
+                            },
+                            RequestContext(request))
+
+
+The template is the same as for normal Django forms, nothing special there.
+
+This code is somehow inspired by https://github.com/azizmb/django-ip-form,
+although the original code did not work for me.
+
+&quot;&quot;&quot;
+from django import forms
+from django.conf import settings
+from django.utils.safestring import mark_safe
+from django.utils.datastructures import MultiValueDictKeyError
+import Image as pil
+
+UPLOAD_IMG_ID=&quot;new-img-file&quot;
+
+class JcropWidget(forms.Widget):
+  class Media:
+    # form media, i.e. CSS and JavaScript needed for Jcrop.
+    # You&#x27;ll have to adopt these to your project&#x27;s paths.
+    css = {
+      &#x27;all&#x27;: (settings.MEDIA_URL + &quot;css/jquery.Jcrop.css&quot;,)
+    }
+    js = (
+      settings.MEDIA_URL + &quot;js/lib/jquery.Jcrop.min.js&quot;,
+    )
+  
+  # fixed Jcrop options; to pass options to Jcrop, use the jcrop_options
+  # argument passed to the JcropForm constructor. See example above.
+  jcrop_options = {
+                    &quot;onSelect&quot;: &quot;storeCoords&quot;, 
+                    &quot;onChange&quot;: &quot;storeCoords&quot;,
+                  }
+  
+  # HTML template for the widget. 
+  #
+  # The widget is constructed from the following parts:
+  #
+  #  * HTML &lt;img&gt; - the actual image used for displaying and cropping
+  #  * HTML &lt;label&gt; and &lt;input type=&quot;file&gt; - used for uploading a new
+  #                                          image
+  #  * HTML &lt;input type=&quot;hidden&quot;&gt; - to remember image path and filename
+  #  * JS code - The JS code makes the image a Jcrop widget and 
+  #              registers an event handler for the &lt;input type=&quot;file&quot;&gt; 
+  #              widget. The event handler submits the form so the new
+  #              image is sent to the server without the user having
+  #              to press the submit button.
+  # 
+  markup = &quot;&quot;&quot;
+  &lt;img id=&quot;jcrop-img&quot; src=&quot;%(MEDIA_URL)s%(img_fn)s&quot;/&gt;&lt;br/&gt;
+  &lt;label for=&quot;new-img-file&quot;&gt;Neues Bild hochladen:&lt;/label&gt;
+  &lt;input type=&quot;file&quot; name=&quot;%(UPLOAD_IMG_ID)s&quot; id=&quot;%(UPLOAD_IMG_ID)s&quot;/&gt;
+  &lt;input type=&quot;hidden&quot; name=&quot;imagefile&quot; id=&quot;imagefile&quot; value=&quot;%(imagefile)s&quot;/&gt;
+  &lt;script type=&quot;text/javascript&quot;&gt;
+  function storeCoords(c)
+  {
+    jQuery(&#x27;#id_x1&#x27;).val(c.x);
+    jQuery(&#x27;#id_x2&#x27;).val(c.x2);
+    jQuery(&#x27;#id_y1&#x27;).val(c.y);
+    jQuery(&#x27;#id_y2&#x27;).val(c.y2);
+  }
+  jQuery(function() {
+      jQuery(&#x27;#jcrop-img&#x27;).Jcrop(%(jcrop_options)s);
+      jQuery(&#x27;#%(UPLOAD_IMG_ID)s&#x27;).change(function(e){
+        var form = jQuery(&#x27;#%(UPLOAD_IMG_ID)s&#x27;).parents(&#x27;form:first&#x27;);
+        form.submit();
+      });
+  });&lt;/script&gt;
+    &quot;&quot;&quot;
+
+  def __init__(self, attrs=None):
+    &quot;&quot;&quot;
+    __init__ does nothing special for now
+    &quot;&quot;&quot;
+    super(JcropWidget, self).__init__(attrs)
+    
+  def add_jcrop_options(self, options):
+    &quot;&quot;&quot;
+    add jcrop options; options is expected to be a dictionary of name/value
+    pairs that Jcrop understands; 
+    see http://deepliquid.com/content/Jcrop_Manual.html#Setting_Options
+    &quot;&quot;&quot;
+    for k, v in options.items():
+      self.jcrop_options[k] = v
+    
+  def render(self, name, value, attrs=None):
+    &quot;&quot;&quot;
+    render the Jcrop widget in HTML
+    &quot;&quot;&quot;
+    # translate jcrop_options dictionary to JavaScipt
+    jcrop_options = &quot;{&quot;;
+    for k, v in self.jcrop_options.items():
+      jcrop_options = jcrop_options + &quot;%s: %s,&quot; % (k, v)
+    jcrop_options = jcrop_options + &quot;}&quot;
+    
+    # fill in HTML markup string with actual data
+    output = self.markup % {
+                             &quot;MEDIA_URL&quot;: settings.MEDIA_URL, 
+                             &quot;img_fn&quot;: str(value),
+                             &quot;UPLOAD_IMG_ID&quot;: UPLOAD_IMG_ID,
+                             &quot;jcrop_options&quot;: jcrop_options,
+                             &quot;imagefile&quot;: value,
+                           }
+    return mark_safe(output)
+
+    
+class JcropForm(forms.Form):
+  &quot;&quot;&quot;
+  Jcrop form class
+  &quot;&quot;&quot;
+  imagefile = forms.Field(widget=JcropWidget(), label=&quot;&quot;, required=False)
+  x1 = forms.DecimalField(widget=forms.HiddenInput)
+  y1 = forms.DecimalField(widget=forms.HiddenInput)
+  x2 = forms.DecimalField(widget=forms.HiddenInput)
+  y2 = forms.DecimalField(widget=forms.HiddenInput)
+    
+  def __init__(self, *args, **kwargs):
+    &quot;&quot;&quot;
+    overridden init func; check for Jcrop options and remove them
+    from kwargs
+    &quot;&quot;&quot;    
+    # remove upload image post data (if present); this would make Django form
+    # code hick up (since there is no upload image widget in the control)...
+    try:
+      post_data = args[0]
+      if UPLOAD_IMG_ID in post_data:
+        del post_data[UPLOAD_IMG_ID]
+    except (IndexError):
+      # no POST data passed; nothing todo anyway
+      pass
+  
+    jcrop_options = {}
+    if &quot;jcrop_options&quot; in kwargs:
+      jcrop_options = kwargs[&quot;jcrop_options&quot;]
+      del(kwargs[&quot;jcrop_options&quot;])
+  
+    # call base class __init__
+    super(JcropForm, self).__init__(*args, **kwargs)
+  
+    # set Jcrop options for our crop widget 
+    self.fields[&quot;imagefile&quot;].widget.add_jcrop_options(jcrop_options)
+    
+  def clean_imagefile(self):
+    &quot;&quot;&quot;
+    instantiate PIL image; raise ValidationError if field contains no image
+    &quot;&quot;&quot;
+    try:
+      self.img = pil.open(settings.MEDIA_ROOT + self.cleaned_data[&quot;imagefile&quot;])
+    except IOError:
+      raise forms.ValidationError(&quot;Invalid image file&quot;)
+    return self.cleaned_data[&quot;imagefile&quot;]
+  
+  
+  def is_valid(self):
+    &quot;&quot;&quot;
+    checks if self._errors is empty; if so, self._errors is set to None and
+    full_clean() is called.
+    This is necessary since the base class&#x27; is_valid() method does
+    not populate cleaned_data if _errors is an empty ErrorDict (but not &#x27;None&#x27;).
+    I just failed to work this out by other means...
+    &quot;&quot;&quot;
+    if self._errors is not None and len(self._errors) == 0:
+      self._errors = None
+      self.full_clean()
+    return super(JcropForm, self).is_valid()
+
+  def crop (self):
+    &quot;&quot;&quot;
+    crop the image to the user supplied coordinates
+    &quot;&quot;&quot;
+    x1=self.cleaned_data[&#x27;x1&#x27;]
+    x2=self.cleaned_data[&#x27;x2&#x27;]
+    y1=self.cleaned_data[&#x27;y1&#x27;]
+    y2=self.cleaned_data[&#x27;y2&#x27;]
+    self.img = self.img.crop((x1, y1, x2, y2))
+
+  def resize (self, dimensions, maintain_ratio=False):
+    &quot;&quot;&quot;
+    resize image to dimensions passed in
+    &quot;&quot;&quot;
+    if maintain_ratio:
+      self.img = self.img.thumbnail(dimensions, pil.ANTIALIAS)
+    else:
+      self.img = self.img.resize(dimensions, pil.ANTIALIAS)
+
+  def save(self):
+    &quot;&quot;&quot;
+    save image...
+    &quot;&quot;&quot;
+    self.img.save(settings.MEDIA_ROOT + self.cleaned_data[&#x27;imagefile&#x27;])
+
+  @staticmethod
+  def prepare_uploaded_img(files, upload_to, profile, max_display_size=None):
+    &quot;&quot;&quot;
+    stores an uploaded image in the proper destination path and 
+    optionally resizes it so it can be displayed properly.
+    Returns path and filename of the new image (without MEDIA_ROOT).
+    
+    &#x27;upload_to&#x27; must be a function reference as expected by Django&#x27;s
+    FileField object, i.e. a function that expects a profile instance
+    and a file name and that returns the final path and name for the
+    file. 
+    &quot;&quot;&quot;
+    try:
+      upload_file = files[UPLOAD_IMG_ID]
+    except MultiValueDictKeyError:
+      # files dict does not contain new image
+      return None
+    
+    # copy image data to final file
+    fn = upload_to(profile, upload_file.name)
+    pfn = settings.MEDIA_ROOT + fn
+    destination = open(pfn, &#x27;wb+&#x27;)
+    for chunk in upload_file.chunks():
+      destination.write(chunk)
+    destination.close()
+    
+    if max_display_size:
+      # resize image if larger than specified
+      im = pil.open(pfn)
+      if im.size[0] &gt; max_display_size[0]:
+        # image is wider than allowed; resize it
+        im = im.resize((max_display_size[0], 
+                        im.size[1] * max_display_size[0] / im.size[0]),
+                        pil.ANTIALIAS)
+      if im.size[1] &gt; max_display_size[1]:
+        # image is taller than allowed; resize it
+        im = im.resize((im.size[0] * max_display_size[1] / im.size[1], 
+                        im.size[1]), pil.ANTIALIAS)
+      im.save(pfn)
+    
+    return fn
+        
+</pre>

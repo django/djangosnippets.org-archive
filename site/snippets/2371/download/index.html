@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2371</title>
+<pre># Based on http://djangosnippets.org/snippets/285/
+# Sending html emails with images attached in Django
+
+# download and install BeautifulSoup from http://www.crummy.com/software/BeautifulSoup/
+from BeautifulSoup import BeautifulSoup
+
+from django.conf import settings
+from django.template import loader, Context
+from django.core.mail import EmailMultiAlternatives
+
+from email.MIMEImage import MIMEImage
+import email.Charset
+
+CHARSET = &#x27;utf-8&#x27;
+
+email.Charset.add_charset(CHARSET, email.Charset.SHORTEST, None, None)
+
+named = lambda email, name: (&#x27;%s &lt;%s&gt;&#x27; % email, name) if name else email
+
+def image_finder(tag):
+    return (tag.name == u&#x27;img&#x27; or
+            tag.name == u&#x27;table&#x27; and tag.has_key(&#x27;background&#x27;))
+    
+def render(context, template):
+    if template:
+        t = loader.get_template(template)
+        return t.render(Context(context))
+    return context
+
+def send_html_mail(subject, recipient, message, template=&#x27;&#x27;,
+                   recipient_name=&#x27;&#x27;, sender_name=&#x27;&#x27;, sender=None,
+                   CHARSET=CHARSET):
+    &quot;&quot;&quot;
+    If you want to use Django template system:
+       use `message` and define `template`.
+    
+    If you want to use images in html message, no problem,
+    it will attach automatically found files in html template. 
+    (image paths are relative to PROJECT_PATH)
+    &quot;&quot;&quot;
+    
+    html = render(message, template)
+    
+    # Image processing, replace the current image urls with attached images.
+    soup = BeautifulSoup(html)
+    images = []
+    added_images = []
+    for index, tag in enumerate(soup.findAll(image_finder)):
+        if tag.name == u&#x27;img&#x27;:
+            name = &#x27;src&#x27;
+        elif tag.name == u&#x27;table&#x27;:
+            name = &#x27;background&#x27;
+        # If the image was already added, skip it.
+        if tag[name] in added_images:
+            continue
+        added_images.append(tag[name])
+        images.append((tag[name], &#x27;img%d&#x27; % index))
+        tag[name] = &#x27;cid:img%d&#x27; % index    
+    html = str(soup)
+    
+    
+    msg = EmailMultiAlternatives(
+        subject=subject,
+        body=html,
+        to=[named(recipient, recipient_name)],
+        from_email=named(sender, sender_name),
+    )
+    
+    for filename, file_id in images:
+        image_file = open(settings.PROJECT_PATH + filename, &#x27;rb&#x27;)
+        msg_image = MIMEImage(image_file.read())
+        image_file.close()
+        msg_image.add_header(&#x27;Content-ID&#x27;, &#x27;&lt;%s&gt;&#x27; % file_id)
+        msg.attach(msg_image)
+    
+    msg.content_subtype = &quot;html&quot;
+    msg.send()
+</pre>

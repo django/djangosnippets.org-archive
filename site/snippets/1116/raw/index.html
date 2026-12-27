@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1116</title>
+<pre>&quot;&quot;&quot;A Twisted receiver for messages sent by Python logging&#x27;s SocketHandler.
+
+The format used by SocketHandler is a 4-byte length record followed by a pickle
+containing the log data.
+
+To start the receiver, use bin/logreceiver.tac::
+
+    twistd --python=bin/logreceiver.tac
+
+&quot;&quot;&quot;
+from struct import unpack
+from cPickle import loads
+
+from logging import makeLogRecord, getLogger
+from logging.config import fileConfig
+from logging.handlers import DEFAULT_TCP_LOGGING_PORT
+
+from twisted.application.service import Application
+from twisted.application.internet import TCPServer
+from twisted.internet.protocol import Protocol, Factory
+
+from django.conf import settings
+
+
+class Logging(Protocol):
+    def __init__(self):
+        self.data = &quot;&quot; # definitely must be bytes, not unicode
+        self.slen = None
+
+    def dataReceived(self, data):
+        &quot;&quot;&quot;Handle data from the log sender.&quot;&quot;&quot;
+        self.data += data
+
+        # grab the length field from the first 4 bytes of the message
+        if not self.slen and len(self.data) &gt;= 4:
+            self.slen = unpack(&quot;&gt;L&quot;, self.data[:4])[0]
+
+        # handle a chunk (be careful in case we have data from the next chunk)
+        if self.slen and len(self.data) &gt;= self.slen + 4:
+            self.handle_chunk(self.data[4:self.slen + 4])
+            self.data = self.data[self.slen + 4:]
+            self.slen = None
+
+    def handle_chunk(self, chunk):
+        record = makeLogRecord(loads(chunk))
+        logger = getLogger(record.name)
+        logger.handle(record)
+
+
+class LoggingFactory(Factory):
+    protocol = Logging
+
+
+fileConfig(getattr(settings, &quot;LOG_RECEIVER_CONFIG_FILE&quot;, &quot;logging.ini&quot;))
+log = getLogger(&quot;myapp&quot;)
+log.debug(&quot;Started log receiver&quot;)
+
+service = TCPServer(DEFAULT_TCP_LOGGING_PORT, LoggingFactory())
+application = Application(&quot;Log Receiver&quot;)
+service.setServiceParent(application)
+</pre>

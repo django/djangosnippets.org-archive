@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1234</title>
+<pre># -*- coding: UTF-8 -*-
+
+from django.db import models
+from datetime import datetime
+
+class FullHistory(models.Model):
+    &quot;&quot;&quot; 
+    Issues: Unique fields don&#x27;t work (multiple versions of the same row may need to have the same value)
+    &quot;&quot;&quot;
+    date_created     = models.DateTimeField(default=datetime.now, editable=False)
+    date_updated     = models.DateTimeField(default=datetime.now, editable=False)
+
+    class Meta:
+        abstract = True
+        ordering = (&#x27;date_updated&#x27;,)
+
+    def __init__(self, *args, **kwargs):
+        # History classes must end in &#x27;History&#x27;, others must not.
+        if self.__class__.__name__.endswith(&#x27;History&#x27;):
+            self._history_class = True
+        else:
+            self._history_class = False
+        super(FullHistory, self).__init__(*args, **kwargs)
+
+
+    def save(self, *args, **kwargs):
+        if self._history_class:
+            self._save_history_instance()
+        else:
+            self._save_non_history_instance()
+
+        super(FullHistory, self).save(*args, **kwargs)
+
+    def _save_history_instance(self):
+        &quot;&quot;&quot; Save method for a History object.
+        &quot;&quot;&quot;
+        # This updated instance must become a new object, 
+        # no updating is possible for history classes
+        self.id = None
+
+    def _save_non_history_instance(self):
+        &quot;&quot;&quot; Save method for a non-History object.
+        &quot;&quot;&quot;
+        # Duplicate and reassign parent.
+        for model, field in self._meta.parents.items():
+            if getattr(self, &#x27;%s_id&#x27; % field.name) is not None:
+                rel_obj = getattr(self, field.name)
+                rel_obj.id = None
+                rel_obj.save()
+                setattr(self, &#x27;%s_id&#x27; % field.name, rel_obj.id)
+
+        # Set the new update time on the non-archived version
+        self.date_updated = datetime.now()
+
+    def delete(self):
+        # Only delete if this is not a &quot;history&quot; version
+        if not self._history_class:
+            self.save()
+            super(FullHistory, self).delete()
+</pre>

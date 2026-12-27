@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Django Row Level Locking (Prevents race conditions if used correctly)</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Django Row Level Locking (Prevents race conditions if used correctly)</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Django Row Level Locking (Prevents race conditions if used correctly)</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/sleepycal/">sleepycal</a></dd>
+    <dt>Posted:</dt>
+    <dd>May 26, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.2</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/django/">django</a> <a href="/tags/mysql/">mysql</a> <a href="/tags/database/">database</a> <a href="/tags/table/">table</a> <a href="/tags/lock/">lock</a> <a href="/tags/condition/">condition</a> <a href="/tags/race/">race</a> <a href="/tags/locking/">locking</a> <a href="/tags/unlock/">unlock</a> <a href="/tags/atomic/">atomic</a> <a href="/tags/operation/">operation</a> <a href="/tags/operations/">operations</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2039/download.txt" download="2039.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2039/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p><em>WARNING</em> This is <em>extremely</em> slow.
+</p>
+<p>This snippet allows you to easily prevent <em>most</em> race conditions (if used properly).
+</p>
+<p>Feel free to extend on top of this as you like, I'd appreciate any comments to cal@simplicitymedialtd.co.uk
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171</pre></td><td class="code"><div class="highlight"><pre><span class="c">#### *WARNING* This is *extremely* slow.</span>
+
+<span class="c">#### EXAMPLE</span>
+<span class="c">#### person = Person.objects.all()[0]</span>
+<span class="c">#### person.lock()</span>
+<span class="c">#### person.lock(nowait=True)</span>
+<span class="c">#### person.unlock()</span>
+
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">models</span>
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">connection</span><span class="p">,</span> <span class="n">transaction</span>
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">IntegrityError</span>
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">DatabaseError</span>
+<span class="k">import</span> <span class="nn">time</span>
+<span class="k">import</span> <span class="nn">logging</span>
+<span class="k">import</span> <span class="nn">random</span>
+
+<span class="sd">&quot;&quot;&quot; Provides table locking functionality&quot;&quot;&quot;</span>
+<span class="k">class</span> <span class="nc">Lock</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
+    <span class="n">pkid</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">IntegerField</span><span class="p">(</span><span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">blank</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mf">31</span><span class="p">,</span> <span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">blank</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+    <span class="n">ts</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">FloatField</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">blank</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+    <span class="n">seed</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">FloatField</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">(),</span> <span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">blank</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">null</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+
+    <span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
+        <span class="n">unique_together</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="p">(</span><span class="s">&#39;pkid&#39;</span><span class="p">,</span> <span class="s">&#39;table&#39;</span><span class="p">)</span>
+        <span class="p">)</span>
+
+        <span class="n">verbose_name</span> <span class="o">=</span> <span class="s">&quot;Row object lock&quot;</span>
+        <span class="n">verbose_name_plural</span> <span class="o">=</span> <span class="s">&quot;Row object locks&quot;</span>
+
+<span class="k">class</span> <span class="nc">LockObject</span><span class="p">():</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">,</span> <span class="n">seed</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="nb">id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">seed</span> <span class="o">=</span> <span class="n">seed</span>
+
+    <span class="k">def</span> <span class="nf">unlock</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="c"># perform clean</span>
+        <span class="n">clean</span><span class="p">()</span>
+
+        <span class="c"># Create cursor</span>
+        <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+
+        <span class="c"># Overwrite timeout</span>
+        <span class="n">c</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s">&quot;DELETE FROM de_lock WHERE id = </span><span class="si">%s</span><span class="s"> AND seed = </span><span class="si">%s</span><span class="s">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">seed</span><span class="p">])</span>
+        <span class="n">transaction</span><span class="o">.</span><span class="n">commit_unless_managed</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">c</span><span class="o">==</span><span class="mf">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DatabaseError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9001</span><span class="p">,</span> <span class="s">&quot;Unable to unlock object&quot;</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">clean</span><span class="p">():</span>
+    <span class="c"># Create cursor</span>
+    <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+    <span class="c"># delete timed out locks</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s">&quot;DELETE FROM de_lock WHERE (</span><span class="si">%s</span><span class="s">-`ts`)&gt;10&quot;</span><span class="o">%</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">())</span>
+    <span class="c"># commit changes</span>
+    <span class="n">transaction</span><span class="o">.</span><span class="n">commit_unless_managed</span><span class="p">()</span>
+
+
+<span class="k">def</span> <span class="nf">lock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">nowait</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+    <span class="c"># perform clean</span>
+    <span class="n">clean</span><span class="p">()</span>
+    <span class="c"># Store our start time</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+
+    <span class="c"># Grab our PKID</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">IntegrityError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9004</span><span class="p">,</span> <span class="s">&quot;Object has no PKID, lock aborted&quot;</span><span class="p">)</span>
+
+    <span class="n">pkid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">id</span>
+
+    <span class="c"># Loop forever until timeout is reached</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c"># Call locking method</span>
+            <span class="k">return</span> <span class="n">_lock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pkid</span><span class="p">)</span>
+
+        <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="c"># Check if we are being told not to wait</span>
+            <span class="k">if</span> <span class="n">nowait</span><span class="p">:</span>
+                <span class="k">raise</span>
+
+            <span class="c"># Calculate remaining time</span>
+            <span class="n">remaining</span> <span class="o">=</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">-</span><span class="n">start</span><span class="p">)</span>
+
+            <span class="c"># Check if we have been trying to do this for more than 10 seconds</span>
+            <span class="k">if</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">-</span><span class="n">start</span><span class="p">)</span><span class="o">&gt;</span><span class="mf">10</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">IntegrityError</span><span class="p">,</span> <span class="s">&quot;Timeout after 10 seconds whilst attempting to lock PKID (Reason: </span><span class="si">%s</span><span class="s">)&quot;</span><span class="o">%</span><span class="n">e</span>
+
+            <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;(</span><span class="si">%s</span><span class="s"> remaining) Lock attempt failed: </span><span class="si">%s</span><span class="s">&quot;</span><span class="o">%</span><span class="p">(</span><span class="n">remaining</span><span class="p">,</span> <span class="n">e</span><span class="p">))</span>
+
+        <span class="c"># Sleep for 1 second in between attempts</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">1</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">unlock</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s">&quot;_lock_object&quot;</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">Exception</span><span class="p">,</span> <span class="s">&quot;Object does not appear to be locked&quot;</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">_lock_object</span><span class="o">.</span><span class="n">unlock</span><span class="p">()</span>
+
+<span class="k">def</span> <span class="nf">_lock</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pkid</span><span class="p">):</span>
+    <span class="c"># Create cursor</span>
+    <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">db_table</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c"># Generate a new seed</span>
+        <span class="n">seed</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()</span>
+        <span class="n">ts</span><span class="o">=</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+
+        <span class="c"># Create new lock entry</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c"># Attempt to create the new lock</span>
+            <span class="n">c</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s">&quot;INSERT INTO de_lock (`pkid`, `table`, `ts`, `seed`) VALUES (</span><span class="si">%s</span><span class="s">, </span><span class="si">%s</span><span class="s">, </span><span class="si">%s</span><span class="s">, </span><span class="si">%s</span><span class="s">)&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">pkid</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">seed</span><span class="p">])</span>
+            <span class="n">transaction</span><span class="o">.</span><span class="n">commit_unless_managed</span><span class="p">()</span>
+            <span class="c"># Ensure we found one</span>
+            <span class="k">if</span> <span class="n">c</span><span class="o">==</span><span class="mf">0</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">DatabaseError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9002</span><span class="p">,</span> <span class="s">&quot;Unable to lock object&quot;</span><span class="p">)</span>
+
+            <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;Created new lock on </span><span class="si">%s</span><span class="s"> for PKID </span><span class="si">%s</span><span class="s">&quot;</span><span class="o">%</span><span class="p">(</span><span class="n">table</span><span class="p">,</span><span class="n">pkid</span><span class="p">))</span>
+            <span class="n">_id</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">lastrowid</span>
+
+            <span class="c"># Define the lock object</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_lock_object</span> <span class="o">=</span> <span class="n">LockObject</span><span class="p">(</span><span class="n">_id</span><span class="p">,</span> <span class="n">seed</span><span class="p">)</span>
+
+        <span class="k">except</span> <span class="n">IntegrityError</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="c"># Check if the error is 1062 (duplicate key)</span>
+            <span class="k">if</span> <span class="n">e</span><span class="p">[</span><span class="mf">0</span><span class="p">]</span><span class="o">==</span><span class="mf">1062</span><span class="p">:</span>
+                <span class="c"># Check if we have a lock entry</span>
+                <span class="n">c</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s">&quot;SELECT * from de_lock WHERE pkid = </span><span class="si">%s</span><span class="s"> AND `table` = </span><span class="si">%s</span><span class="s">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">pkid</span><span class="p">,</span> <span class="n">table</span><span class="p">]);</span>
+
+                <span class="c"># Ensure we found one</span>
+                <span class="k">if</span> <span class="n">c</span><span class="o">==</span><span class="mf">0</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">DatabaseError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9000</span><span class="p">,</span> <span class="s">&quot;Unable to lock object&quot;</span><span class="p">)</span>
+
+                <span class="c"># Extract values</span>
+                <span class="n">_id</span><span class="p">,</span> <span class="n">_pkid</span><span class="p">,</span> <span class="n">_table</span><span class="p">,</span> <span class="n">_ts</span><span class="p">,</span> <span class="n">_seed</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()</span>
+
+                <span class="c"># Calculate seconds until timeout</span>
+                <span class="n">elapsed</span><span class="o">=</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="o">-</span><span class="n">_ts</span><span class="p">)</span>
+                <span class="n">remaining</span><span class="o">=</span><span class="mf">10</span><span class="o">-</span><span class="n">elapsed</span>
+
+                <span class="c"># Check if timeout is above 10 seconds</span>
+                <span class="k">if</span> <span class="n">elapsed</span><span class="o">&gt;=</span><span class="mf">10</span><span class="p">:</span>
+                    <span class="c"># Overwrite timeout</span>
+                    <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;Lock timed out on </span><span class="si">%s</span><span class="s"> for PKID </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s"> seconds old)&quot;</span><span class="o">%</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">pkid</span><span class="p">,</span> <span class="n">elapsed</span><span class="p">))</span>
+                    <span class="n">c</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s">&quot;DELETE FROM de_lock WHERE id = </span><span class="si">%s</span><span class="s"> AND seed = </span><span class="si">%s</span><span class="s">&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">_id</span><span class="p">,</span> <span class="n">_seed</span><span class="p">])</span>
+                    <span class="n">transaction</span><span class="o">.</span><span class="n">commit_unless_managed</span><span class="p">()</span>
+                    <span class="k">if</span> <span class="n">c</span><span class="o">==</span><span class="mf">0</span><span class="p">:</span>
+                        <span class="k">raise</span> <span class="n">DatabaseError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9005</span><span class="p">,</span> <span class="s">&quot;Unable to lock object&quot;</span><span class="p">)</span>
+
+                    <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s">&quot;INSERT INTO de_lock (`pkid`, `table`, `ts`, `seed`) VALUES (</span><span class="si">%s</span><span class="s">, </span><span class="si">%s</span><span class="s">, </span><span class="si">%s</span><span class="s">, </span><span class="si">%s</span><span class="s">)&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">pkid</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">ts</span><span class="p">,</span> <span class="n">seed</span><span class="p">])</span>
+                    <span class="n">transaction</span><span class="o">.</span><span class="n">commit_unless_managed</span><span class="p">()</span>
+                    <span class="k">if</span> <span class="n">c</span><span class="o">==</span><span class="mf">0</span><span class="p">:</span>
+                        <span class="k">raise</span> <span class="n">DatabaseError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9006</span><span class="p">,</span> <span class="s">&quot;Unable to create new lock&quot;</span><span class="p">)</span>
+
+                    <span class="c"># Grab the last row id</span>
+                    <span class="n">_id</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">lastrowid</span>
+
+                    <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;Created new lock on </span><span class="si">%s</span><span class="s"> for PKID </span><span class="si">%s</span><span class="s">&quot;</span><span class="o">%</span><span class="p">(</span><span class="n">table</span><span class="p">,</span><span class="n">pkid</span><span class="p">))</span>
+                    <span class="k">return</span> <span class="n">LockObject</span><span class="p">(</span><span class="n">_id</span><span class="p">,</span> <span class="n">seed</span><span class="p">)</span>
+
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="c"># Disallow lock.</span>
+                    <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&quot;Lock already exists on </span><span class="si">%s</span><span class="s"> for PKID </span><span class="si">%s</span><span class="s"> (Timeout in </span><span class="si">%s</span><span class="s">)&quot;</span><span class="o">%</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">pkid</span><span class="p">,</span> <span class="n">remaining</span><span class="p">))</span>
+                    <span class="k">raise</span> <span class="n">IntegrityError</span><span class="p">,</span> <span class="p">(</span><span class="mf">9000</span><span class="p">,</span> <span class="s">&quot;Object is already locked&quot;</span><span class="p">)</span>
+
+            <span class="c"># Some other exception code, so raise as normal.</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">raise</span>
+
+    <span class="k">except</span><span class="p">:</span>
+        <span class="k">raise</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

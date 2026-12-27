@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2009</title>
+<pre>import re
+
+SECURE_GET_VARIABLE = &#x27;FAKE_HTTPS&#x27;
+HTTPS_PATTERN = re.compile(r&#x27;https://([\w./\-:\?=%_]+)&#x27;, re.IGNORECASE)
+FAKE_HTTPS_PATTERN = re.compile(
+    r&#x27;http://([\w./\-:\?=%%]+)[\?&amp;]%s=1&#x27; % SECURE_GET_VARIABLE, re.IGNORECASE)
+ATTRIBUTE_NAMES = (&#x27;href&#x27;, &#x27;action&#x27;)
+ATTRIBUTE_PATTERN = re.compile(
+    r&quot;&quot;&quot;(?P&lt;attribute_name&gt;%s)\s*=&quot;&quot;&quot;
+    r&quot;&quot;&quot;\s*(?P&lt;quote_delimiter&gt;[&quot;&#x27;])(?P&lt;attribute_value&gt;.*?[^\\])\2&quot;&quot;&quot; %
+    &#x27;|&#x27;.join(ATTRIBUTE_NAMES), re.IGNORECASE)
+ATTRIBUTE_FORMAT = (
+    &quot;%(attribute_name)s=&quot;
+    &quot;%(quote_delimiter)c%(attribute_value)s%(quote_delimiter)c&quot;)
+
+# note that SECURE_GET_VARIABLE is currently assume to be at the end of
+# the query string. I have not been bitten by this assumption yet...
+
+def secure_url(url):
+    &quot;&quot;&quot; Adds SECURE_GET_VARIABLE to query string within url if absent.
+
+    &gt;&gt;&gt; secure_url(&#x27;http://localhost:8000&#x27;)
+    &#x27;http://localhost:8000?FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; secure_url(&#x27;http://localhost:8000?test=true&#x27;)
+    &#x27;http://localhost:8000?test=true&amp;FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; secure_url(&#x27;http://localhost:8000?test=true&amp;FAKE_HTTPS=1&#x27;)
+    &#x27;http://localhost:8000?test=true&amp;FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; secure_url(&#x27;http://localhost:8000?FAKE_HTTPS=1&#x27;)
+    &#x27;http://localhost:8000?FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; url = &#x27;http://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&#x27;
+    &gt;&gt;&gt; secure_url(url)
+    &#x27;http://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&amp;FAKE_HTTPS=1&#x27;
+    &quot;&quot;&quot;
+    if FAKE_HTTPS_PATTERN.match(url):
+        return url # unnecessary
+    if &#x27;?&#x27; in url:
+        joiner = &#x27;&amp;&#x27;
+    else:
+        joiner = &#x27;?&#x27;
+    return &#x27;%s%c%s=1&#x27; % (url, joiner, SECURE_GET_VARIABLE)
+
+def https_to_fake(string):
+    &quot;&quot;&quot; Convert https:// URL to http:// with SECURE_GET_VARIABLE.
+
+    &gt;&gt;&gt; https_to_fake(&#x27;https://localhost:8000&#x27;)
+    &#x27;http://localhost:8000?FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; https_to_fake(&#x27;https://localhost:8000?existing_variable=1&#x27;)
+    &#x27;http://localhost:8000?existing_variable=1&amp;FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; url = &#x27;https://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&#x27;
+    &gt;&gt;&gt; https_to_fake(url)
+    &#x27;http://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&amp;FAKE_HTTPS=1&#x27;
+    &quot;&quot;&quot;
+    def _secure_url(match):
+        return secure_url(&#x27;http://%s&#x27; % match.groups()[0])
+    return HTTPS_PATTERN.sub(_secure_url, string)
+
+def fake_to_https(string):
+    &quot;&quot;&quot; Convert http:// URL to https:// if contains SECURE_GET_VARIABLE.
+
+    &gt;&gt;&gt; fake_to_https(&#x27;http://localhost:8000?FAKE_HTTPS=1&#x27;)
+    &#x27;https://localhost:8000&#x27;
+    &gt;&gt;&gt; fake_to_https(&#x27;http://localhost:8000?existing_variable=1&amp;FAKE_HTTPS=1&#x27;)
+    &#x27;https://localhost:8000?existing_variable=1&#x27;
+    &gt;&gt;&gt; url = &#x27;http://localhost:8000/go/?next=/%3FFAKE_HTTPS%3D1&amp;FAKE_HTTPS=1&#x27;
+    &gt;&gt;&gt; fake_to_https(url)
+    &#x27;https://localhost:8000/go/?next=/%3FFAKE_HTTPS%3D1&#x27;
+    &quot;&quot;&quot;
+    return FAKE_HTTPS_PATTERN.sub(r&#x27;https://\1&#x27;, string)
+
+def secure_relative_urls(string):
+    &quot;&quot;&quot; Convert add SECURE_GET_VARIABLE to relative URLs in href attributes.
+
+    &gt;&gt;&gt; secure_relative_urls(&#x27;... href=&quot;/test&quot; ...&#x27;)
+    &#x27;... href=&quot;/test?FAKE_HTTPS=1&quot; ...&#x27;
+    &gt;&gt;&gt; secure_relative_urls(&#x27;... href=&quot;http://example.com&quot; ...&#x27;)
+    &#x27;... href=&quot;http://example.com&quot; ...&#x27;
+    &gt;&gt;&gt; secure_relative_urls(&#x27;... href=&quot;/test&quot; ...&#x27;)
+    &#x27;... href=&quot;/test?FAKE_HTTPS=1&quot; ...&#x27;
+    &quot;&quot;&quot;
+    def _secure_relative_url(match):
+        params = match.groupdict()
+        if params[&#x27;attribute_value&#x27;].find(&#x27;://&#x27;) &gt;= 0:
+            pass # ignore absolute URLs
+        else:
+            params[&#x27;attribute_value&#x27;] = secure_url(params[&#x27;attribute_value&#x27;])
+        return ATTRIBUTE_FORMAT % params
+    return ATTRIBUTE_PATTERN.sub(_secure_relative_url, string)
+
+class FakeSSLMiddleware(object):
+    &quot;&quot;&quot; Fake SSL For local/testing environments. &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        if not settings.DEBUG and not getattr(settings, &#x27;TESTING&#x27;, False):
+            raise RuntimeError, &quot;Disable on production site!&quot;
+
+    def process_request(self, request):
+        &quot;&quot;&quot; Hack request object to fake security.
+
+        - replace is_secure method with test for SECURE_GET_VARIABLE in GET
+        - remove SECURE_GET_VARIABLE from query string
+        - undo build_absolute_uri method&#x27;s work of adding https:// to
+          relative URIs where request.is_secure...
+          (see django.http.utils.fix_location_header)
+        - make HTTP_REFERER look secure if contained SECURE_GET_VARIABLE,
+          so that CSRF doesn&#x27;t catch us out.
+        &quot;&quot;&quot;
+
+        GET = request.GET.copy() # immutable QueryDict
+        secure = bool(GET.pop(SECURE_GET_VARIABLE, False))
+        request.GET = GET
+        request.is_secure = lambda: secure
+
+        request.environ[&#x27;QUERY_STRING&#x27;] = \
+            re.sub(r&#x27;&amp;?%s=1&#x27; % SECURE_GET_VARIABLE,&#x27;&#x27;,
+                   request.environ[&#x27;QUERY_STRING&#x27;])
+
+        setattr(request,&#x27;_build_absolute_uri&#x27;, request.build_absolute_uri)
+        def build_http_only_uri(location=None):
+            uri = request._build_absolute_uri(location)
+            return https_to_fake(uri)
+        request.build_absolute_uri = build_http_only_uri
+
+        if &#x27;HTTP_REFERER&#x27; in request.META:
+            request.META[&#x27;HTTP_REFERER&#x27;] = \
+                fake_to_https(request.META[&#x27;HTTP_REFERER&#x27;])
+
+    def process_response(self, request, response):
+        &quot;&quot;&quot; Replace https:// with http:// within HTML responses + redirects &quot;&quot;&quot;
+
+        if response.status_code in (301, 302):
+            headers = response._headers.copy() # immutable QueryDict
+            headers[&#x27;location&#x27;] = (
+                &#x27;Location&#x27;, https_to_fake(response[&#x27;Location&#x27;]))
+            response._headers = headers
+        elif response.status_code == 200:
+            if response[&#x27;Content-Type&#x27;].find(&#x27;html&#x27;) &gt;= 0:
+                try:
+                    decoded_content = response.content.decode(&#x27;utf-8&#x27;)
+                except UnicodeDecodeError:
+                    decoded_content = response.content
+                response.content = \
+                    https_to_fake(decoded_content).encode(&#x27;utf-8&#x27;)
+                if request.is_secure():
+                    response.content = secure_relative_urls(response.content)
+        return response</pre>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10639</title>
+<pre>/* models.py */
+
+class Post(models.Model):
+    name = models.CharField(max_length=255)
+    description = models.TextField()
+
+    slug = models.SlugField(max_length=5, unique=True, blank=True, editable=False)
+
+    slug2 = models.SlugField(max_length=10, blank=True, editable=False)
+
+    def __str__(self):
+        return self.slug
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = get_unique_slug(self.__class__,&#x27;slug&#x27;,self.name)
+        if not self.slug2:
+            self.slug2 = get_unique_slug(self.__class__,&#x27;slug2&#x27;,self.name)
+        super().save(*args, **kwargs)
+
+
+class Image(models.Model):
+    post = models.ForeignKey(Post, related_name=&#x27;images&#x27;)
+    file = models.ImageField(upload_to=&#x27;upload&#x27;)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = [&#x27;position&#x27;]
+
+    def __str__(self):
+        return &#x27;%s - %s &#x27; % (self.post, self.file)
+
+/* admin.py */
+class ImageInline(admin.StackedInline):
+    model = Image
+    extra = 0
+
+class PostAdmin(admin.ModelAdmin):
+    form = PostForm
+    inlines = [ImageInline]
+
+    def save_model(self, request, obj, form, change):
+        super(PostAdmin,self).save_model(request, obj, form, change)
+        # obj.save()
+
+        for afile in request.FILES.getlist(&#x27;photos_multiple&#x27;):
+            obj.images.create(file=afile)
+
+/*
+project 
+----app_name
+--------templates
+------------admin
+----------------app_name
+--------------------model_name
+------------------------change_form.html
+*/
+{% extends &quot;admin/change_form.html&quot; %}
+{% block inline_field_sets %}
+{% for inline_admin_formset in inline_admin_formsets %}
+    {% include inline_admin_formset.opts.template %}
+{% endfor %}
+&lt;fieldset class=&quot;module&quot;&gt;
+  &lt;h2&gt;Upload Photos&lt;/h2&gt;
+  &lt;input name=&quot;photos_multiple&quot; type=&quot;file&quot; multiple /&gt;
+&lt;/fieldset&gt;
+{% endblock %}</pre>

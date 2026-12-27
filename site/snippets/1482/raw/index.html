@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1482</title>
+<pre>{% load handytags %}
+Example code for testdata tag
+&lt;hr /&gt;
+{% testdata %}
+	{% if earth %}
+		{
+	    	&#x27;greeting&#x27;: &#x27;Hello&#x27;,
+	    	&#x27;planet&#x27;: &#x27;World&#x27;,
+		}
+	{% endif %}
+	{% if mars %}
+		{
+	    	&#x27;greeting&#x27;: &#x27;Aloha&#x27;,
+	    	&#x27;planet&#x27;: &#x27;Mars&#x27;,
+		}
+	{% endif %}
+{% --- %}
+	{# This is where the actual template begins #}
+	{{ greeting }} &lt;b&gt;{{ planet }}&lt;/b&gt;
+{% endtestdata %}
+
+################
+
+class VerboseContext(object):
+    # We proxy the context to allow us to 
+    # intercept things that it quiets down.
+    def __init__(self, dict, context):
+        self.dict = dict
+        self.context = context
+        self.autoescape = context.autoescape
+
+    def push(self): return self.context.push()
+    def pop(self): return self.context.pop()
+
+    def __setitem__(self, key, value):
+        self.context[key] = value
+        
+    def __getitem__(self, key):
+        if key in self.dict:
+            value = self.dict[key]
+        elif key in self.context:
+            value = self.context[key]
+        else:
+            raise TemplateSyntaxError(&#x27;%s NOT FOUND&#x27; % key)
+        return value
+    
+    def __contains__(self, key):
+        if key not in [&#x27;forloop&#x27;,]:
+            return True # so we can complain later
+        return key in self.context
+    
+class TestDataNode(Node):
+    def __init__(self, nodelist, data_nodelist):
+        self.nodelist = nodelist
+        self.data_nodelist = data_nodelist
+    
+    def render(self, context):
+        if &#x27;testdata_use&#x27; in context and context[&#x27;testdata_use&#x27;]:
+            rendered_text = &#x27;&#x27;
+            # We are treating data as a template,
+            # mostly to allow includes to work, but people
+            # can be creative.
+            data_text = self.data_nodelist.render(context).strip()
+            if not data_text:
+                raise TemplateSyntaxError, &quot;no data provided for testdata tag&quot;
+            raw_data = eval(data_text)
+            proxy_context = VerboseContext(raw_data, context)
+            rendered_text += self.nodelist.render(proxy_context)
+            return rendered_text    
+        else:
+            # From normal code paths we just render the inner stuff
+            # with the existing context.
+            return self.nodelist.render(context)
+
+@register.tag
+def testdata(parser, token):
+    bits = token.split_contents()
+    if len(bits) != 1:
+        raise TemplateSyntaxError, &quot;%r tag takes no parameters&quot; % bits[0]
+    data_nodelist = parser.parse((&#x27;---&#x27;,))
+    parser.delete_first_token()
+    nodelist = parser.parse((&#x27;endtestdata&#x27;,))
+    parser.delete_first_token()
+    return TestDataNode(nodelist, data_nodelist)
+
+</pre>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2710</title>
+<pre>*e.g. filecaptcha.py:*
+
+    CAPTCHA_SOLUTIONS = {&#x27;01.png&#x27;: [&#x27;alfa romeo&#x27;, &#x27;alfa-romeo&#x27;, &#x27;alfaromeo&#x27;],
+                         &#x27;02.png&#x27;: [&#x27;audi&#x27;],
+                         ...
+---
+
+*urls.py:*
+
+    extra_context = {&#x27;contact_form&#x27;: MessageForm(), &#x27;captcha_choices&#x27;: CAPTCHA_SOLUTIONS.keys()}
+---
+
+*forms.py:*
+
+    class MessageForm(forms.Form):
+        captcha = forms.CharField(label=&#x27;Spam protection&#x27;)
+        captcha_img = forms.CharField(required=False)
+    
+        def clean(self):
+            if not self.data[&#x27;captcha&#x27;]:
+                raise forms.ValidationError(&#x27;This field is required.&#x27;)
+            if self.data[&#x27;captcha&#x27;].lower() in CAPTCHA_SOLUTIONS.get(self.data[&#x27;captcha_img&#x27;]):
+                return self.cleaned_data
+            raise forms.ValidationError(&#x27;Wrong solution&#x27;)
+---
+
+*base.html:*
+
+    {% if contact_form %}
+    {% with captcha=captcha_choices|random %}
+    &lt;tr&gt;
+        &lt;th&gt;&lt;label for=&quot;id_captcha&quot;&gt;{{contact_form.captcha.label}}&lt;/label&gt;&lt;/th&gt;
+        &lt;td&gt;{% if contact_form.non_field_errors %}
+            {{contact_form.non_field_errors}}
+            {% endif %}
+            &lt;input type=&quot;text&quot; id=&quot;id_captcha&quot; name=&quot;captcha&quot;&gt;
+            &lt;input type=&quot;hidden&quot; name=&quot;captcha_img&quot; value=&quot;{{captcha}}&quot;&gt;&lt;/td&gt;
+    &lt;/tr&gt;
+    &lt;tr&gt;
+        &lt;td&gt;&lt;/td&gt;
+        &lt;td&gt;
+            &lt;img src=&quot;{{MEDIA_URL}}image/captcha/{{captcha}}&quot; alt=&quot;captcha&quot; title=&quot;Spam protection image&quot; width=&quot;107&quot; height=&quot;70&quot; /&gt;
+        &lt;/td&gt;
+    &lt;/tr&gt;
+    {% endwith %}
+    {% endif %}
+---
+
+*views.py (contact_form POST target):*
+
+        form = MessageForm(request.POST or None)
+        if form.is_valid():
+            #save and redirect
+        return render_to_response(&#x27;contact.html&#x27;,
+                                  {&#x27;form&#x27;: form,
+                                   &#x27;captcha&#x27;: random.choice(CAPTCHA_SOLUTIONS.keys()),
+                                   },
+                                  context_instance=RequestContext(request))
+
+</pre>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2118</title>
+<pre>## ======= file: ws.py ========
+
+from django.http import HttpResponse
+from django.conf.urls.defaults import patterns
+from django.core import serializers
+
+class JsonResponse(HttpResponse):
+    def __init__(self, content, *args, **kwargs):
+        data = serializers.serialize(&quot;json&quot;, content)
+        super(JsonResponse, self).__init__(data, mimetype=&quot;text/json&quot;, *args, **kwargs)
+
+
+class JsonWebService(object):
+    &#x27;&#x27;&#x27;
+    Base class for json-based web services
+    &#x27;&#x27;&#x27;
+
+    @staticmethod
+    def jsonresponse():
+        def decorator(func):
+            def wrap_json(*args):
+                ret = func(*args)
+                return JsonResponse(ret)
+            wrap_json._is_json_ws = True
+            return wrap_json
+        return decorator
+
+    @classmethod
+    def getActions(cls):
+        &#x27;&#x27;&#x27;
+        returns the methods decorated with jsonresponse
+        @param cls:
+        &#x27;&#x27;&#x27;
+        return filter(lambda k: getattr(getattr(cls, k), &#x27;_is_json_ws&#x27;, False), dir(cls))
+
+    @property
+    def urls(self):
+        urls = []
+        for action in self.getActions():
+            urls.append((r&#x27;^json/&#x27; + action, getattr(self, action)))
+        urlpatterns = patterns(&#x27;&#x27;, *urls)
+        return urlpatterns
+
+
+
+
+## example use of JsonWebService
+from django.contrib.comments.models import Comment
+
+class SMCommandWS(JsonWebService):
+
+    @JsonWebService.jsonresponse()
+    def getComments(self, request):
+        &#x27;the url will be /ws/json/getComments&#x27;
+        return Comment.objects.all()
+
+ws = MySiteWS()
+
+
+## ======== file: urls.py ======
+from App.ws import ws
+
+...
+urlpatterns += patterns(&#x27;&#x27;,                                                
+    (r&#x27;^ws/&#x27;, include(ws.urls)),
+)
+</pre>

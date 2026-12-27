@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 475</title>
+<pre>from django.core.urlresolvers import reverse, NoReverseMatch
+from django.template import Library, Variable, TemplateSyntaxError, Node
+
+register = Library()
+
+class RelatedNode(Node):
+    def __init__(self, object_list, viewname):
+        self.object_list = Variable(object_list)
+        self.viewname = viewname
+
+    def render(self, context):
+        def node(object):
+            try:
+                reversed = reverse(self.viewname, args=[object.id])
+            except NoReverseMatch:
+                return &#x27;&lt;li&gt;%s&lt;/li&gt;&#x27; % object
+
+            return &#x27;&lt;li&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/li&gt;&#x27; % (reversed, object)
+
+        def recursive(object):
+            if object.child_set.all():
+                output.append(&#x27;&lt;ul&gt;&#x27;)
+                for object in object.child_set.all():
+                    output.append(node(object))
+                    recursive(object)
+                output.append(&#x27;&lt;/ul&gt;&#x27;)
+
+        output = []
+        for object in self.object_list.resolve(context):
+            if not object.parent:
+                output.append(node(object))
+                recursive(object)
+
+        return &#x27;\n&#x27;.join(output)
+
+def related_linked_list(parser, token):
+    bits = token.contents.split()
+    if len(bits) != 3:
+        raise TemplateSyntaxError, &quot;&#x27;%s&#x27; tag takes exactly 2 arguments&quot; % bits[0]
+    return RelatedNode(bits[1], bits[2])
+
+register.tag(related_linked_list)</pre>

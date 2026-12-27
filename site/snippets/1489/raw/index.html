@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1489</title>
+<pre>/* dynamic_inlines_with_sort.js */
+/* Created in May 2009 by Hannes Rydén */
+/* Use, distribute and modify freely */
+
+// &quot;Add&quot;-link html code. Defaults to Django&#x27;s &quot;+&quot; image icon, but could use text instead.
+add_link_html = &#x27;&lt;img src=&quot;/media/admin/img/admin/icon_addlink.gif&quot; &#x27; +
+    &#x27;width=&quot;10&quot; height=&quot;10&quot; alt=&quot;Add new row&quot; style=&quot;margin:0.5em 1em;&quot; /&gt;&#x27;;
+// &quot;Delete&quot;-link html code. Defaults to Django&#x27;s &quot;x&quot; image icon, but could use text instead.
+delete_link_html = &#x27;&lt;img src=&quot;/media/admin/img/admin/icon_deletelink.gif&quot; &#x27; +
+    &#x27;width=&quot;10&quot; height=&quot;10&quot; alt=&quot;Delete row&quot; style=&quot;margin-top:0.5em&quot; /&gt;&#x27;;
+position_field = &#x27;position&#x27;; // Name of inline model field (integer) used for ordering. Defaults to &quot;position&quot;.
+
+jQuery(function($) {    
+    // This script is applied to all TABULAR inlines
+    $(&#x27;div.inline-group div.tabular&#x27;).each(function() {
+        table = $(this).find(&#x27;table&#x27;);
+                        
+        // Hide initial extra row and prepare it to be used as a template for new rows
+        add_template = table.find(&#x27;tr:last&#x27;);
+        add_template.addClass(&#x27;add_template&#x27;).hide();
+        table.prepend(add_template);
+        
+        // Hide initial deleted rows
+        table.find(&#x27;td.delete input:checkbox:checked&#x27;).parent(&#x27;td&#x27;).parent(&#x27;tr&#x27;).addClass(&#x27;deleted_row&#x27;).hide();
+        
+        // &quot;Add&quot;-button in bottom of inline for adding new rows
+        $(this).find(&#x27;fieldset&#x27;).after(&#x27;&lt;a class=&quot;add&quot; href=&quot;#&quot;&gt;&#x27; + add_link_html + &#x27;&lt;/a&gt;&#x27;);
+
+        $(this).find(&#x27;a.add&#x27;).click(function(){
+            old_item = $(this).parent().find(&#x27;table tr.add_template&#x27;)
+            new_item = old_item.clone(true);
+
+            create_delete_button(new_item.find(&#x27;td.delete&#x27;));
+            new_item.removeClass(&#x27;add_template&#x27;).show();
+                        
+            $(this).parent().find(&#x27;table&#x27;).append(new_item);
+
+            update_positions($(this).parent().find(&#x27;table&#x27;), true);
+            
+            // Place for special code to re-enable javascript widgets after clone (e.g. an ajax-autocomplete field)
+            // Fictive example: new_item.find(&#x27;.autocomplete&#x27;).each(function() { $(this).triggerHandler(&#x27;autocomplete&#x27;); });
+        }).removeAttr(&#x27;href&#x27;).css(&#x27;cursor&#x27;, &#x27;pointer&#x27;);
+        
+        // &quot;Delete&quot;-buttons for each row that replaces the default checkbox 
+        table.find(&#x27;tr:not(.add_template) td.delete&#x27;).each(function() {
+            create_delete_button($(this));
+        });
+
+        // Drag and drop functionality - only used if a position field exists
+        if (position_field != &#x27;&#x27; &amp;&amp; table.find(&#x27;td&#x27;).is(&#x27;.&#x27; + position_field))
+        {
+            // Hide &quot;position&quot;-field (both td:s and th:s)
+            $(this).find(&#x27;td.&#x27; + position_field).hide();
+            td_pos_field_index = table.find(&#x27;tbody tr td&#x27;).index($(this).find(&#x27;td.&#x27; + position_field));
+            $(this).find(&#x27;th:eq(&#x27; + (td_pos_field_index-1) + &#x27;)&#x27;).hide();
+            
+            // Hide &quot;original&quot;-field and set any colspan to 1 (why show in the first case?)
+            $(this).find(&#x27;td.original&#x27;).hide();
+            $(this).find(&#x27;th[colspan]&#x27;).removeAttr(&#x27;colspan&#x27;);
+
+            // Make table sortable using jQuery UI Sortable
+            table.sortable({
+                items: &#x27;tr:has(td)&#x27;,
+                tolerance: &#x27;pointer&#x27;,
+                axis: &#x27;y&#x27;,
+                cancel: &#x27;input,button,select,a&#x27;,
+                helper: &#x27;clone&#x27;,
+                update: function() {
+                    update_positions($(this));
+                }
+            });
+            
+            
+            // Re-order &lt;tr&gt;:s based on the &quot;position&quot;-field values.
+            // This is a very simple ordering which only works with correct position number sequences,
+            // which the rest of this script (hopefully) guarantees.
+            rows = [];
+            table.find(&#x27;tbody tr&#x27;).each(function() {
+                position = $(this).find(&#x27;td.&#x27; + position_field + &#x27; input&#x27;).val();
+                rows[position] = $(this);
+                
+                // Add move cursor to table row.
+                // Also remove row coloring, as it confuses when using drag-and-drop for ordering
+                table.find(&#x27;tr:has(td)&#x27;).css(&#x27;cursor&#x27;, &#x27;move&#x27;).removeClass(&#x27;row1&#x27;).removeClass(&#x27;row2&#x27;);
+            });
+            
+            for (var i in rows) { table.append(rows[i]); } // Move &lt;tr&gt; to its correct position
+            update_positions($(this), true);
+        }
+        else
+            position_field = &#x27;&#x27;;
+    });
+});
+
+// Function for creating fancy delete buttons
+function create_delete_button(td)
+{
+     // Replace checkbox with image
+    td.find(&#x27;input:checkbox&#x27;).hide();
+    td.append(&#x27;&lt;a class=&quot;delete&quot; href=&quot;#&quot;&gt;&#x27; + delete_link_html + &#x27;&lt;/a&gt;&#x27;);
+    
+    td.find(&#x27;a.delete&#x27;).click(function(){
+        current_row = $(this).parent(&#x27;td&#x27;).parent(&#x27;tr&#x27;);
+        table = current_row.parent().parent();
+        if (current_row.is(&#x27;.has_original&#x27;)) // This row has already been saved once, so we must keep checkbox
+        {
+            $(this).prev(&#x27;input&#x27;).attr(&#x27;checked&#x27;, true);
+            current_row.addClass(&#x27;deleted_row&#x27;).hide();
+        }
+        else // This row has never been saved so we can just remove the element completely
+        {
+            current_row.remove();
+        }
+        
+        update_positions(table, true);
+    }).removeAttr(&#x27;href&#x27;).css(&#x27;cursor&#x27;, &#x27;pointer&#x27;);
+}
+
+// Updates &quot;position&quot;-field values based on row order in table
+function update_positions(table, update_ids)
+{
+    even = true
+    num_rows = 0
+    position = 0;
+
+    // Set correct position: Filter through all trs, excluding first th tr and last hidden template tr
+    table.find(&#x27;tbody tr:not(.add_template):not(.deleted_row)&#x27;).each(function() {
+        if (position_field != &#x27;&#x27;)
+        {
+            // Update position field
+            $(this).find(&#x27;td.&#x27; + position_field + &#x27; input&#x27;).val(position + 1);
+            position++;
+        }
+        else
+        {
+            // Update row coloring
+            $(this).removeClass(&#x27;row1 row2&#x27;);
+            if (even)
+            {
+                $(this).addClass(&#x27;row1&#x27;);
+                even = false;
+            }
+            else
+            {
+                $(this).addClass(&#x27;row2&#x27;);
+                even = true;
+            }
+        }
+    });
+    
+    table.find(&#x27;tbody tr.has_original&#x27;).each(function() {
+        num_rows++;
+    });
+    
+    table.find(&#x27;tbody tr:not(.has_original):not(.add_template)&#x27;).each(function() {
+        if (update_ids) update_id_fields($(this), num_rows);
+        num_rows++;
+    });    
+    
+    table.find(&#x27;tbody tr.add_template&#x27;).each(function() {
+        if (update_ids) update_id_fields($(this), num_rows)
+        num_rows++;
+    });
+
+    table.parent().parent(&#x27;div.tabular&#x27;).find(&quot;input[id$=&#x27;TOTAL_FORMS&#x27;]&quot;).val(num_rows);
+}
+
+// Updates actual id and name attributes of inputs, selects and so on.
+// Required for Django validation to keep row order.
+function update_id_fields(row, new_position)
+{
+    // Fix IDs, names etc.
+    
+    // &lt;select ...&gt;
+    row.find(&#x27;select&#x27;).each(function() {
+        // id=...
+        old_id = $(this).attr(&#x27;id&#x27;).toString();
+        new_id = old_id.replace(/([^ ]+\-)[0-9]+(\-[^ ]+)/i, &quot;$1&quot; + new_position + &quot;$2&quot;);
+        $(this).attr(&#x27;id&#x27;, new_id)
+        
+        // name=...
+        old_id = $(this).attr(&#x27;name&#x27;).toString();
+        new_id = old_id.replace(/([^ ]+\-)[0-9]+(\-[^ ]+)/i, &quot;$1&quot; + new_position + &quot;$2&quot;);
+        $(this).attr(&#x27;name&#x27;, new_id)
+    });
+    
+    // &lt;input ...&gt;
+    row.find(&#x27;input&#x27;).each(function() {
+        // id=...
+        old_id = $(this).attr(&#x27;id&#x27;).toString();
+        new_id = old_id.replace(/([^ ]+\-)[0-9]+(\-[^ ]+)/i, &quot;$1&quot; + new_position + &quot;$2&quot;);
+        $(this).attr(&#x27;id&#x27;, new_id)
+        
+        // name=...
+        old_id = $(this).attr(&#x27;name&#x27;).toString();
+        new_id = old_id.replace(/([^ ]+\-)[0-9]+(\-[^ ]+)/i, &quot;$1&quot; + new_position + &quot;$2&quot;);
+        $(this).attr(&#x27;name&#x27;, new_id)
+    });
+    
+    // &lt;a ...&gt;
+    row.find(&#x27;a&#x27;).each(function() {
+        // id=...
+        old_id = $(this).attr(&#x27;id&#x27;).toString();
+        new_id = old_id.replace(/([^ ]+\-)[0-9]+(\-[^ ]+)/i, &quot;$1&quot; + new_position + &quot;$2&quot;);
+        $(this).attr(&#x27;id&#x27;, new_id)
+    });
+    
+    // Are there other element types...? Add here.
+}
+
+</pre>

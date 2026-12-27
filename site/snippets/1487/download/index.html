@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1487</title>
+<pre>import simplejson
+from django import template
+from django.core.urlresolvers import reverse, NoReverseMatch
+
+register = template.Library()
+
+@register.tag
+def breadcrumbs(parser, token):
+    &quot;&quot;&quot;
+    Breadcrumbing tag
+    {% breadcrumbs &quot;[&#x27;Home&#x27;,&#x27;Home&#x27;,&#x27;home&#x27;]&quot; &quot;[&#x27;Articles&#x27;,&#x27;Articles&#x27;,&#x27;articles&#x27;]&quot; &quot;[&#x27;object&#x27;,&#x27;object&#x27;,&#x27;object.get_absolute_url&#x27;]&quot; %}
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) &lt; 2:
+        raise template.TemplateSyntaxError, &#x27;%s takes exactly at least one argument&#x27; % bits[0]
+    return Breadcrumbs(bits[1:])
+
+class Breadcrumbs(template.Node):
+    def __init__(self, bits):
+        self.bits = bits
+
+
+    def render(self, context):
+        items = []
+
+        for i, bit in enumerate(self.bits):
+            bit = bit.replace(&#x27;&quot;&#x27;, &#x27;&#x27;)
+            bit = bit.replace(&quot;&#x27;&quot;, &#x27;&quot;&#x27;)
+            crumb = simplejson.loads(bit)
+
+            item = dict(
+                anchor = template.Template(crumb[0]).render(context),
+                title = template.Template(crumb[1]).render(context),
+            )
+
+            try:
+                args = crumb[3]
+            except IndexError:
+                args = None
+
+            try:
+                kwargs = crumb[4]
+            except IndexError:
+                kwargs = None
+
+            try:
+                # Try reversing the third argument in a crumb, or ...
+                item[&#x27;url&#x27;] = reverse(crumb[2], args = args, kwargs = kwargs)
+            except NoReverseMatch:
+                # ... try to resolve the variable&#x27;s n urls
+                item[&#x27;anchor&#x27;] = template.Variable(crumb[0]).resolve(context)
+                item[&#x27;title&#x27;] = template.Variable(crumb[1]).resolve(context)
+                item[&#x27;url&#x27;] = template.Variable(crumb[2]).resolve(context)
+
+            items.append(item)
+
+        context[&#x27;breadcrumbs&#x27;] = items
+
+        return template.loader.get_template(
+            &#x27;modules/breadcrumbs.html&#x27;
+        ).render(context)
+</pre>

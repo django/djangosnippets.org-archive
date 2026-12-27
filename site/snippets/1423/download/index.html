@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1423</title>
+<pre>#
+# PseudoFieldManager v0.0 - Yeago
+#
+# Just make sure your model manager has a corresponding
+# snake_filter method and it shall be called when you do
+# filter(snake=&#x27;pliskin&#x27;)
+#
+# Ain&#x27;t pretty right now, but its flexible....
+#
+# YourManagerClass(PseudoFieldManager):
+#    def language_filter(value,suffix=None):
+#       return self.filter(Q( {&#x27;primary_language%s&#x27; % (suffix or &#x27;&#x27;) : value })|
+#                Q({&#x27;secondary_language%s % (suffix or &#x27;&#x27;): value}))
+#
+#  will accurately convert filters such as....
+#     * filter(language=&#x27;english&#x27;)
+#     * filter(language__in=[&#x27;english&#x27;,spanish&#x27;])
+#     * filter(language__startswith=&#x27;english&#x27;)  &lt;-- __wtvr
+#     * filter(language=&#x27;aramaic&#x27;,middle_name=&#x27;H.&#x27;) &lt;-- pseudo + non-pseudo
+
+from django.db import models
+from django.core.exceptions import FieldError
+
+class PseudoFieldManager(models.Manager):
+    def filter(self,*args,**kwargs):
+        try:
+            return super(PseudoFieldManager, self).filter(*args,**kwargs)
+        except FieldError,e:
+
+            #
+            # **Dear Django, pass &#x27;field name&#x27; and &#x27;filter name&#x27; in exception args!
+            #
+            # Thanks, -yeago
+
+            import re
+            pattern = re.compile(&quot;Cannot resolve keyword &#x27;([^&#x27;]+)&#x27; into field.*&quot;)
+            matches = pattern.match(e.message)
+            if matches and hasattr(self,&#x27;%s_filter&#x27; % matches.groups()[0]):
+
+                    #Great, so our manager has a foo_filter method to call. Let&#x27;s rock
+
+                    suffix = None # May store __in, __startswith, etc.
+                    field_name = matches.groups()[0]
+                    filter_string = field_name # Might be the same. But might not.
+                    filter_pattern = re.compile(&#x27;^(%s__\w+)$&#x27; % field_name)
+                    for kwarg in kwargs:
+                        kwarg_match = filter_pattern.match(kwarg)
+		        if kwarg_match:
+	    		    filter_string = kwarg
+			    suffix = &#x27;__%s&#x27; % filter_string.split(&quot;__&quot;)[1]
+			    # Great, so they&#x27;re using foo__in=val or something.
+			    # Let&#x27;s get outta here.
+			    break
+
+                    value = kwargs[filter_string]
+                    # Call the errant field with the corresponding foo_filter, 
+                    # Also, carry on the query! Maybe they passed in other kwargs!
+                    # It will call recursively if there&#x27;s another pseudo_field.
+
+                    del kwargs[filter_string]
+                    return getattr(self,&#x27;%s_filter&#x27; % field_name)(value,suffix=suffix).filter(*args,**kwargs)
+        raise
+# Play us out. http://www.youtube.com/watch?v=2tJjNVVwRCY
+</pre>

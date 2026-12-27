@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10550</title>
+<pre>from django.db.models.fields import FieldDoesNotExist
+from django.http import HttpResponse
+import unicodecsv as csv
+
+
+def export_to_csv(description=&#x27;Export selected objects as CSV file&#x27;, filename=&#x27;somefilename&#x27;, fields=None, header=True):
+    def action(modeladmin, request, queryset):
+        response = HttpResponse(content_type=&#x27;text/csv&#x27;)
+        response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=&quot;{filename}.csv&quot;&#x27;.format(
+            filename=filename,
+        )
+        list_display = fields or modeladmin.get_list_display(request)
+        model = modeladmin.model
+        lookup_opts = model._meta
+        writer = csv.writer(response, encoding=&#x27;utf-8&#x27;)
+        if header:
+            row = []
+            for field_name in list_display:
+                try:
+                    field = lookup_opts.get_field(field_name)
+                    row.append(field.name)
+                except FieldDoesNotExist:
+                    if hasattr(modeladmin, field_name):
+                        method = getattr(modeladmin, field_name)
+                    else:
+                        method = getattr(model, field_name)
+                    row.append(getattr(method, &#x27;short_description&#x27;, None))
+            writer.writerow(row)
+        for user in queryset.all():
+            row = []
+            for field_name in list_display:
+                try:
+                    row.append(getattr(user, field_name))
+                except AttributeError:
+                    if hasattr(modeladmin, field_name):
+                        method = getattr(modeladmin, field_name)
+                    else:
+                        method = getattr(model, field_name)
+                    row.append(method(user))
+            writer.writerow(row)
+        return response
+    action.short_description = description
+    return action</pre>

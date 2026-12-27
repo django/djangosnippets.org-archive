@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2314</title>
+<pre>import logging
+import urllib
+
+from decimal import Decimal
+
+from django import template
+from django.conf import settings
+
+register = template.Library()
+log = logging.getLogger(&#x27;store.linkshare_tracking&#x27;)
+
+DEFAULT_MERCHANT_ID = &quot;123&quot;
+PREPARE_LINKSHARE_VALUES = lambda arr: &quot;|&quot;.join([str(vl) for vl, item in arr])
+
+
+@register.simple_tag
+def linkshare_pixeltracker(request, order):
+    &quot;&quot;&quot;Method to generate linkshare pixel tracking code
+    Usage:
+    {% load linkshare_tracking %}
+
+    
+    {% linkshare_pixeltracker request order %}
+    
+    &quot;&quot;&quot;
+    linkshare_host = &#x27;track.linksynergy.com/ep&#x27;
+    merchant_id = getattr(settings, \
+            &#x27;LINKSHARE_MERCHANT_ID&#x27;, DEFAULT_MERCHANT_ID)
+
+    def get_sku_list(order):
+        &quot;&quot;&quot;Get list of SKU of products in order&quot;&quot;&quot;
+        products_sku = []
+        for item in order.orderitem_set.all():
+            products_sku.append((item.product.sku, item))
+            if item.discount:
+                products_sku.append((&#x27;Discount&#x27;, item))
+        return products_sku
+
+    def get_qtt_list(order):
+        &quot;&quot;&quot;Get list of quantities of products in order&quot;&quot;&quot;
+        products_qtt = []
+        for sku, item in get_sku_list(order):
+            if sku.lower() == &#x27;discount&#x27;:
+                continue
+            products_qtt.append((item.quantity.to_integral(), item))
+            if item.discount:
+                products_qtt.append((&#x27;0&#x27;, item))
+        return products_qtt
+
+    def get_amt_list(order):
+        &quot;&quot;&quot;Get list of amounts of all items in order.
+        Note that all prices should be without discounts&quot;&quot;&quot;
+        products_amt = []
+        for sku, item in get_sku_list(order):
+            if sku.lower() == &#x27;discount&#x27;:
+                continue
+
+            total = Decimal(&#x27;100&#x27;) * \
+                    item.product.unit_price * item.quantity
+
+            products_amt.append((total.to_integral(), item))
+            if item.discount:
+                discount = item.discount * Decimal(&#x27;100&#x27;)
+                products_amt.append(\
+                    (&quot;-%s&quot; % str(discount.to_integral()), item))
+
+        return products_amt
+
+    def get_names_list(order):
+        &quot;&quot;&quot;Get list of names of products in order
+        &quot;&quot;&quot;
+        products_nm = []
+        for sku, item in get_sku_list(order):
+            if sku.lower() == &#x27;discount&#x27;:
+                continue
+
+            products_nm.append((item.product.name, item))
+            if item.discount:
+                products_nm.append((&#x27;Discount&#x27;, item))
+
+        return products_nm
+
+    ls_args = {
+    &#x27;mid&#x27;: merchant_id,
+    &#x27;ord&#x27;: order.id,
+    &#x27;skulist&#x27;: PREPARE_LINKSHARE_VALUES(get_sku_list(order)),
+    &#x27;qlist&#x27;: PREPARE_LINKSHARE_VALUES(get_qtt_list(order)),
+    &#x27;amtlist&#x27;: PREPARE_LINKSHARE_VALUES(get_amt_list(order)),
+    &#x27;cur&#x27;: order.currency_code,
+    &#x27;namelist&#x27;: PREPARE_LINKSHARE_VALUES(get_names_list(order)),
+    }
+
+    # get http or secured https prefix
+    proto = &#x27;http&#x27;
+    if request.is_secure():
+        proto = &#x27;https&#x27;
+
+    return &#x27;&lt;img src=&quot;%(proto)s://%(host)s?%(qs)s&quot; /&gt;&#x27; % {
+    &#x27;proto&#x27;: proto,
+    &#x27;host&#x27;: linkshare_host,
+    &#x27;qs&#x27;: urllib.urlencode(ls_args),
+    }
+</pre>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 624</title>
+<pre>from django.conf import settings
+from django.core.cache import cache
+
+class ScopeCacheMiddleware(object):
+    &quot;&quot;&quot; Middleware which adds scoping to all of the
+    cache methods.
+    If settings.CACHE_PREFIX is defined, replace
+    all django.core.cache.cache methods with new
+    methods that automatically prefix the keys
+    appropriately.
+
+    Warning: May not work with psyco!
+    &quot;&quot;&quot;
+    def process_request(self, request):
+        if getattr(settings, &#x27;CACHE_PREFIX&#x27;, False):
+            prefix_cache_object(settings.CACHE_PREFIX, cache)
+        return
+
+def prefix_cache_object(cache_prefix, cache_obj):
+    &quot;&quot;&quot; Prefix the Django cache object (passed in) with the given cache prefix.
+    Example usage:
+    &gt;&gt;&gt; from django.conf import settings
+    &gt;&gt;&gt; from django.core.cache import cache
+    &gt;&gt;&gt; from scoped_caching import prefix_cache_object
+    &gt;&gt;&gt; settings.CACHE_PREFIX
+    &#x27;FOO_&#x27;
+    # Do this once a process (e.g. on import or Middleware)
+    &gt;&gt;&gt; prefix_cache_object(settings.CACHE_PREFIX, cache)
+    &gt;&gt;&gt; cache.set(&quot;pi&quot;, 3.14159)
+    &gt;&gt;&gt; cache.get(&quot;pi&quot;)
+    3.14159
+    &gt;&gt;&gt; cache.get(&quot;pi&quot;, use_global_namespace=True)
+    &gt;&gt;&gt; cache.get(&quot;FOO_pi&quot;, use_global_namespace=True)
+    3.14159
+    &gt;&gt;&gt; cache.set(&quot;FOO_e&quot;, 2.71828, use_global_namespace=True)
+    &gt;&gt;&gt; cache.get(&quot;e&quot;)
+    2.71828
+    &quot;&quot;&quot;
+    if not cache_prefix:
+        return
+
+    cache_class = cache_obj.__class__
+
+    if getattr(cache_class, &#x27;_PREFIXED&#x27;, False):
+        # If we&#x27;re already prefixed, return.
+        return
+
+    def prefix_key(method):
+        def _new_func(self, key, *args, **kwargs):
+            use_global = kwargs.get(&#x27;use_global_namespace&#x27;, False)
+            if &#x27;use_global_namespace&#x27; in kwargs:
+                del kwargs[&#x27;use_global_namespace&#x27;]
+            if use_global:
+                return method(self, key, *args, **kwargs)
+            return method(self, cache_prefix + key,
+                          *args, **kwargs)
+
+        _new_func.__doc__ = method.__doc__
+        _new_func.__name__ = method.__name__
+        return _new_func
+
+    def prefix_many(method):
+        def _new_func(self, keys, *args, **kwargs):
+            use_global = kwargs.get(&#x27;use_global_namespace&#x27;, False)
+            if &#x27;use_global_namespace&#x27; in kwargs:
+                del kwargs[&#x27;use_global_namespace&#x27;]
+            if use_global:
+                return method(self, keys, *args, **kwargs)
+            keys = [cache_prefix + key for key in keys]
+            return method(self, keys, *args, **kwargs)
+
+        _new_func.__doc__ = method.__doc__
+        _new_func.__name__ = method.__name__
+        return _new_func
+
+    cache_class._PREFIXED = True
+    cache_class.get = prefix_key(cache_class.get)
+    cache_class.set = prefix_key(cache_class.set)
+    cache_class.delete = prefix_key(cache_class.delete)
+    cache_class.has_key = prefix_key(cache_class.has_key)
+    cache_class.get_many = prefix_many(cache_class.get_many)
+
+
+</pre>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 613</title>
+<pre># table.py -- tag and filter implementation
+from django import template
+from django.shortcuts import render_to_response
+from django.template.loader import get_template
+
+def reshape( lst, ncols, nrows, horiz=True ):
+    &quot;&quot;&quot;Change shape of list lst (like APL, J, K, NumPy).
+    Return list of lists: ncols x nrows. horiz - is the
+    table direction (horizontal or vertical if horiz is
+    False). Empty cells will be with &#x27;&#x27;
+    &quot;&quot;&quot;
+    if not ncols and not nrows: return lst
+
+    w = ncols or len(lst)/nrows + (1 if len(lst)%nrows else 0)
+    h = nrows or len(lst)/ncols + (1 if len(lst)%ncols else 0)
+    
+    if horiz:
+        flatten = lambda irow, icol: icol + irow*w
+    else:
+        flatten = lambda irow, icol: irow + icol*h
+
+    rows = []
+    for irow in range( h ):
+        col = []
+        for icol in range( w ):
+            iflat = flatten( irow, icol )
+            el = &#x27;&#x27; if iflat &gt;= len(lst) else lst[iflat]
+            col.append( el )
+        rows.append( col )
+
+    return rows
+
+
+register = template.Library()
+
+@register.tag
+def table( parser, token ):
+    &quot;&quot;&quot; Push in context &#x27;table_obj&#x27; object - list of lists, result
+    of reshape function (see it)&quot;&quot;&quot;
+    try:
+        # lst - name of the list in the context, shape is string like &#x27;H:4x?&#x27;|&#x27;V:2x2&#x27;|&#x27;?x3&#x27;
+        # &#x27;H&#x27; - horiz direction, &#x27;V&#x27; - vertical direction, &#x27;?&#x27; - computable size, digit -
+        # fixed size (see reshape function!)
+        tag, lst, shape = token.split_contents()
+    except ValueError:
+        sx = &#x27;tag %r requires two arguments&#x27;%token.contents[0]
+        raise template.TemplateSyntaxError( sx )
+    shape = shape[1:-1].upper() # cut .. from &quot;..&quot;
+    if shape.startswith( &#x27;V:&#x27; ):
+        horiz = False
+        shape = shape[2:]
+    elif shape.startswith( &#x27;H:&#x27; ):
+        horiz = True
+        shape = shape[2:]
+    else:
+        horiz = True
+    w,h = shape.split( &#x27;X&#x27; )
+    w = None if w == &#x27;?&#x27; else int(w)
+    h = None if h == &#x27;?&#x27; else int(h)
+    if not h and not w:
+        raise template.TemplateSyntaxError( &#x27;only one axis may be unknown (?)&#x27; )
+
+    nodes = parser.parse( (&#x27;endtable&#x27;,) )
+    parser.delete_first_token()
+    return TableNode( nodes, lst, w, h, horiz )
+
+class TableNode( template.Node ):
+    def __init__( self, nodes, lst, w, h, horiz ):
+        self.nodes = nodes
+        self.lst = lst
+        self.w = w
+        self.h = h
+        self.horiz = horiz
+    def render( self, context ):
+        # get list from context by it&#x27;s name
+        res = reshape( context[self.lst], self.w, self.h, self.horiz )
+        context.push()
+        context[ &#x27;table_obj&#x27; ] = res
+        txt = self.nodes.render( context )
+        context.pop()
+        return txt
+
+@register.filter
+def flatindex( forloop ):
+    &quot;&quot;&quot;Existed in the nested loops return flat index
+    (index of flat list). For example:
+    like in C N-th dimension array may look like
+    flat array with ONE, flat index. This tag generate
+    this flat index for nested loops in django template (see nested {% for...%})&quot;&quot;&quot;
+    loop = forloop
+    level = 0
+    ret = 0
+    nestedlen = 1
+    while True:
+        if level == 0:
+            ret += loop[&#x27;counter0&#x27;]
+            # length of current level * size of previous levels is
+            # &quot;weight&quot; of ranking level. Ranking level add
+            # nestedlen to flatindex if move by 1 (like hypercube).
+            nestedlen *= loop[&#x27;counter0&#x27;] + loop[&#x27;revcounter0&#x27;] + 1 
+        else:
+            ret += loop[&#x27;counter0&#x27;]*nestedlen
+
+        # go to next-up level
+        parentloop = loop.get(&#x27;parentloop&#x27;, None)
+        if parentloop:
+            loop = parentloop
+        else:
+            break
+        level += 1
+    return ret
+</pre>

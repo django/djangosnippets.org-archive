@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2640</title>
+<pre># Settings.py
+
+# If you set this to False, Django will make some optimizations so as not
+# to load the internationalization machinery.
+USE_I18N = True
+
+gettext = lambda s: s
+LANGUAGES = (
+	(&#x27;nb&#x27;, gettext(&#x27;Norwegian&#x27;)),
+	(&#x27;en&#x27;, gettext(&#x27;English&#x27;))
+)
+
+LANGUAGES_BY_DOMAIN = {
+	# These must match the codes given in LANGUAGES
+	&#x27;no&#x27;  : &#x27;nb&#x27;,
+	&#x27;com&#x27; : &#x27;en&#x27;,
+}
+ 
+DOMAIN_BY_LANGUAGE = {
+	# The reverse of languages by domain, may be a better method for this.
+	&#x27;nb&#x27;  : &#x27;.no&#x27;,
+	&#x27;en&#x27;  : &#x27;.com&#x27;,
+}
+
+MIDDLEWARE_CLASSES = {
+	(...)
+	&#x27;app.middleware.locale.CustomLocaleMiddleware&#x27;,
+	#&#x27;django.middleware.locale.LocaleMiddleware&#x27;,
+	(...)
+}
+
+----------------------------------------------------------------------
+# app.middleware.locale.py
+
+from django.conf import settings
+from django.http import HttpResponseRedirect
+
+class CustomLocaleMiddleware(object):
+   def validate_language(self, request):
+      # On the form: www.fornebuklinikken.no
+      host = request.META[&#x27;HTTP_HOST&#x27;]
+
+      # Creates [&#x27;www&#x27;, &#x27;fornebuklinikken&#x27;, &#x27;no&#x27;]. Gets &#x27;no&#x27;
+      domain = &#x27;&#x27;.join(host.split(&#x27;.&#x27;)[-1:])
+
+      # Lookup which language code to use
+      if domain not in settings.LANGUAGES_BY_DOMAIN:
+		# We add www to the request (this is done in DNS with CNAME, but whatever..)	
+        return HttpResponseRedirect(&#x27;http://www.%s%s&#x27; % (host, request.path))
+	  # Gets lang_code corresponding to the domain
+      lang_code = settings.LANGUAGES_BY_DOMAIN[domain]
+
+      # Set the language
+      translation.activate(lang_code)
+      request.LANGUAGE_CODE = lang_code
+
+    def process_request(self, request):
+      if request.META.has_key(&#x27;HTTP_ACCEPT_LANGUAGE&#x27;):
+		# Totally ignore the browser settings... 
+        del request.META[&#x27;HTTP_ACCEPT_LANGUAGE&#x27;]
+
+      if settings.DEBUG:
+		# If debug is on we don&#x27;t do redirects and we rather use the original
+		# locale.py from django 1.3 which uses sessions.
+        language = translation.get_language_from_request(request)
+        translation.activate(language)
+        request.LANGUAGE_CODE = translation.get_language()
+      else:
+        return self.validate_language(request)
+
+    def process_response(self, request, response):
+      response[&#x27;Content-Language&#x27;] = translation.get_language()
+      translation.deactivate()
+      return response
+---------------------------------------------------------------------------
+# In some view (do the actual language changing)
+def set_language(request):
+    &quot;&quot;&quot; 
+    Redirect to a given url while setting the chosen language in the URL
+
+    Since this view changes how the user will see the rest of the site, it must
+    only be accessed as a POST request. If called as a GET request, it will
+    redirect to the page in the request (the &#x27;next&#x27; parameter) without changing
+    any state.
+    &quot;&quot;&quot;
+    next = request.REQUEST.get(&#x27;next&#x27;, None)
+    if not next:
+        next = request.META.get(&#x27;HTTP_REFERER&#x27;, None)
+    if not next:
+        next = &#x27;/&#x27; 
+    response = HttpResponseRedirect(next)
+    if request.method == &#x27;POST&#x27;:
+        lang_code = request.POST.get(&#x27;language&#x27;, None)
+        if lang_code and check_for_language(lang_code):
+            if settings.DEBUG:
+              if hasattr(request, &#x27;session&#x27;):
+                request.session[&#x27;django_language&#x27;] = lang_code
+              else:
+                response.set_cookie(settings.LANGUAGE_COOKIE_NAME, lang_code)
+            else:
+              # Return the URL without domain
+              base_url = &#x27;.&#x27;.join(request.META[&#x27;HTTP_HOST&#x27;].split(&#x27;.&#x27;)[:-1])
+
+              # Get the domain from settings based on lang_code
+              domain = settings.DOMAIN_BY_LANGUAGE[lang_code]
+    
+              # Return the base_url + domain + reffering URL (needs http:// in order to do the redirect)
+              response = HttpResponseRedirect(&#x27;http://&#x27; + base_url + domain + next)
+    return response
+</pre>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1701</title>
+<pre>from functools import wraps
+
+def with_as(f):
+    &quot;&quot;&quot;
+    Decorator enabling a simple template tag to support &quot;as my_var&quot;
+    syntax. When an as varible specified the result is added to the
+    context under the variable name.
+
+    example:
+        @with_as
+        def do_current_time(parser, token):
+            ...
+            return a_node
+
+        {% current_time %}
+
+        {% current_time as time %}
+        {{ time }}
+    &quot;&quot;&quot;
+    @wraps(f)
+    def new_f(parser, token):
+        contents = token.split_contents()
+
+        if len(contents) &lt; 3 or contents[-2] != &#x27;as&#x27;:
+            return f(parser, token)
+
+        as_var = contents[-1]
+        # Remove &#x27;as var_name&#x27; part from token
+        token.contents =  &#x27; &#x27;.join(contents[:-2])
+        node = f(parser, token)
+        patch_node(node, as_var)
+        return node
+    return new_f
+
+def patch_node(node, as_var):
+    &quot;&quot;&quot;
+    Patch the render method of node to silently update the context.
+    &quot;&quot;&quot;
+    node._old_render = node.render
+
+    # We patch a bound method, so self is not required
+    @wraps(node._old_render)
+    def new_render(context):
+        context[as_var] = node._old_render(context)
+        return &#x27;&#x27;
+    
+    node.render = new_render
+</pre>

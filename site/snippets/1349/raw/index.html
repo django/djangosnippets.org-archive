@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1349</title>
+<pre>from django import template
+from django.utils.safestring import mark_safe
+import random
+import re
+
+&quot;&quot;&quot;
+Example Usage in the template:
+
+&lt;p&gt;{{ email|hide_email }}&lt;br /&gt;
+{{ email|hide_email:&quot;Contact Me&quot; }}&lt;br /&gt;
+{% hide_email &quot;name@example.com&quot; %}&lt;br /&gt;
+{% hide_email &quot;name@example.com&quot; &quot;John Smith&quot; %}&lt;/p&gt;
+
+{{ text_block|hide_all_emails|safe }}
+
+All hidden emails are rendered as a hyperlink that is protected by
+javascript and an email and name that are encoded randomly using a
+hex digit or a decimal digit for each character.
+
+Example of how a protected email is rendered:
+ 
+&lt;noscript&gt;(Javascript must be enabled to see this e-mail address)&lt;/noscript&gt;
+&lt;script type=&quot;text/javascript&quot;&gt;// &lt;![CDATA[
+	document.write(&#x27;&lt;a href=&quot;mai&#x27;+&#x27;lto:&amp;#106;&amp;#x6f;&amp;#x68;&amp;#x6e;&amp;#x40;&amp;#101;&amp;#120;&amp;#97;&amp;#109;&amp;#x70;&amp;#108;&amp;#x65;&amp;#46;&amp;#x63;&amp;#111;&amp;#109;&quot;&gt;&amp;#74;&amp;#111;&amp;#104;&amp;#110;&amp;#x20;&amp;#83;&amp;#x6d;&amp;#x69;&amp;#x74;&amp;#104;&lt;/a&gt;&#x27;)
+// ]]&gt;&lt;/script&gt;
+&quot;&quot;&quot;
+
+# snagged this function from http://www.djangosnippets.org/snippets/216/
+def encode_string(value):
+	&quot;&quot;&quot;
+	Encode a string into it&#x27;s equivalent html entity.
+	
+	The tag will randomly choose to represent the character as a hex digit or
+	decimal digit.
+	&quot;&quot;&quot;
+	
+	e_string = &quot;&quot; 
+	for a in value:
+		type = random.randint(0,1)
+		if type:
+			en = &quot;&amp;#x%x;&quot; % ord(a)
+		else:
+			en = &quot;&amp;#%d;&quot; % ord(a)
+		e_string += en 
+	return e_string
+
+
+def HideEmail(email, name=None):
+	
+	name        = name or email
+	mailto_link = u&#x27;&lt;a href=&quot;mai\&#x27;+\&#x27;lto:%s&quot;&gt;%s&lt;/a&gt;&#x27; % (encode_string(email), encode_string(name))
+
+	return u&quot;\n&lt;noscript&gt;(Javascript must be enabled to see this e-mail address)&lt;/noscript&gt;\n&quot; \
+	       +&#x27;&lt;script type=&quot;text/javascript&quot;&gt;// &lt;![CDATA[&#x27;+&quot;\n \
+	       \tdocument.write(&#x27;%s&#x27;)\n \
+	       \t// ]]&gt;&lt;/script&gt;\n&quot; % (mailto_link)
+
+
+class HideEmailNode(template.Node):
+
+	def __init__(self, email, name):
+		self.name = template.Variable(name)
+		self.email = template.Variable(email)
+	
+	def render(self, context):
+		name = self.name.resolve(context)
+		email = self.email.resolve(context)
+		return HideEmail(email, name)
+
+
+def do_hide_email(parser, token):
+
+	try:
+		
+		format_string = token.split_contents()
+		
+		# if just an email is provided then use the email address as the name
+		if len(format_string) == 2:
+			format_string.append(format_string[1])
+					
+	except:
+		raise template.TemplateSyntaxError, &quot;&#x27;%r&#x27; tag requires at least an email address or an email address and a person&#x27;s name ({% hide_email user@example.com %} or {% hide_email \&quot;user@example.com\&quot; \&quot;John Smith\&quot; %})&quot; % token.contents.split()[0]
+		
+	return HideEmailNode(format_string[1], format_string[2])
+
+
+def hide_email_filter(email, name=None):
+	
+	name  = name or email
+	value = HideEmail(email, name)
+	return mark_safe(value)
+
+
+def hide_all_emails_filter(value):
+	
+	# hide mailto links
+	def mailto_hide_callback(matchobj):
+		return HideEmail(matchobj.group(1), matchobj.group(2))
+
+	pattern = &#x27;&lt;a href=&quot;mailto:([\.\w-]+@[\w-]+\.[\w-]+)&quot;&gt;([^&lt;]+)&lt;/a&gt;&#x27;
+	value = re.sub(pattern, mailto_hide_callback, value)
+	
+	# hyperlink emails and hide them
+	def hide_email_callback(matchobj):
+		return HideEmail(matchobj.group(0), matchobj.group(0))
+
+	pattern = &quot;([\.\w-]+@[\w-]+\.[\w-]+)&quot;
+	value = re.sub(pattern, hide_email_callback, value)
+	
+	return mark_safe(value)
+
+
+register = template.Library()
+register.tag(&#x27;hide_email&#x27;, do_hide_email)
+register.filter(&#x27;hide_email&#x27;, hide_email_filter)
+register.filter(&#x27;hide_all_emails&#x27;, hide_all_emails_filter)</pre>

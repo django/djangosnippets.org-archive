@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1927</title>
+<pre># in util/models.py or wherever
+
+import fields
+from django.contrib.admin import options, widgets
+from django.db.models.fields import CharField
+
+class RedirectedURLField(CharField):
+    def __init__(self, verbose_name=None, name=None, **kwargs):
+        kwargs[&#x27;max_length&#x27;] = kwargs.get(&#x27;max_length&#x27;, 200)
+        CharField.__init__(self, verbose_name, name, **kwargs)
+
+    def formfield(self, **kwargs):
+        defaults = {&#x27;form_class&#x27;: fields.RedirectedURLField}
+        defaults.update(kwargs)
+        return super(RedirectedURLField, self).formfield(**defaults)
+
+options.FORMFIELD_FOR_DBFIELD_DEFAULTS[RedirectedURLField] = {&#x27;widget&#x27;: widgets.AdminURLFieldWidget}
+
+# in util/fields.py or wherever
+
+import urllib2
+import urlparse
+
+from django.forms.fields import url_re, RegexField, URL_VALIDATOR_USER_AGENT
+from django.utils.translation import ugettext_lazy as _
+
+class RedirectedURLField(RegexField):
+    default_error_messages = {
+        &#x27;invalid&#x27;: _(u&#x27;Enter a valid URL.&#x27;),
+        &#x27;invalid_link&#x27;: _(u&#x27;This URL appears to be a broken link.&#x27;),
+    }
+
+    # http://www.diveintopython.org/http_web_services/redirects.html                                                                                                       
+    class RedirectHandler(urllib2.HTTPRedirectHandler):
+        def http_error_301(self, req, fp, code, msg, headers):
+            result = urllib2.HTTPRedirectHandler.http_error_301(self, req,
+                                                 fp, code, msg, headers)
+            result.status = code
+            return result
+
+    def __init__(self, max_length=None, min_length=None,
+            validator_user_agent=URL_VALIDATOR_USER_AGENT, *args, **kwargs):
+        super(RedirectedURLField, self).__init__(url_re, max_length, min_length,
+                                                 *args, **kwargs)
+        self.user_agent = validator_user_agent
+
+    def clean(self, value):
+        # If no URL scheme given, assume http://                                                                                                                           
+        if value and &#x27;://&#x27; not in value:
+            value = u&#x27;http://%s&#x27; % value
+        # If no URL path given, assume /                                                                                                                                   
+        if value and not urlparse.urlsplit(value)[2]:
+            value += &#x27;/&#x27;
+        value = super(RedirectedURLField, self).clean(value)
+        if value == u&#x27;&#x27;:
+            return value
+        headers = {
+            &quot;Accept&quot;: &quot;text/xml,application/xml,application/xhtml+xml,text/html;q=0.9,text/plain;q=0.8,image/png,*/*;q=0.5&quot;,
+            &quot;Accept-Language&quot;: &quot;en-us,en;q=0.5&quot;,
+            &quot;Accept-Charset&quot;: &quot;ISO-8859-1,utf-8;q=0.7,*;q=0.7&quot;,
+            &quot;Connection&quot;: &quot;close&quot;,
+            &quot;User-Agent&quot;: self.user_agent,
+        }
+        opener = urllib2.build_opener(self.RedirectHandler())
+        try:
+            request = urllib2.Request(value, None, headers)
+            response = opener.open(request)
+            if 301 == getattr(response, &#x27;status&#x27;, None):
+                value = response.geturl()
+        except ValueError:
+            raise ValidationError(self.error_messages[&#x27;invalid&#x27;])
+        except: # urllib2.URLError, httplib.InvalidURL, etc.                                                                                                               
+            raise ValidationError(self.error_messages[&#x27;invalid_link&#x27;])
+        return value
+</pre>

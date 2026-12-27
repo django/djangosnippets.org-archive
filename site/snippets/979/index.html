@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: SOAP views with on-demand WSDL generation</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>SOAP views with on-demand WSDL generation</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">SOAP views with on-demand WSDL generation</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/chewie/">chewie</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 14, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/soap/">soap</a> <a href="/tags/soaplib/">soaplib</a> <a href="/tags/wsdl/">wsdl</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>4 (after 4 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/979/download.txt" download="979.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/979/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Optio's <a href="http://trac.optio.webfactional.com/wiki/soaplib">soaplib</a> makes it really straightforward to write SOAP web service views by using a decorator to specify types. Plus it's the only Python library, as of today, which is able to generate WSDL documents for your web service.</p>
+<p>You can test it with a soaplib client:</p>
+<pre><code>&gt;&gt;&gt; from soaplib.client import make_service_client
+&gt;&gt;&gt; from foo.views import HelloWorldService
+&gt;&gt;&gt; client = make_service_client('http://localhost:8000/hello_world/', HelloWorldService())
+&gt;&gt;&gt; client.say_hello('John', 2)
+['Hello, John', 'Hello, John']
+</code></pre>
+<p>And get an WSDL document:</p>
+<pre><code>&gt;&gt;&gt; client.server.wsdl('')
+'&lt;?xml version=\'1.0\' encoding=\'utf-8\' ?&gt;&lt;definitions name="HelloWorldService"
+
+...
+
+&lt;/definitions&gt;'
+</code></pre></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># soaplib_handler.py</span>
+
+<span class="kn">from</span> <span class="nn">soaplib.wsgi_soap</span> <span class="kn">import</span> <span class="n">SimpleWSGISoapApp</span>
+<span class="kn">from</span> <span class="nn">soaplib.service</span> <span class="kn">import</span> <span class="n">soapmethod</span>
+<span class="kn">from</span> <span class="nn">soaplib.serializers</span> <span class="kn">import</span> <span class="n">primitive</span> <span class="k">as</span> <span class="n">soap_types</span>
+
+<span class="kn">from</span> <span class="nn">django.http</span> <span class="kn">import</span> <span class="n">HttpResponse</span>
+
+
+<span class="k">class</span> <span class="nc">DjangoSoapApp</span><span class="p">(</span><span class="n">SimpleWSGISoapApp</span><span class="p">):</span>
+
+    <span class="k">def</span> <span class="nf">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="n">django_response</span> <span class="o">=</span> <span class="n">HttpResponse</span><span class="p">()</span>
+        <span class="k">def</span> <span class="nf">start_response</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="n">headers</span><span class="p">):</span>
+            <span class="n">status</span><span class="p">,</span> <span class="n">reason</span> <span class="o">=</span> <span class="n">status</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&#39; &#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="n">django_response</span><span class="o">.</span><span class="n">status_code</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">status</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">header</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">headers</span><span class="p">:</span>
+                <span class="n">django_response</span><span class="p">[</span><span class="n">header</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="nb">super</span><span class="p">(</span><span class="n">SimpleWSGISoapApp</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__call__</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">,</span> <span class="n">start_response</span><span class="p">)</span>
+        <span class="n">django_response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">django_response</span>
+
+
+<span class="c"># views.py - sample view</span>
+
+<span class="kn">from</span> <span class="nn">soaplib_handler</span> <span class="kn">import</span> <span class="n">DjangoSoapApp</span><span class="p">,</span> <span class="n">soapmethod</span><span class="p">,</span> <span class="n">soap_types</span>
+
+
+<span class="k">class</span> <span class="nc">HelloWorldService</span><span class="p">(</span><span class="n">DjangoSoapApp</span><span class="p">):</span>
+
+    <span class="n">__tns__</span> <span class="o">=</span> <span class="s">&#39;http://my.namespace.org/soap/&#39;</span>
+
+    <span class="nd">@soapmethod</span><span class="p">(</span><span class="n">soap_types</span><span class="o">.</span><span class="n">String</span><span class="p">,</span> <span class="n">soap_types</span><span class="o">.</span><span class="n">Integer</span><span class="p">,</span> <span class="n">_returns</span><span class="o">=</span><span class="n">soap_types</span><span class="o">.</span><span class="n">Array</span><span class="p">(</span><span class="n">soap_types</span><span class="o">.</span><span class="n">String</span><span class="p">))</span>
+    <span class="k">def</span> <span class="nf">say_hello</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">times</span><span class="p">):</span>
+        <span class="n">results</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">times</span><span class="p">):</span>
+            <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&#39;Hello, </span><span class="si">%s</span><span class="s">&#39;</span><span class="o">%</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">results</span>
+
+<span class="n">hello_world_service</span> <span class="o">=</span> <span class="n">HelloWorldService</span><span class="p">()</span>
+
+
+<span class="c"># urls.py</span>
+
+<span class="n">urlpatterns</span> <span class="o">=</span> <span class="n">patterns</span><span class="p">(</span>
+    <span class="s">&#39;&#39;</span><span class="p">,</span>
+    <span class="p">(</span><span class="s">r&#39;^hello_world/&#39;</span><span class="p">,</span> <span class="s">&#39;foo.views.hello_world_service&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">r&#39;^hello_world/service.wsdl&#39;</span><span class="p">,</span> <span class="s">&#39;foo.views.hello_world_service&#39;</span><span class="p">),</span>
+<span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1201" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/adamlofts/">adamlofts</a> (on August 15, 2008):</dt>
+          <dd class="px-2 pt-2"><p>This is a great example. Thanks!</p>
+          <p class="px-2"><a href="#c1201">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1208" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/csar/">csar</a> (on August 15, 2008):</dt>
+          <dd class="px-2 pt-2"><p>This doesn't work for me because of problems with wsgi.input - have you actually successfully run this? The server just hangs for me trying to read the request from the client. I really wish it would work cause it's such a simple way of structuring this and soaplib looked pretty nice.</p>
+          <p class="px-2"><a href="#c1208">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1221" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/adamlofts/">adamlofts</a> (on August 20, 2008):</dt>
+          <dd class="px-2 pt-2"><p>I've just started to use this (it works). I have 2 comments:</p>
+<ol>
+<li>
+<p>When you use super() you usually pass the class you are in (not the base class).</p>
+</li>
+<li>
+<p>To automatically follow Django model relationships I have written a little <code>SoapDjangoArray</code> type; which will follow a reverse foreign key or m2m relationship:</p>
+</li>
+</ol>
+<p>``
+class SoapDjangoArray(soap_types.Array):</p>
+<pre><code>def to_xml(self, values, name='retval'):
+    return soap_types.Array.to_xml(self, values.all(), name)``
+</code></pre>
+          <p class="px-2"><a href="#c1221">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1653" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/emilianoheyns/">emilianoheyns</a> (on February 12, 2009):</dt>
+          <dd class="px-2 pt-2"><p>@csar: I'm having the same problem. Do you have a solution yet?</p>
+          <p class="px-2"><a href="#c1653">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1655" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/emilianoheyns/">emilianoheyns</a> (on February 12, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Got it: change soaplib_handler into:</p>
+<h1>soaplib_handler.py</h1>
+<p>from soaplib.wsgi_soap import SimpleWSGISoapApp
+from soaplib.service import soapmethod
+from soaplib.serializers import primitive as soap_types
+import StringIO</p>
+<p>from django.http import HttpResponse</p>
+<p>class DumbStringIO(StringIO.StringIO):
+    def read(self, n):
+        return self.getvalue()</p>
+<p>class DjangoSoapApp(SimpleWSGISoapApp):</p>
+<pre><code>def __call__(self, request):
+
+    django_response = HttpResponse()
+    def start_response(status, headers):
+        status, reason = status.split(' ', 1)
+        django_response.status_code = int(status)
+        for header, value in headers:
+            django_response[header] = value
+
+    environ = request.META.copy()
+    body = ''.join(['%s=%s' % v for v in request.POST.items()])
+    environ['CONTENT_LENGTH'] = len(body)
+    environ['wsgi.input'] = DumbStringIO(body)
+    environ['wsgi.multithread'] = False
+
+    response = super(DjangoSoapApp, self).__call__(environ, start_response)
+
+    django_response.content = "\n".join(response)
+
+    return django_response
+</code></pre>
+          <p class="px-2"><a href="#c1655">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1971" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/zdmytriv/">zdmytriv</a> (on June 18, 2009):</dt>
+          <dd class="px-2 pt-2"><p>It also hangs for me also,</p>
+<p>emilianoheyns's patch works fine.</p>
+<p>Thanks</p>
+          <p class="px-2"><a href="#c1971">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2371" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/lid/">lid</a> (on January 7, 2010):</dt>
+          <dd class="px-2 pt-2"><p>The snippet works very well, the only problem I have is that the reply has no namespace defined :S</p>
+          <p class="px-2"><a href="#c2371">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3131" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/inuwashi/">inuwashi</a> (on July 9, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Just FYI the WSDL issue in soaplib v0.8.1 is fixed in the trunk so emilianoheyns version of soaplib_handler works like a charm.</p>
+          <p class="px-2"><a href="#c3131">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3372" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/jonasvp/">jonasvp</a> (on November 16, 2010):</dt>
+          <dd class="px-2 pt-2"><p>emilianoheyns patch saved me... one hint: instead of </p>
+<pre><code>body = ''.join(['%s=%s' % v for v in request.POST.items()])
+</code></pre>
+<p>you can simply use</p>
+<pre><code>body = request.raw_post_data
+</code></pre>
+          <p class="px-2"><a href="#c3372">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3460" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/johngar/">johngar</a> (on January 7, 2011):</dt>
+          <dd class="px-2 pt-2"><p>ealekseev I also got 403 forbidden.</p>
+<p>I fixed it by turning off the CSRF middleware in the Django settings file.</p>
+          <p class="px-2"><a href="#c3460">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3620" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Sharpek/">Sharpek</a> (on May 9, 2011):</dt>
+          <dd class="px-2 pt-2"><p>Hi,</p>
+<p>To avoid CSRF Error just add:</p>
+<p>@csrf_exempt
+class HelloWorldService(DjangoSoapApp):</p>
+          <p class="px-2"><a href="#c3620">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3988" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/hbansal/">hbansal</a> (on November 2, 2011):</dt>
+          <dd class="px-2 pt-2"><p>soapui is throwing </p>
+<p>&lt;s0:Fault&gt;say_helloFault&lt;/s0:faultcode&gt;
+         &lt;s0:faultstring&gt;'say_hello'&lt;/s0:faultstring&gt;
+         &lt;s0:detail&gt;&lt;/s0:detail&gt;
+&lt;/s0:Fault&gt;</p>
+<p>whenever I try to invoke say_hello service, however it works well with suds client.</p>
+          <p class="px-2"><a href="#c3988">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4509" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/miltonlab/">miltonlab</a> (on June 12, 2012):</dt>
+          <dd class="px-2 pt-2"><p>@csrf_exempt really work
+at soaplib 0.8.1 it work too</p>
+          <p class="px-2"><a href="#c4509">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4525" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/JeffSilverman/">JeffSilverman</a> (on June 22, 2012):</dt>
+          <dd class="px-2 pt-2"><p>I have tried to get this snippet to work to no avail.  Coded as is.  I get a 405 from the web server.  What I have left out?</p>
+          <p class="px-2"><a href="#c4525">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4526" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/JeffSilverman/">JeffSilverman</a> (on June 22, 2012):</dt>
+          <dd class="px-2 pt-2"><p>In the disection of the 405, the message indiates that the GET is not allowed, but POST is.</p>
+          <p class="px-2"><a href="#c4526">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

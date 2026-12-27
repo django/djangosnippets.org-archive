@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1460</title>
+<pre>SAMPLE USAGE:
+
+{% load handytags %}
+{% outliner &#x27;generic_section.html&#x27; companies sectionizers %}
+    	&lt;ul&gt;
+        {% for company in objs %}
+            &lt;li&gt;{{ company.description|safe }}&lt;/li&gt;
+        {% endfor %}
+        &lt;/ul&gt;
+{% endoutliner %}			   
+
+generic_section.html:
+
+{% for section in sections %}
+	&lt;div class=&quot;depth{{ section.depth }}&quot;&gt;
+	    &lt;h{{ section.depth }} class=&quot;{{ sectionizer.css_class }}&quot; id=&quot;header{{section.outline_level}}&quot;&gt;
+	    	{{ section.key }}
+	    &lt;/h{{ section.depth }}&gt;
+	    &lt;div id=&quot;outline{{section.outline_level}}&quot;&gt;
+	    	{{ section.html }}
+	    &lt;/div&gt;
+	&lt;/div&gt;
+{% endfor %}
+
+calling view:
+
+        city_method = lambda company: company.city
+        type_method = lambda company: company.get_membership().type.name
+        sectionizer_dct = {
+            &#x27;by_type&#x27;:
+                {
+                    &#x27;key_method&#x27;: type_method,
+                    &#x27;css_class&#x27;: &#x27;company_type&#x27;,
+                },
+            &#x27;by_city&#x27;:
+                {
+                    &#x27;key_method&#x27;: city_method,
+                    &#x27;css_class&#x27;: &#x27;company_city&#x27;,
+                },
+            }
+        desired_keys = [&#x27;by_city&#x27;, &#x27;by_type&#x27;] # can dynamically set the order
+        sectionizers = [sectionizer_dct[k] for k in desired_keys]
+        context[&#x27;companies&#x27;] = Company.objects
+        context[&#x27;sectionizers&#x27;] = sectionizers
+    return render_with_request(...)
+
+
+IMPLEMENTATION:
+
+class OutlinerNode(Node):
+    def __init__(self, nodelist, sectionizer_node, results, sectionizers):
+        self.nodelist = nodelist
+        self.sectionizer_node = sectionizer_node
+        self.results = results
+        self.sectionizers = sectionizers
+    
+    def render(self, context):
+        queryset = self.results.resolve(context)
+        sectionizers = self.sectionizers.resolve(context)
+        
+        def render_one_section(objs, outline_level):
+            # expand current context?
+            new_context = Context({
+                    &#x27;objs&#x27;: objs,
+                    &#x27;outline_level&#x27;: outline_level,
+                })
+            return self.nodelist.render(new_context)
+        
+        inner_method = render_one_section
+
+        # we are building up decorators from the inside out, popping off
+        # the end of the list
+        while len(sectionizers):
+            sectionizer = sectionizers.pop()
+            inner_method = self.section_decorator(sectionizer, inner_method)
+        # this call in turns works from the outside in
+        return inner_method(queryset, &#x27;&#x27;)
+    
+    def section_decorator(self, sectionizer, inner_method):
+        # It is intentional not to inline this method...otherwise you
+        # deal with all kinds of scope issues with closures.
+        def render(objs, outline_level):
+            return self.generic_build_sections(objs, outline_level, sectionizer, inner_method)
+        return render
+    
+    def generic_build_sections(self, results, outline_level, sectionizer, inner_render):
+        try:
+            key_method = sectionizer[&#x27;key_method&#x27;]
+        except:
+            key_method = sectionizer.key_method
+        results = list(results)
+        results.sort(key=key_method)
+        sections = [] 
+        i = 0
+        prefix = outline_level
+        if outline_level:
+            prefix += &#x27;_&#x27;
+        depth = len(prefix.split(&#x27;_&#x27;))
+        for key, objs in groupby(results, key_method):
+            i += 1 # human numbering for Outline
+            outline_level = prefix + str(i)
+            sections.append({
+                &#x27;key&#x27;: key,
+                &#x27;html&#x27;: inner_render(objs, outline_level),
+                &#x27;outline_level&#x27;: outline_level,
+                &#x27;depth&#x27;: depth,
+                })
+        context = Context({
+            &#x27;sections&#x27;: sections,
+            &#x27;sectionizer&#x27;: sectionizer,
+            })
+        return self.sectionizer_node.render(context)
+ 
+
+@register.tag
+def outliner(parser, token):
+    nodelist = parser.parse((&#x27;endoutliner&#x27;,))
+    parser.delete_first_token()
+    bits = token.split_contents()
+    if len(bits) != 4:
+        raise TemplateSyntaxError, &quot;%r tag takes three arguments&quot; % bits[0]
+    path, results_var, sectionizers_var = bits[1:]
+    if path[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;) and path[-1] == path[0]:
+        sectionizer_node = ConstantIncludeNode(path[1:-1])
+    else:
+        sectionizer_node = IncludeNode(bits[1])
+    return OutlinerNode(nodelist, sectionizer_node, Variable(results_var), Variable(sectionizers_var))
+
+
+
+</pre>

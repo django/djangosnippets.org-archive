@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1517</title>
+<pre># -*- coding: utf-8 -*-
+from django.template import Node, Library, TemplateSyntaxError, VariableDoesNotExist
+from django.core.urlresolvers import reverse, resolve
+from django.template.defaulttags import URLNode
+from django.contrib.auth.decorators import user_passes_test
+
+register = Library()
+
+class LinkAllowedNode(Node):
+    def __init__(self, url, name, permission):
+        self.url = url
+        self.permission = permission
+        self.name = name
+
+
+    def render(self, context):
+        request = context[&#x27;request&#x27;]
+        url = self.url.resolve(context)
+
+        if self.permission and not request.user.has_perm(self.permission.resolve(context)):
+            return &#x27;&#x27;
+
+        import re
+        pattern = &quot;^%s$&quot; % url
+
+        if re.search(pattern, request.path):
+            return &#x27;&lt;li&gt;&lt;a href=&quot;%s&quot; title=&quot;%s&quot; class=&quot;active&quot;&gt;%s&lt;/a&gt;&lt;/li&gt;&#x27; % (url,self.name.resolve(context),self.name.resolve(context))
+        return &#x27;&lt;li&gt;&lt;a href=&quot;%s&quot; title=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/li&gt;&#x27; % (url,self.name.resolve(context),self.name.resolve(context))
+
+
+def get_link_if_allowed(parser, token):
+
+    bits = token.contents.split()
+    if len(bits) == 3:
+        permission = &#x27;&#x27;
+    elif len(bits) &lt; 3 or len(bits) &gt; 5:
+        raise TemplateSyntaxError, &quot;get_link_if_permssions tag takes two or three arguments {% get_link_if_allowed url title permission %}&quot;
+    else:
+        permission = parser.compile_filter(bits[3])
+
+    return LinkAllowedNode(parser.compile_filter(bits[1]),parser.compile_filter(bits[2]),permission)
+
+get_link_if_allowed = register.tag(get_link_if_allowed)</pre>

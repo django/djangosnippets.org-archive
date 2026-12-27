@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 943</title>
+<pre>import os
+import mimetypes
+from django.conf import settings
+from django.shortcuts import Http404
+from django.http import HttpResponse
+
+def serve_apps(request, appname, path):
+    &quot;&quot;&quot;
+    Serve static files from media folders in all installed apps
+
+    To use put a URL pattern such as:
+        (r&#x27;^media/(?P&lt;appname&gt;\w+)/(?P&lt;path&gt;.+)$&#x27;, &#x27;media.serve_apps&#x27;)
+
+    Then the media in my_installed_app/media will be available at the url media/my_installed_app
+
+    This view is intended for development purposes only and you should properly configure your
+    webserver to serve media in production use.
+    &quot;&quot;&quot;
+    for app in settings.INSTALLED_APPS:
+        # Split of the last part of the app name; e.g. &#x27;django.contrib.admin&#x27; -&gt; &#x27;admin&#x27;
+        app_short_name = app.rpartition(&#x27;.&#x27;)[2]
+        if app_short_name == appname:
+            # Work out the directory in which this module resides
+            mod = __import__(app)
+            moddir = os.path.dirname(mod.__file__)
+            
+            abspath = os.path.join(moddir, &#x27;media&#x27;, path)
+            if not os.path.exists(abspath):
+                raise Http404(&quot;Could not find media &#x27;%s&#x27; for app &#x27;%s&#x27; at location &#x27;%s&#x27;&quot; % (path, appname, abspath))
+            if not os.path.isfile(abspath):
+                raise Http404(&quot;Media &#x27;%s&#x27; at &#x27;%s&#x27; is not a file&quot; % (path, abspath))
+            
+            # Return the file as a response guessing the mimetype
+            mimetype = mimetypes.guess_type(abspath)[0] or &#x27;application/octet-stream&#x27;
+            contents = open(abspath, &#x27;rb&#x27;).read()
+            response = HttpResponse(contents, mimetype=mimetype)
+            response[&quot;Content-Length&quot;] = len(contents)
+            return response
+
+    raise Http404(&quot;Could not find app of name &#x27;%s&#x27;&quot; % (appname,))
+</pre>

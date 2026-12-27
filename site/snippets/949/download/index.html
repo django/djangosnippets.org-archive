@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 949</title>
+<pre>from django.db.models import ImageField, FileField, signals
+from django.conf import settings
+from distutils.dir_util import mkpath
+import shutil, os, glob, re
+
+class CustomImageField(ImageField):
+    &quot;&quot;&quot;Allows model instance to specify upload_to dynamically.
+
+    Model class should have a method like:
+
+        def get_upload_to(self, attname):
+            return &#x27;path/to/%d&#x27; % self.id
+
+    PLEASE NOTE:
+        This should be pointless once fs-refactor lands.
+        See the following page for updates:
+
+         http://code.djangoproject.com/ticket/5361
+
+    Based closely on: http://scottbarnham.com/blog/2007/07/31/uploading-images-to-a-dynamic-path-with-django/
+    Later updated for newforms-admin by jamstooks: http://pandemoniumillusion.wordpress.com/2008/08/06/django-imagefield-and-filefield-dynamic-upload-path-in-newforms-admin/
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        if not &#x27;upload_to&#x27; in kwargs:
+            kwargs[&#x27;upload_to&#x27;] = &#x27;tmp&#x27;
+        self.use_key = kwargs.get(&#x27;use_key&#x27;, False)
+        if &#x27;use_key&#x27; in kwargs:
+            del(kwargs[&#x27;use_key&#x27;])
+        super(CustomImageField, self).__init__(*args, **kwargs)
+
+    def contribute_to_class(self, cls, name):
+        &quot;&quot;&quot;Hook up events so we can access the instance.&quot;&quot;&quot;
+        super(CustomImageField, self).contribute_to_class(cls, name)
+        signals.post_save.connect(self._move_image, sender=cls)
+
+    def _move_image(self, instance=None, **kwargs):
+        &quot;&quot;&quot;
+            Function to move the temporarily uploaded image to a more suitable directory
+            using the model&#x27;s get_upload_to() method.
+        &quot;&quot;&quot;
+        if hasattr(instance, &#x27;get_upload_to&#x27;):
+            src = getattr(instance, self.attname)
+            if src:
+                m = re.match(r&quot;%s/(.*)&quot; % self.upload_to, src)
+                if m:
+                    if self.use_key:
+                        dst = &quot;%s%d_%s&quot; % (
+                          instance.get_upload_to(self.attname), 
+                          instance.id, 
+                          m.groups()[0]
+                        )
+                    else:
+                        dst = &quot;%s%s&quot; % (
+                          instance.get_upload_to(self.attname), 
+                          m.groups()[0]
+                        )
+                    basedir = os.path.join(
+                      settings.MEDIA_ROOT, 
+                      os.path.dirname(dst)
+                    )
+                    fromdir = os.path.join(
+                      settings.MEDIA_ROOT, 
+                      src
+                    )
+                    mkpath(basedir)
+                    shutil.move(fromdir, 
+                      os.path.join(basedir, 
+                                   m.groups()[0])
+                    )
+                    setattr(instance, self.attname, dst)
+                    instance.save()
+
+    def db_type(self):
+        &quot;&quot;&quot;Required by Django for ORM.&quot;&quot;&quot;
+        return &#x27;varchar(200)&#x27;</pre>

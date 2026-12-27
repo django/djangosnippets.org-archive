@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1753</title>
+<pre># -*- coding: UTF-8 -*-
+from django.template import Library, Node ,TemplateSyntaxError
+from django.db.models import get_model
+import re
+from datetime import datetime
+
+register = Library()
+
+class GetItemsNode(Node):
+    def __init__(self, model, num, by, varname):
+        self.num, self.varname = num, varname
+        self.model = get_model(*model.split(&#x27;.&#x27;))
+        self.by = by
+
+    def render(self, context):
+        if hasattr(self.model, &#x27;publicmgr&#x27;) and not context[&#x27;user&#x27;].is_authenticated():
+            context[self.varname] = self.model.publicmgr.all().order_by(self.by)[:self.num]
+            context[self.model.__name__.lower()+&#x27;_count&#x27;]= self.model.publicmgr.count()
+        
+        else:
+            context[self.varname] = self.model.objects.all().order_by(self.by)[:self.num]
+            context[self.model.__name__.lower()+&#x27;_count&#x27;] = self.model.objects.count()   
+
+        return  &#x27;&#x27;
+        
+        
+def get_sorted_items(parser, token):
+    bits = token.contents.split()
+    if len(bits) != 7:
+        raise TemplateSyntaxError, &quot;get_sorted_items tag takes exactly 6 arguments&quot;
+    if bits[3] != &#x27;by&#x27;:
+        raise TemplateSyntaxError, &quot;third argument to get_sorted_items tag must be &#x27;by&#x27;&quot;
+    if bits[5] != &#x27;as&#x27;:
+        raise TemplateSyntaxError, &quot;fivth argument to get_sorted_items tag must be &#x27;as&#x27;&quot;
+    return GetItemsNode(bits[1], bits[2],bits[4], bits[6])
+    
+get_sorted_items = register.tag(get_sorted_items)
+
+
+       &lt;ul id=&quot;right_column&quot;&gt;
+        
+        &lt;li id=&quot;news_portlet&quot; class=&quot;portlet&quot;&gt;
+        &lt;h2&gt;News&lt;/h2&gt;
+            &lt;div class=&quot;portlet_body&quot;&gt;
+            {% get_sorted_items cms.news 5 by -created_on as items %}
+            {% include &#x27;snippets/dl.html&#x27; %}
+            {% if news_count &gt; items|length %}more...{% endif %}
+            &lt;/div&gt;
+        &lt;/li&gt;
+        &lt;li id=&quot;event_portlet&quot; class=&quot;portlet&quot;&gt;
+        &lt;h2&gt;events&lt;/h2&gt;
+            &lt;div class=&quot;portlet_body&quot;&gt;
+            {% get_sorted_items cms.event 5 by date as items %}
+            {% include &#x27;snippets/dl.html&#x27; %}
+            {% if event_count &gt; items|length %}more...{% endif %}
+            &lt;/div&gt;
+        &lt;/li&gt;
+    &lt;/ul&gt;</pre>

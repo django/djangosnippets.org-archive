@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1083</title>
+<pre>from django.db import models
+from django.shortcuts import render_to_response
+import datetime, random
+
+class RequestRateManager(models.Manager):
+	def clean_expired(self):
+		&quot;&quot;&quot;Purges old entries from database.
+
+		If you use max_value&#x27;s greater than 600 (seconds, ten minutes),
+		change the following line.&quot;&quot;&quot;
+		l_time = datetime.datetime.now() - datetime.timedelta(seconds = 600)
+		self.get_query_set().filter(last_update__lt=l_time).delete()
+
+class RequestRate(models.Model):
+	&quot;&quot;&quot;Implements a rate limit per IP.
+
+	value is increased at every request by the amount the request specifies,
+	which is meant to be the average number of seconds until the same
+	request could be made again.
+
+	value decreases at a rate of 1 per second until it is a 0.
+	&quot;&quot;&quot;
+	name = models.CharField(max_length=20)
+	ipaddr = models.IPAddressField(blank=True, null=True)
+	last_update = models.DateTimeField()
+	value = models.FloatField()
+
+	objects = RequestRateManager()
+
+	def update(self):
+		this_update = datetime.datetime.now()
+		td = this_update - self.last_update
+		time_delta_sec = (float(td.days) * 3600.0 * 60.0 + float(td.seconds) +
+			float(td.microseconds) / 1000000.0)
+		self.value -= time_delta_sec
+		if self.value &lt; 0:
+			self.value = 0
+		self.last_update = this_update
+	def request(self, seconds, max_value):
+		self.update()
+		if self.value + seconds &lt; max_value:
+			self.value += seconds
+			self.save()
+			return True
+		else:
+			self.save()
+			return False
+
+def limit(name, seconds, max_value, per_ip=True, limit_exceeded_view=None,
+		limit_exceeded_template=&#x27;connection_limit_exceeded.html&#x27;):
+	&quot;&quot;&quot;Makes a rate-limiting decorator&quot;&quot;&quot;
+	def default_limit_exceeded_view(*args, **kwargs):
+		return render_to_response(limit_exceeded_template)
+	limit_exceeded_view = limit_exceeded_view or default_limit_exceeded_view
+	def decorator(view):
+		def limited_view(request, *args, **kwargs):
+			if random.random() &lt; 0.05:
+				RequestRate.objects.clean_expired()
+			if per_ip:
+				ipaddr = request.META[&#x27;REMOTE_ADDR&#x27;]
+			else:
+				ipaddr = None
+			(l,tmp) = RequestRate.objects.get_or_create(name=name, ipaddr=ipaddr,
+				defaults={ &#x27;last_update&#x27;: datetime.datetime.now(), &#x27;value&#x27;: 0 })
+			if l.request(seconds, max_value):
+				return view(request, *args, **kwargs)
+			else:
+				return limit_exceeded_view(*args, **kwargs)
+		return limited_view
+	return decorator</pre>

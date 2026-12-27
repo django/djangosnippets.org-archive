@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2887</title>
+<pre>from django.contrib import admin
+from django.db import models
+
+def getter_for_related_field(name, admin_order_field=None, short_description=None):
+    &quot;&quot;&quot;
+        Create a function that can be attached to a ModelAdmin to use as a list_display field, e.g:
+        client__name = getter_for_related_field(&#x27;client__name&#x27;, short_description=&#x27;Client&#x27;)
+    &quot;&quot;&quot;
+    related_names = name.split(&#x27;__&#x27;)
+    def getter(self, obj):
+        for related_name in related_names:
+            obj = getattr(obj, related_name)
+        return obj
+    getter.admin_order_field = admin_order_field or name
+    getter.short_description = short_description or related_names[-1].title().replace(&#x27;_&#x27;,&#x27; &#x27;)
+    return getter
+
+class RelatedFieldAdminMetaclass(admin.ModelAdmin.__metaclass__):
+    &quot;&quot;&quot;
+        Metaclass used by RelatedFieldAdmin to handle fetching of related field values.
+        We have to do this as a metaclass because Django checks that list_display fields are supported by the class.
+    &quot;&quot;&quot;
+    def __new__(cls, name, bases, attrs):
+        new_class = super(RelatedFieldAdminMetaclass, cls).__new__(cls, name, bases, attrs)
+
+        for field in new_class.list_display:
+            if &#x27;__&#x27; in field:
+                setattr(new_class, field, getter_for_related_field(field))
+
+        return new_class
+
+class RelatedFieldAdmin(admin.ModelAdmin):
+    &quot;&quot;&quot;
+        Version of ModelAdmin that can use related fields in list_display, e.g.:
+        list_display = (&#x27;address__city&#x27;, &#x27;address__country__country_code&#x27;)
+    &quot;&quot;&quot;
+    __metaclass__ = RelatedFieldAdminMetaclass
+    def queryset(self, request):
+        qs = super(RelatedFieldAdmin, self).queryset(request)
+
+        # include all related fields in queryset
+        select_related = [field.rsplit(&#x27;__&#x27;,1)[0] for field in self.list_display if &#x27;__&#x27; in field]
+
+        # Include all foreign key fields in queryset.
+        # This is based on ChangeList.get_query_set().
+        # We have to duplicate it here because select_related() only works once.
+        # Can&#x27;t just use list_select_related because we might have multiple__depth__fields it won&#x27;t follow.
+        model = qs.model
+        for field_name in self.list_display:
+            try:
+                field = model._meta.get_field(field_name)
+            except models.FieldDoesNotExist:
+                continue
+            if isinstance(field.rel, models.ManyToOneRel):
+                select_related.append(field_name)
+
+        return qs.select_related(*select_related)
+
+
+
+
+
+#### USAGE ####
+class FooAdmin(RelatedFieldAdmin):
+    # these fields will work automatically:
+    list_display = (&#x27;address__phone&#x27;,&#x27;address__country__country_code&#x27;,&#x27;address__foo&#x27;)
+
+    # ... but you can also define them manually if you need to override short_description:
+    address__foo = getter_for_related_field(&#x27;address__foo&#x27;, short_description=&#x27;Custom Name&#x27;)</pre>

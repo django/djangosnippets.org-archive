@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1421</title>
+<pre>    from django import template
+    from datetime import datetime, timedelta
+
+    register = template.Library()
+
+    class NakedDayNode(template.Node):
+
+        def __init__(self, params, varname):
+            self.params = params
+            self.varname = varname
+
+        def render(self, context):
+            naked_date = datetime(year=self.params[&#x27;year&#x27;],
+                month=self.params[&#x27;month&#x27;], day=self.params[&#x27;day&#x27;])
+            start = naked_date - timedelta(hours=12)
+            end = naked_date + timedelta(hours=36)
+            now = datetime.utcnow()
+            is_naked = now &gt; start and now &lt; end
+
+            if self.varname:
+                context[self.varname] = is_naked
+
+            return &#x27;&#x27;
+
+
+    def do_naked_day(parser, token):
+        &quot;&quot;&quot;
+        Returns True or False if today is Naked CSS Day (2009-04-09ish) and spans
+        ~48 hours. Optionally accepts ``year``, ``month``, and ``day`` values in
+        case Naked CSS Day changes in the future. Optionally takes a template
+        context with a variable containing that value, whose name is defined by
+        the ``as`` clause.
+
+        Usage::
+
+            {% is_naked_day [year:integer] [month:integer] [day:integer] as [varname] %}
+
+        Example::
+
+            {% is_naked_day as is_naked %}
+            {% if is_naked %}
+            &lt;!-- naked day has no styles --&gt;
+            {% else %}
+            &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;/media/example.css&quot; /&gt;
+            {% endif %}
+
+        Example with parameters::
+
+            {% is_naked_day month:4 day:9 as is_naked %}
+            {% if is_naked %}
+            &lt;!-- naked day has no styles --&gt;
+            {% else %}
+            &lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;/media/example.css&quot; /&gt;
+            {% endif %}
+
+        Additional information:
+
+        For more information on Naked CSS Day and to add your site to the list:
+        http://naked.dustindiaz.com/
+
+        &quot;&quot;&quot;
+        params = {
+            &#x27;year&#x27;: datetime.utcnow().year,
+            &#x27;month&#x27;: 4,
+            &#x27;day&#x27;: 9,
+        }
+        varname = None
+        items = token.split_contents()
+
+        for index, item in enumerate(items):
+            if item == &#x27;as&#x27;:
+                varname = items[index + 1]
+            elif &#x27;:&#x27; in item:
+                param, value = item.split(&#x27;:&#x27;)
+                param, value = param.strip(), value.strip()
+                if param in params:
+                    if value[0] == &#x27;&quot;&#x27;:
+                        value = value[1:-1]
+                    try:
+                        params[param] = int(value)
+                    except ValueError:
+                        raise template.TemplateSyntaxError(
+                            &#x27;Parameter &quot;%s&quot; can only be an integer field.&#x27; % (param))
+
+        return NakedDayNode(params, varname)
+
+    register.tag(&#x27;is_naked_day&#x27;, do_naked_day)
+</pre>

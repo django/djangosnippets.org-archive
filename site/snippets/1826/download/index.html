@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1826</title>
+<pre>import logging
+import sys
+import datetime
+import uuid
+
+class RequestTimeLoggingMiddleware(object):
+    &quot;&quot;&quot;Middleware class logging request time to stderr.
+
+    This class can be used to measure time of request processing
+    within Django.  It can be also used to log time spent in
+    middleware and in view itself, by putting middleware multiple
+    times in INSTALLED_MIDDLEWARE.
+
+    Static method `log_message&#x27; may be used independently of the
+    middleware itself, outside of it, and even when middleware is not
+    listed in INSTALLED_MIDDLEWARE.
+    &quot;&quot;&quot;
+
+    @staticmethod
+    def log_message(request, tag, message=&#x27;&#x27;):
+        &quot;&quot;&quot;Log timing message to stderr.
+
+        Logs message about `request&#x27; with a `tag&#x27; (a string, 10
+        characters or less if possible), timing info and optional
+        `message&#x27;.
+
+        Log format is &quot;timestamp tag uuid count path +delta message&quot;
+        - timestamp is microsecond timestamp of message
+        - tag is the `tag&#x27; parameter
+        - uuid is the UUID identifying request
+        - count is number of logged message for this request
+        - path is request.path
+        - delta is timedelta between first logged message
+          for this request and current message
+        - message is the `message&#x27; parameter.
+        &quot;&quot;&quot;
+        
+        dt = datetime.datetime.utcnow()
+        if not hasattr(request, &#x27;_logging_uuid&#x27;):
+            request._logging_uuid = uuid.uuid1()
+            request._logging_start_dt = dt
+            request._logging_pass = 0
+
+        request._logging_pass += 1
+        print &gt;&gt; sys.stderr, (
+            u&#x27;%s %-10s %s %2d %s +%s %s&#x27; % (
+                dt.isoformat(),
+                tag,
+                request._logging_uuid,
+                request._logging_pass,
+                request.path,
+                dt - request._logging_start_dt,
+                message,
+                )
+            ).encode(&#x27;utf-8&#x27;)
+
+    def process_request(self, request):
+        self.log_message(request, &#x27;request &#x27;)
+
+    def process_response(self, request, response):
+        s = getattr(response, &#x27;status_code&#x27;, 0)
+        r = str(s)
+        if s in (300, 301, 302, 307):
+            r += &#x27; =&gt; %s&#x27; % response.get(&#x27;Location&#x27;, &#x27;?&#x27;)
+        elif response.content:
+            r += &#x27; (%db)&#x27; % len(response.content)
+        self.log_message(request, &#x27;response&#x27;, r)
+        return response
+</pre>

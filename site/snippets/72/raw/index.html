@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 72</title>
+<pre>from news.models import Article
+from django.template.defaultfilters import slugify
+from elementtree import ElementTree
+import datetime, time
+
+# Some code from aspn
+
+class XmlListConfig(list):
+    def __init__(self, aList):
+        for element in aList:
+            if element:
+                # treat like dict
+                if len(element) == 1 or element[0].tag != element[1].tag:
+                    self.append(XmlDictConfig(element))
+                # treat like list
+                elif element[0].tag == element[1].tag:
+                    self.append(XmlListConfig(element))
+            elif element.text:
+                text = element.text.strip()
+                if text:
+                    self.append(text)
+
+
+class XmlDictConfig(dict):
+    &#x27;&#x27;&#x27;
+    Example usage:
+
+    &gt;&gt;&gt; tree = ElementTree.parse(&#x27;your_file.xml&#x27;)
+    &gt;&gt;&gt; root = tree.getroot()
+    &gt;&gt;&gt; xmldict = XmlDictConfig(root)
+
+    Or, if you want to use an XML string:
+
+    &gt;&gt;&gt; root = ElementTree.XML(xml_string)
+    &gt;&gt;&gt; xmldict = XmlDictConfig(root)
+
+    And then use xmldict for what it is... a dict.
+    &#x27;&#x27;&#x27;
+    def __init__(self, parent_element):
+        if parent_element.items():
+            self.update(dict(parent_element.items()))
+        for element in parent_element:
+            if element:
+                # treat like dict - we assume that if the first two tags
+                # in a series are different, then they are all different.
+                if len(element) == 1 or element[0].tag != element[1].tag:
+                    aDict = XmlDictConfig(element)
+                # treat like list - we assume that if the first two tags
+                # in a series are the same, then the rest are the same.
+                else:
+                    # here, we put the list in dictionary; the key is the
+                    # tag name the list elements all share in common, and
+                    # the value is the list itself 
+                    aDict = {element[0].tag: XmlListConfig(element)}
+                # if the tag has attributes, add those to the dict
+                if element.items():
+                    aDict.update(dict(element.items()))
+                self.update({element.tag: aDict})
+            # this assumes that if you&#x27;ve got an attribute in a tag,
+            # you won&#x27;t be having any text. This may or may not be a 
+            # good idea -- time will tell. It works for the way we are
+            # currently doing XML configuration files...
+            elif element.items():
+                self.update({element.tag: dict(element.items())})
+            # finally, if there are no child tags and no attributes, extract
+            # the text
+            else:
+                self.update({element.tag: element.text})
+
+def fixdate(value):
+    # sql date to datetime
+    return datetime.date(*time.strptime(value, &#x27;%Y-%m-%d&#x27;)[:3])
+
+# get xml data
+&#x27;&#x27;&#x27;
+&lt;database&gt;
+    &lt;table&gt;
+        &lt;heading&gt;
+        .....
+     &lt;table&gt;
+        &lt;heading&gt;
+&#x27;&#x27;&#x27;
+tree = ElementTree.parse(&#x27;news.xml&#x27;)
+root = tree.getroot()
+xmllist=[]
+a = 0
+for i in root:
+     # make list of dicts
+     xmllist = xmllist + [XmlDictConfig(i)]
+     
+for i in xmllist:
+    # instanciate model
+    slug = slugify(i[&#x27;heading&#x27;])[:50]
+    date = fixdate(i[&#x27;date&#x27;])
+    n = Article(slug=slug,heading=i[&#x27;heading&#x27;],dato=date,summary=i[&#x27;summary&#x27;] or &#x27; &#x27;,tekst=i[&#x27;content&#x27;] or &#x27; &#x27;)
+    # save model
+    n.save()
+</pre>

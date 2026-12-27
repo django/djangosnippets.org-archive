@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1078</title>
+<pre>class SessionWizard(object):
+    &quot;&quot;&quot;
+    SessionWizard class -- implements multi-page forms with the following 
+    characteristics:
+    
+       1) easily supports navigation to arbitrary pages in the wizard
+       2) uses GETs to display forms (caveat validation errors) and POSTs for 
+          form submissions
+    
+    Pros are support for back-button and arbitrary navigation within pages 
+    (including the oddity of someone clicking on the refresh button)
+    
+    The major Con is use of the session scope.  In particular, zero 
+    consideration has been given to multipart form data. 
+    &quot;&quot;&quot;
+    
+    def __init__(self, form_list):
+        &quot;&quot;&quot;form_list should be a list of Form classes (not instances).&quot;&quot;&quot;
+        self.base_form_list = form_list[:]
+
+    def _init_form_list(self, request):
+        &quot;&quot;&quot; 
+        Copy self.base_form_list to the session scope so that subclasses can 
+        manipulate the form_list for individual users.
+        &quot;&quot;&quot;
+        
+        form_list_key = self._get_form_list_key()
+        if form_list_key not in request.session:
+            request.session[form_list_key] = self.base_form_list[:]
+
+    def __call__(self, request, *args, **kwargs):
+        &quot;&quot;&quot;
+        Initialize the form_list for a session if needed and call GET or
+        POST depending on the http method.
+        &quot;&quot;&quot;
+        
+        self._init_form_list(request)
+        page0 = int(kwargs[&#x27;page0&#x27;])
+        url_base = self.get_URL_base(request, page0)
+        
+        if request.method == &#x27;POST&#x27;:
+            return self.POST(request, url_base)
+        else:
+            return self.GET(request, page0, url_base)
+        
+    
+    def GET(self, request, page0, url_base):
+        &quot;&quot;&quot;
+        Display the form/page for the page identified by page0
+        &quot;&quot;&quot; 
+        
+        page_data = self._get_cleaned_data(request.session, page0)
+        if page_data is None:
+            form = self._get_form_list(request.session)[page0]()
+        else:
+            form_class = self._get_form_list(request.session)[page0]
+            if issubclass(form_class, forms.ModelForm):
+                form = form_class(instance=form_class.Meta.model(**page_data))
+            else:
+                form = form_class(initial=page_data)
+        return self._show_form(request, page0, form, url_base)
+        
+    def POST(self, request, url_base):
+        &quot;&quot;&quot;
+        Validate form submission, and redirect to GET the next form or return 
+        the response from self.done().
+        &quot;&quot;&quot; 
+        
+        page0 = int(request.POST[&#x27;page0&#x27;])
+        self._set_POST_data(request.session, request.POST, page0)
+        form_list = self._get_form_list(request.session)
+        form = form_list[page0](request.POST)
+        new_page0 = self.preprocess_submit_form(request, page0, form)
+        
+        if new_page0 is not None:
+            return HttpResponseRedirect(url_base + str(new_page0))
+        else:
+            if form.is_valid():
+                self._set_cleaned_data(request.session, page0, 
+                                       form.cleaned_data)
+                self._set_page_info(request.session, page0, True)
+                is_done = self.process_submit_form(request, page0, form)
+                if (is_done is None or is_done == False) and \
+                        len(form_list) &gt; page0 + 1:
+                    return HttpResponseRedirect(url_base + str(page0 + 1))
+                else:
+                    first_broken_page, form  = \
+                        self._validate_all_forms(request.session)
+                    if first_broken_page is not None:
+                        return self._show_form(request, first_broken_page, form)
+                    else:
+                        return self.done(request)
+            else:
+                self._set_page_info(request.session, page0, False)
+                
+        return self._show_form(request, page0, form)
+    
+
+    # form util methods #
+    def _validate_all_forms(self, session):
+        &quot;&quot;&quot;
+        Iterate through the session form list and validate based on the POST 
+        data stored in the session for this wizard.  Return the page index and 
+        the form of the first invalid form or None, None if all forms are valid.
+        &quot;&quot;&quot; 
+        
+        i = 0
+        for form_class in self._get_form_list(session):
+            form = form_class(self._get_POST_data(session, i))
+            if not form.is_valid():
+                return i, form
+            else:
+                i = i + 1
+        return None, None
+            
+    def _show_form(self, request, page0, form, url_base):
+        &quot;&quot;&quot;
+        Show the form associated with indicated page index.
+        &quot;&quot;&quot;
+        
+        extra_context = self.process_show_form(request, page0, form)
+        self._set_current_page(request.session, page0)
+        page_infos = self._get_page_infos(request.session)
+        return render_to_response(self.get_template(page0),
+             {&#x27;page0&#x27; : page0,
+              &#x27;page&#x27; : page0 + 1,
+              &#x27;form&#x27; : form,
+              &#x27;page_infos&#x27; : page_infos,
+              &#x27;url_base&#x27; : url_base,
+              &#x27;extra_context&#x27; : extra_context
+             }, RequestContext(request))
+        
+    def _get_form_list(self, session):
+        &quot;&quot;&quot;
+        Return the list of form classes stored in the provided session.
+        &quot;&quot;&quot;
+        
+        return session[self._get_form_list_key()]
+    
+    def _insert_form(self, session, page0, form_class):
+        &quot;&quot;&quot;
+        Insert a form class into the provided session&#x27;s form list at index 
+        page0.
+        &quot;&quot;&quot;
+         
+        self._get_form_list(session).insert(page0, form_class)
+        
+    def _remove_form(self, session, page0):
+        &quot;&quot;&quot;
+        Remove the form at index page0 from the provided sessions form list.
+        &quot;&quot;&quot;
+        
+        form_list = self._get_form_list(session)
+        if len(form_list) &gt; page0:
+            del form_list[page0]
+            session[self._get_form_list_key()] = form_list 
+    # end form util methods #
+
+
+    # Form data methods #
+    def _get_POST_data(self, session, page0):
+        &quot;&quot;&quot;
+        Return the POST data for a given page index page0, stored in the 
+        provided session.
+        &quot;&quot;&quot;
+        
+        post_data = self._get_all_POST_data(session)
+        if len(post_data) &gt; page0:
+            return post_data[page0]
+        else:
+            return {}
+
+    def _set_POST_data(self, session, data, page0, force_insert=False):
+        &quot;&quot;&quot;
+        Set the POST data for a given page index and session to the &#x27;data&#x27; 
+        provided.  If force_insert is True then the data assignment is forced 
+        as an list.insert(page0, data) call.
+        &quot;&quot;&quot;
+         
+        post_data = self._get_all_POST_data(session)
+        if force_insert or len(post_data) &lt;= page0:
+            post_data.insert(page0, data)
+        else:
+            post_data[page0] = data
+    
+    def _remove_POST_data(self, session, page0):
+        &quot;&quot;&quot;
+        Remove the POST data stored in the session at index page0.
+        &quot;&quot;&quot;
+        
+        post_data = self._get_all_POST_data(session)
+        if len(post_data) &gt; page0:
+            del post_data[page0]
+            session[self._get_POST_data_key()] = post_data
+    
+    def _get_all_POST_data(self, session):
+        &quot;&quot;&quot;
+        Return the list of all POST data for this wizard from the provided 
+        session.
+        &quot;&quot;&quot;
+        
+        post_data = []
+        post_data_key = self._get_POST_data_key()
+        if post_data_key in session: 
+            post_data = session[post_data_key]
+        else:
+            session[post_data_key] = post_data
+        return post_data
+
+    def _get_cleaned_data(self, session, page0):
+        &quot;&quot;&quot;
+        Return all of cleaned data for this wizard from the provided session.
+        &quot;&quot;&quot;
+        
+        cleaned_data_key = self._get_cleaned_data_key()
+        cleaned_data = self._get_all_cleaned_data(session)
+        if cleaned_data_key in session and len(cleaned_data) &gt; page0:
+            return cleaned_data[page0]
+        else:
+            return {}
+            
+    def _set_cleaned_data(self, session, page0, data, force_insert=False):
+        &quot;&quot;&quot;
+        Assign the cleaned data for this wizard in the session at index page0, 
+        optionally forcing a call a list insert call based on the 
+        &#x27;force_insert&#x27; argument.
+        &quot;&quot;&quot;
+        
+        cleaned_data = self._get_all_cleaned_data(session)
+        if force_insert or len(cleaned_data) &lt;= page0: 
+            cleaned_data.insert(page0, data)
+        else:
+            cleaned_data[page0] = data
+        
+
+    def _get_all_cleaned_data(self, session):
+        &quot;&quot;&quot;
+        Return a list of all the cleaned data in the session for this wizard.
+        &quot;&quot;&quot;
+        
+        cleaned_data = []
+        cleaned_data_key = self._get_cleaned_data_key()
+        if cleaned_data_key in session:
+            cleaned_data = session[cleaned_data_key]
+        else:
+            session[cleaned_data_key] = cleaned_data
+        return cleaned_data
+    
+    def _remove_cleaned_data(self, session, page0):
+        &quot;&quot;&quot;
+        Remove the cleaned data at index page0 for this wizard from the 
+        provided session.
+        &quot;&quot;&quot;
+         
+        cleaned_data = self._get_all_cleaned_data(session)
+        if len(cleaned_data) &gt; page0:
+            del cleaned_data[page0]
+            session[self._get_cleaned_data_key()] = cleaned_data
+    # end Form data methods #
+
+    
+    # page methods #
+    def _set_current_page(self, session, page0):
+        &quot;&quot;&quot;
+        Iterate through the page info dicts in the session and set 
+        &#x27;current_page&#x27; to True for the page_info corresponding to page0 and 
+        False for all others.
+        &quot;&quot;&quot;
+         
+        page_infos = self._get_page_infos(session)
+        for i in range(len(page_infos)):
+            if i == page0:
+                page_infos[i][&#x27;current_page&#x27;] = True
+            else:
+                page_infos[i][&#x27;current_page&#x27;] = False
+
+    def _get_page_infos(self, session):
+        &quot;&quot;&quot;
+        Return the list of page info dicts stored in the provided session for 
+        this wizard.
+        &quot;&quot;&quot;
+           
+        page_infos = []
+        page_info_key = self._get_page_info_key()
+        if session.has_key(page_info_key):
+            page_infos = session[page_info_key]
+        else:
+            session[page_info_key] = page_infos
+        return page_infos
+
+    def _remove_page(self, session, page0):
+        &quot;&quot;&quot;
+        Remove the page for this wizard indicated by the page0 argument from 
+        the provided session.
+        &quot;&quot;&quot;
+        
+        self._remove_form(session, page0)
+        self._remove_page_info(session, page0)
+        self._remove_cleaned_data(session, page0)
+        self._remove_POST_data(session, page0)
+
+    def _remove_page_info(self, session, page0):
+        &quot;&quot;&quot;
+        Remove the page info dict for this wizard stored at the page0 index 
+        from the provided session.
+        &quot;&quot;&quot;
+        
+        page_infos = self._get_page_infos(session)
+        if len(page_infos) &gt; page0:
+            del page_infos[page0]
+            session[self._get_page_info_key()] = page_infos
+    
+    def _insert_page(self, session, page0, form_class):
+        &quot;&quot;&quot;
+        Insert a page into this wizard, storing required session structures.
+        &quot;&quot;&quot;
+        
+        self._insert_form(session, page0, form_class)
+        self._set_page_info(session, page0, False, True)
+        self._set_cleaned_data(session, page0, {}, True)
+        self._set_POST_data(session, {}, page0, True)
+
+    def _set_page_info(self, session, page0, valid, force_insert=False):
+        &quot;&quot;&quot;
+        Set the page info in this wizard for a page at index page0 and stored 
+        in the provided session.
+        &quot;&quot;&quot;
+        
+        page_info = {
+           &#x27;valid&#x27; : valid, 
+           &#x27;title&#x27; : self.get_page_title(session, page0)
+        }
+        page_infos = self._get_page_infos(session)
+        if force_insert or len(page_infos) &lt;= page0:
+            page_infos.insert(page0, page_info)
+        else:
+            page_infos[page0] = page_info
+        self._set_page_infos(session, page_infos)
+    
+    def _set_page_infos(self, session, page_infos):
+        &quot;&quot;&quot;
+        Set all the page info dictionaries for this wizard in the provided 
+        session.
+        &quot;&quot;&quot;
+        
+        session[self._get_page_info_key()] = page_infos
+    # end page methods #
+    
+    
+    # Key Methods #
+    def get_session_key_prefix(self):
+        &quot;&quot;&quot;
+        Return a session key prefix that will be used to store form and other 
+        wizard data.
+        &quot;&quot;&quot;
+        return &#x27;session_wizard_data&#x27;
+    
+    def _get_form_list_key(self):
+        &quot;&quot;&quot;
+        Return a key used to store the list of form classes for this wizard.
+        &quot;&quot;&quot;
+        
+        return self.get_session_key_prefix() + &#x27;-FORM&#x27;
+            
+    def _get_cleaned_data_key(self):
+        &quot;&quot;&quot;
+        Return a key used to store cleaned data for this wizard. 
+        &quot;&quot;&quot;
+        
+        return self.get_session_key_prefix() + &#x27;-CLEANED&#x27; 
+
+    def _get_page_info_key(self):
+        &quot;&quot;&quot;
+        Return a key used to store page info data for this wizard.
+        &quot;&quot;&quot;
+        
+        return self.get_session_key_prefix() + &#x27;-PAGE_INFO&#x27;
+    
+    def _get_POST_data_key(self):
+        &quot;&quot;&quot;
+        Return a key used to store POST data for this wizard.
+        &quot;&quot;&quot;
+        
+        return self.get_session_key_prefix() + &#x27;-POST&#x27;
+    # End Key Methods #
+
+
+    # typically overriden methods #
+    def clear_wizard_from_session(self, session):
+        &quot;&quot;&quot;
+        Clear the session data used by this wizard from the provided session.
+        &quot;&quot;&quot;
+        del session[self._get_form_list_key()]
+        del session[self._get_page_info_key()]
+        del session[self._get_POST_data_key()]
+        del session[self._get_cleaned_data_key()]
+    
+    def get_URL_base(self, request, page0):
+        &quot;&quot;&quot;
+        Return the URL to this wizard minus the &quot;page0&quot; parto of the URL.  This 
+        value is passed to template as url_base.
+        &quot;&quot;&quot;
+        return request.path.replace(&quot;/&quot; + str(page0) + &quot;/&quot;, &quot;/&quot;)
+    
+    def get_page_title(self, session, page0):
+        &quot;&quot;&quot;
+        Return a user friendly title for the page at index page0.
+        &quot;&quot;&quot;
+        
+        return &#x27;Page %s&#x27; % str(page0 + 1)
+    
+    def process_show_form(self, request, page0, form):
+        &quot;&quot;&quot;
+        Called before rendering a form either from a GET or when a form submit 
+        is invalid.
+        &quot;&quot;&quot;
+
+    def preprocess_submit_form(self, request, page0, form):
+        &quot;&quot;&quot;
+        Called when a form is POSTed, but before form is validated.  If this 
+        function returns None then form submission continues, else it should 
+        return a new page index that will be redirected to as a GET.
+        &quot;&quot;&quot;
+        
+    def process_submit_form(self, request, page0, form):
+        &quot;&quot;&quot;
+        Called when a form is POSTed.  This is only called if the form data is 
+        valid.  If this method returns True, the done() method is called, 
+        otherwise the wizard continues.  Note that it is possible that this 
+        method would not return True, and done() would still be called because 
+        there are no more forms left in the form_list.
+        &quot;&quot;&quot;
+        
+    def get_template(self, page0):
+        &quot;&quot;&quot;
+        Hook for specifying the name of the template to use for a given page.
+        Note that this can return a tuple of template names if you&#x27;d like to
+        use the template system&#x27;s select_template() hook.
+        &quot;&quot;&quot;
+        return &#x27;forms/session_wizard.html&#x27;
+
+    def done(self, request):
+        &quot;&quot;&quot;
+        Hook for doing something with the validated data. This is responsible
+        for the final processing including clearing the session scope of items 
+        created by this wizard.
+        &quot;&quot;&quot;
+        raise NotImplementedError(&quot;Your %s class has not defined a done() &quot; + \
+                                  &quot;method, which is required.&quot; \
+                                  % self.__class__.__name__)
+</pre>

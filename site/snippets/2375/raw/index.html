@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2375</title>
+<pre>import uuid
+
+from django.db.backends.postgresql_psycopg2.base import *
+from django.db.backends.postgresql_psycopg2.base import DatabaseWrapper as BaseDatabaseWrapper
+
+class server_side_cursors(object):
+    &quot;&quot;&quot;
+    With block helper that enables and disables server side cursors.
+    &quot;&quot;&quot;
+    def __init__(self, qs_or_using_or_connection, itersize=None):
+        from django.db import connections
+        from django.db.models.query import QuerySet
+        
+        self.itersize = itersize
+        if isinstance(qs_or_using_or_connection, QuerySet):
+            self.connection = connections[qs_or_using_or_connection.db]
+        elif isinstance(qs_or_using_or_connection, basestring):
+            self.connection = connections[qs_or_using_or_connection]
+        else:
+            self.connection = qs_or_using_or_connection
+    
+    def __enter__(self):
+        self.connection.server_side_cursors = True
+        self.connection.server_side_cursor_itersize = self.itersize
+    
+    def __exit__(self, type, value, traceback):
+        self.connection.server_side_cursors = False
+        self.connection.server_side_cursor_itersize = None
+
+class DatabaseWrapper(BaseDatabaseWrapper):
+    &quot;&quot;&quot;
+    Psycopg2 database backend that allows the use of server side cursors.
+    
+    Usage:
+    
+    qs = Model.objects.all()
+    with server_side_cursors(qs, itersize=x):
+        for item in qs.iterator():
+            item.value
+    
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        self.server_side_cursors = False
+        self.server_side_cursor_itersize = None
+        super(DatabaseWrapper, self).__init__(*args, **kwargs)
+    
+    def _cursor(self):
+        &quot;&quot;&quot;
+        Returns a unique server side cursor if they are enabled, 
+        otherwise falls through to the default client side cursors.
+        &quot;&quot;&quot;
+        if self.server_side_cursors:
+            # intialise the connection if we haven&#x27;t already
+            # this will waste a client side cursor, but only on the first call
+            if self.connection is None:
+                super(DatabaseWrapper, self)._cursor()
+            
+            # give the cursor a unique name which will invoke server side cursors
+            cursor = self.connection.cursor(name=&#x27;cur%s&#x27; % str(uuid.uuid4()).replace(&#x27;-&#x27;, &#x27;&#x27;))
+            cursor.tzinfo_factory = None
+            
+            if self.server_side_cursor_itersize is not None:
+                cursor.itersize = self.server_side_cursor_itersize
+            
+            return CursorWrapper(cursor)
+        
+        return super(DatabaseWrapper, self)._cursor()
+</pre>

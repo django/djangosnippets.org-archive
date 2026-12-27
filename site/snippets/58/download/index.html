@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 58</title>
+<pre>&quot;&quot;&quot;
+Functions for generating individual and group vCards from Django
+
+The functions assume a &quot;Person&quot; object with the following fields:
+
+  firstname
+  lastname
+  email
+  phone
+  id (automatically created by Django)
+
+This code uses VObject: http://vobject.skyhouseconsulting.com/
+&quot;&quot;&quot;
+
+import vobject
+
+def _vcard_string(person):
+    &quot;&quot;&quot;
+    Helper function for vcard views. Accepts a &#x27;person&#x27; object 
+    with certain attributes (firstname, lastname, email, phone, id)
+    and returns a string containing serialized vCard data.
+    &quot;&quot;&quot;
+    # vobject API is a bit verbose...
+    v = vobject.vCard()
+    v.add(&#x27;n&#x27;)
+    v.n.value = vobject.vcard.Name(family=person.lastname, given=person.firstname)
+    v.add(&#x27;fn&#x27;)
+    v.fn.value = &quot;%s %s&quot; % (person.firstname, person.lastname)
+    v.add(&#x27;email&#x27;)
+    v.email.value = person.email
+    v.add(&#x27;tel&#x27;)
+    v.tel.value = person.phone
+    v.tel.type_param = &#x27;WORK&#x27;
+    v.add(&#x27;url&#x27;)
+    v.url.value = &quot;http://example.org/people/%s/&quot; % person.id
+    output = v.serialize()
+    return output
+    
+def vcard(request, person_id):
+    &quot;&quot;&quot;
+    View function for returning single vcard
+    &quot;&quot;&quot;
+    person = Person.objects.get(pk=person_id)
+    output = _vcard_string(person)
+    filename = &quot;%s%s.vcf&quot; % (person.firstname, person.lastname)
+    response = HttpResponse(output, mimetype=&quot;text/x-vCard&quot;)
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s&#x27; % filename
+    return response
+
+def group_vcard(request):
+    &quot;&quot;&quot;
+    View function for returning group vcard
+    &quot;&quot;&quot;
+    all = Person.objects.order_by(&#x27;lastname&#x27;, &#x27;firstname&#x27;)
+    output = &#x27;\n&#x27;.join(_vcard_string(one) for one in all)
+    response = HttpResponse(output, mimetype=&quot;text/x-vCard&quot;)
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=example_org_people.vcf&#x27;
+    return response
+</pre>

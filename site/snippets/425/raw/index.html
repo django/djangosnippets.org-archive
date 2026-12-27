@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 425</title>
+<pre>import re
+
+from django.http import HttpResponse, HttpResponseForbidden
+from django.conf import settings
+from django.core import urlresolvers
+
+from flashticle.remoting import to_remoting, from_remoting
+from flashticle.util import StringIO
+
+class AMFMiddleware(object):
+  CONTENT_TYPE = &#x27;application/x-amf&#x27;
+
+  def __init__(self):
+    self.gateway_path = getattr(settings, &#x27;GATEWAY_PATH&#x27;, &#x27;/gateway/&#x27;)
+    self.path_matcher = re.compile(r&#x27;^%s.+&#x27; % self.gateway_path)
+
+  def process_request(self, request):
+    if self.path_matcher.match(request.path):
+      return HttpResponseForbidden()
+    elif request.method == &quot;POST&quot; and request.path == self.gateway_path and request.META.get(&#x27;CONTENT_TYPE&#x27;) == AMFMiddleware.CONTENT_TYPE:
+      request_message = from_remoting(StringIO(request.raw_post_data))
+      headers, body = self.processAMF(request, request_message)
+
+      io = StringIO()
+      to_remoting(headers, body, io)
+      response = HttpResponse(io.getvalue(), AMFMiddleware.CONTENT_TYPE)
+      response[&#x27;Content-Length&#x27;] = str(io.tell())
+
+      return response
+
+  def processAMF(self, request, request_message):
+    headers = request_message.raw_headers
+    if not &#x27;DescribeService&#x27; in request_message.headers:
+      body = [self.processBody(request, *elem) for elem in request_message.raw_body]
+    print headers
+    print body
+    return headers, body
+
+  def processBody(self, request, target, response, params):
+    targetPath = target.encode(&#x27;utf8&#x27;).replace(&#x27;.&#x27;, &#x27;/&#x27;)
+    path = request.path.rsplit(&#x27;/&#x27;, 1)[0] + &#x27;/&#x27; + targetPath
+
+    callback, _, _ = urlresolvers.resolve(path)
+    result = callback(request, *params)
+
+    response += &#x27;/onResult&#x27;
+    return response, &#x27;null&#x27;, result</pre>

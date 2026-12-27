@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1908</title>
+<pre>&quot;&quot;&quot;
+Custom template filter to generate a list of FlatPage suggestions
+for 404 pages.
+
+Usage:
+    {% load flatpage_suggester %}
+    {% flatpage_suggester request_path %}
+
+&quot;&quot;&quot;
+from django import template
+from django.contrib.flatpages.models import FlatPage
+from django.db.models import Q
+from django.template import Variable
+
+register = template.Library()
+
+class FlatPageSuggesterNode(template.Node):
+    &quot;&quot;&quot;
+    Finds FlatPages with urls &#x27;similar&#x27; to the given request_path.
+
+    This template tag takes the request_path from the page_not_found 
+    view (django.views.defaults), picks it apart, and attempts to 
+    match existing FlatPages that have a &#x27;similar&#x27; URL.
+
+    For example, if the URL that resulted in a 404 was:
+
+    /foo/bar/baz/whatever/
+
+    This tag would look for FlatPages whose URL starts with the following:
+
+    /foo/bar/baz/whatever/
+    /foo/bar/baz/
+    /foo/bar/
+    /foo/
+
+    &quot;&quot;&quot;
+    def __init__(self, request_path):
+        self.request_path = Variable(request_path)
+
+    def render(self, context):
+        output = &#x27;&#x27;
+        request_path = self.request_path.resolve(context)
+        # Heartily discard any extensions
+        request_path = request_path[:request_path.rfind(&#x27;.&#x27;)] 
+
+        # Pick the path apart
+        path_parts = [item for item in request_path.split(&#x27;/&#x27;) if len(item) &gt; 0]
+
+        if len(path_parts) &gt; 0: 
+            url_list = [&#x27;/%s/&#x27; % &#x27;/&#x27;.join(path_parts)]
+            for x in range(1, len(path_parts) - 1):
+                url = &#x27;/&#x27;.join(path_parts[:-x])
+                url_list.append(&#x27;/%s/&#x27; % url)
+            
+            # Try to find similar FlatPage objects
+            q = Q(url__startswith=url_list[0]) # TODO: include the &#x27;current&#x27; Site?
+            for url in url_list[1:]:
+                q.add(Q(url__startswith=url), Q.OR)
+            pages = FlatPage.objects.filter(q)
+
+            if pages.count() &gt; 0:
+                output = &#x27;&lt;p&gt;The following pages may be of interest:&lt;/p&gt;&lt;ul&gt;&#x27;
+                for p in pages:
+                   output += &#x27;&lt;li&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/li&gt;&#x27; % (p.url, p.title)
+                output += &#x27;&lt;/ul&gt;&#x27;
+       
+        # No suggestions?  Start at the beginning.
+        if not output:
+            output = &#x27;&lt;p&gt;Would you like start at the &lt;a href=&quot;/&quot;&gt;Home Page&lt;/a&gt;?&lt;/p&gt;&#x27;
+        
+        return output
+
+def do_flatpage_suggester(parser, token):
+    &quot;&quot;&quot;
+    Parser for the flatpage_suggester Template Tag:
+        {% flatpage_suggester request_path %}
+
+    Finds FlatPages with urls &#x27;similar&#x27; to the given request_path.
+    &quot;&quot;&quot;
+    bits = list(token.split_contents())
+    if len(bits) == 2:
+        request_path = bits[1]
+    else:
+        raise template.TemplateSyntaxerror, &quot;%r requires a request_path as an argument.&quot; % token.contents.split()[0]
+    return FlatPageSuggesterNode(request_path)
+
+register.tag(&#x27;flatpage_suggester&#x27;, do_flatpage_suggester)
+</pre>

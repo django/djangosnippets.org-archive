@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2542</title>
+<pre>#!/usr/bin/env python
+# encoding: utf-8
+&quot;&quot;&quot;
+You can use this class for render and send html email message with the same
+logic and facility of website page creation. Just create an html template file
+with the same name of Class in lowercase.
+&quot;&quot;&quot;
+
+from django.core.mail import EmailMessage
+from django.template.loader import render_to_string
+from django.template import TemplateDoesNotExist
+from django.contrib.auth.models import User
+from django.contrib.sites.models import Site
+from django.utils.translation import ugettext as _
+
+class EmailError(Exception): pass
+
+class JibEmailMessage(EmailMessage):
+
+    context = {
+        &quot;site&quot;: Site.objects.get_current(),
+    }
+    subject = _(&quot;Message from portal&quot;)
+    to_admins = False
+    
+    def __init__(self, recipient=None, headers={}, *args, **kwargs):
+        _subject = self.subject
+        super(JibEmailMessage, self).__init__(headers=headers, *args, **kwargs)
+        self.subject = _subject
+        self._set_recipient(recipient)
+        self.headers = headers
+    
+    def _render_body(self):
+        &quot;&quot;&quot;this method render template file with the same name of class and return rendered text&quot;&quot;&quot;
+        
+        # this method i availabled only for inherited classes
+        if self.__class__ != JibEmailMessage:
+            
+            # search file with class name in lowercase in email directory
+            body_template = &quot;email/%s.html&quot; % (self.__class__.__name__.lower(),)
+            try:
+                # render_to_string is django function for rendering template from
+                # file. self.context is a dict with variables that will be rendered
+                # in email body
+                self.body = render_to_string(body_template,self.context)
+            except TemplateDoesNotExist,e:
+                raise EmailError(e)
+        else:
+            raise EmailError(&quot;You can&#x27;t render JibEmailMessage parent class&quot;)
+    
+    def _set_recipient(self, recipient):
+        &quot;&quot;&quot;Set the email recipient fetching email address from django user instance&quot;&quot;&quot;
+        if recipient and isinstance(recipient, User):
+            self.to.append(recipient.email)
+            self.recipient = recipient
+            return
+        # if True the email will send to MANAGERS set in django settings
+        if self.to_admins:
+            for manager in MANAGERS:
+                self.to.append(manager[1])            
+            return
+        raise EmailError(&quot;Only Django User instance accepted&quot;)
+
+    def retrieve_recipient_info(self): 
+        &quot;&quot;&quot;This method is for inherited classes&quot;&quot;&quot;
+        pass
+        
+    def send(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        This is a redefinition of parent class EmailMessage send method. Before sending data,
+        i need to update context dict and render email body
+        &quot;&quot;&quot;
+        self.retrieve_recipient_info()
+        self._render_body()
+        if self.body:
+            return super(JibEmailMessage,self).send(*args, **kwargs)
+    
+    def message(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        This is a redefinition of parent class EmailMessage message method. Before showing data,
+        i need to update context dict and render email body
+        &quot;&quot;&quot;
+        self.retrieve_recipient_info()
+        self._render_body()
+        return super(JibEmailMessage,self).message(*args, **kwargs)
+
+# EXAMPLES        
+        
+class SignupActivationEmail(JibEmailMessage): 
+    
+    subject = _(&quot;Activate Your Account&quot;)
+    
+    def __init__(self, recipient, token, *args, **kwargs):
+        super(SignupActivationEmail, self).__init__(recipient, *args, **kwargs)
+        self.token = token
+        
+    def retrieve_recipient_info(self):
+        self.context.update({
+            &quot;username&quot;: self.recipient.username,
+            &quot;token&quot;: self.token,
+        })
+        
+        
+class ContactUserEmail(JibEmailMessage): 
+    
+    subject = _(&quot;Message from %s&quot;)
+    
+    def __init__(self, sender, recipient, message, time, headers={}, *args, **kwargs):
+        super(ContactUserEmail, self).__init__(recipient, headers, *args, **kwargs)
+        self.sender = sender
+        self.context.update({
+            &quot;message&quot;:message,
+            &quot;time&quot;:time,
+        })
+        
+    def retrieve_recipient_info(self):
+        if &quot;%s&quot; in  self.subject:
+            self.subject = self.subject % self.sender.username
+        self.context.update({
+            &quot;username&quot;: self.sender.username,
+        })</pre>

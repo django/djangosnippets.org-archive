@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1157</title>
+<pre># imports # {{{
+from django.utils import simplejson
+from django.http import HttpResponse, Http404
+from django.utils.functional import Promise
+from django.utils.translation import force_unicode
+from django.utils.simplejson import JSONEncoder
+from django.conf import settings
+# }}}
+
+# JSONResponse # {{{
+class LazyEncoder(simplejson.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, Promise):
+            return force_unicode(o)
+        else:
+            return super(LazyEncoder, self).default(o)
+
+class JSONResponse(HttpResponse):
+    def __init__(self, data):
+        HttpResponse.__init__(
+            self, content=simplejson.dumps(data, cls=LazyEncoder),
+            #mimetype=&quot;text/html&quot;,
+        ) 
+# }}}
+
+# ajax_form_handler # {{{
+def ajax_form_handler(
+    request, form_cls, require_login=True, allow_get=settings.DEBUG
+):
+    if require_login and not request.user.is_authenticated(): 
+        raise Http404(&quot;login required&quot;)
+    if not allow_get and request.method != &quot;POST&quot;:
+        raise Http404(&quot;only post allowed&quot;)
+    if isinstance(form_cls, basestring):
+        # can take form_cls of the form: &quot;project.app.forms.FormName&quot;
+        from django.core.urlresolvers import get_mod_func
+        mod_name, form_name = get_mod_func(form_cls)
+        form_cls = getattr(__import__(mod_name, {}, {}, [&#x27;&#x27;]), form_name)
+    form = form_cls(request, request.REQUEST)
+    if form.is_valid():
+        return JSONResponse({ &#x27;success&#x27;: True, &#x27;response&#x27;: form.save() })
+    return JSONResponse({ &#x27;success&#x27;: False, &#x27;errors&#x27;: form.errors })
+# }}}
+</pre>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1506</title>
+<pre>import yapgvb
+from django.db.models.fields.related import OneToOneRel, ManyToManyRel, ManyToOneRel
+
+class Diagram:
+    _graph = None
+    _models = []
+    _relationships = []
+    _is_built = False
+
+    def __init__(self, title=&#x27;Django Model ERD&#x27;):
+        self._graph = yapgvb.Digraph(title)
+
+    def get_graph(self):
+        return self._graph;
+
+    def add_model(self, model):
+        self._models.append(model)
+
+        # get relationships
+        for field in model._meta.fields:
+            if field.rel:
+                self.add_relationship(model, field)
+        
+        # m2m relationships
+        for field in model._meta.local_many_to_many:
+            self.add_relationship(model, field)
+
+    def remove_model(self, model):
+        try:
+            del self._models[model]
+        except IndexError:
+            pass
+
+    def add_relationship(self, model, field):
+        self._relationships.append((model,field))
+
+    def render(self, format=&#x27;png&#x27;, engine=&#x27;dot&#x27;):
+        self._build()
+        self._graph.layout(engine)
+        file = &#x27;/tmp/graph.%s&#x27; % format
+        self._graph.render(file, format=format)
+        content = open(file, &#x27;r&#x27;).read()
+        import os; os.remove(file)
+        return content
+
+   
+    def _build(self):
+        if self._is_built:
+            return
+    
+        nodes = {}
+        for model in self._models:
+            name = model.__name__
+            label = model.__name__
+            nodes[name] = self._graph.add_node(name, label=label, shape=&#x27;record&#x27;)
+        
+        for model, field in self._relationships:
+            if nodes.get(field.rel.to.__name__):
+                edge = self._graph.add_edge(nodes.get(model.__name__), nodes.get(field.rel.to.__name__))
+                edge.arrowhead, edge.arrowtail = self._get_arrow(model, field)
+                edge.minlen = 2
+
+
+    def _get_arrow(self, model, field):
+        map = {
+            &#x27;many&#x27;     : &#x27;crow&#x27;,
+            &#x27;one&#x27;      : &#x27;tee&#x27;,
+            &#x27;required&#x27; : &#x27;tee&#x27;,
+            &#x27;optional&#x27; : &#x27;odot&#x27;,
+        }
+        
+        # get cardinality and modality
+        if type(field.rel) == OneToOneRel:
+            cardinality = (&#x27;one&#x27;, &#x27;one&#x27;)
+            
+        elif type(field.rel) == ManyToOneRel:
+            cardinality = (&#x27;one&#x27;, &#x27;many&#x27;)
+
+        elif type(field.rel) == ManyToManyRel:
+            cardinality = (&#x27;many&#x27;, &#x27;many&#x27;)
+    
+        
+        # :KLUDGE: we&#x27;re just guessing the most likely case for modality here
+        if field.blank or type(field.rel) == ManyToManyRel:
+            modality = (&#x27;optional&#x27;, &#x27;optional&#x27;)
+        else:
+            modality = (&#x27;required&#x27;, &#x27;optional&#x27;)
+
+        return (map[cardinality[0]] + map[modality[0]],
+                map[cardinality[1]] + map[modality[1]])
+
+
+## USAGE ##
+d = Diagram()
+d.add_model(User, Group)
+d.render()</pre>

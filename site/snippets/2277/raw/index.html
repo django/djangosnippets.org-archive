@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2277</title>
+<pre>&quot;&quot;&quot;
+    ModelPagination
+    Designed and Coded by Cal Leeming
+    Many thanks to Harry Roberts for giving us a heads up on how to do this properly!
+
+    You may also notice the class is almost exactly the same as the django pagination, give or take :)
+    http://docs.djangoproject.com/en/dev/topics/pagination/?from=olddocs
+    So this means, in most cases, you can use this as a drop in replacement.
+    Although, if you are looking at using this, you would probably not just &quot;drop it in&quot; lol.
+
+    ----------------------------------------------------------------------------
+
+    This is a super optimized way of paginating datasets over 1 million records.
+    It uses MAX() rather then COUNT(), because this is super faster.
+
+    EXAMPLE:
+    &gt;&gt;&gt; _t = time.time(); x = Post.objects.aggregate(Max(&#x27;id&#x27;)); &quot;Took %ss&quot;%(time.time() - _t )
+    &#x27;Took 0.00103402137756s&#x27;
+    &gt;&gt;&gt; _t = time.time(); x = Post.objects.aggregate(Count(&#x27;id&#x27;)); &quot;Took %ss&quot;%(time.time() - _t )
+    &#x27;Took 0.92404794693s&#x27;
+    &gt;&gt;&gt;
+
+    This does mean that if you go deleting things, then the IDs won&#x27;t be accurate,
+    so if you delete 50 rows, you&#x27;re exact count() isn&#x27;t going to match, but this is
+    okay for pagination, because for SEO, we want items to stay on the original page
+    they were scanned on. If you go deleting items, then the items shift backwards
+    through the pages, so you end up with inconsistent SEO on archive pages. If this
+    doesn&#x27;t make sense, go figure it out for yourself, its 2am in the morning ffs ;p
+
+    Now, the next thing we do, is use id seeking, rather then OFFSET, because again,
+    this is a shitton faster:
+
+    EXAMPLE:
+    &gt;&gt;&gt; _t = time.time(); x = map(lambda x: x, Post.objects.filter(id__gte=400000, id__lt=400500).all()); print &quot;Took %ss&quot;%(time.time() - _t)
+    Took 0.0467309951782s
+    &gt;&gt;&gt; _t = time.time(); _res = map(lambda x: x, Post.objects.all()[400000:400500]); print &quot;Took %ss&quot;%(time.time() - _t)
+    Took 1.05785298347s
+    &gt;&gt;&gt;
+
+    By using this seeking method (which btw, can be implemented on anything, not just pagination)
+    on a table with 5 million rows, we are saving 0.92s on row count, and 1.01s on item grabbing.
+    This may not seem like much, but if you have 1024 concurrent users, this will make a huge
+    difference.
+
+    If you have any questions or problems, feel free to contact me on
+    cal.leeming [at] simplicitymedialtd.co.uk
+
+&quot;&quot;&quot;
+from django.core.paginator import Paginator, InvalidPage, EmptyPage
+from django.db.models import Max,Count,Q,F
+
+class ModelPagination:
+    model = None
+    items_per_page = None
+    count = None
+    page_range = []
+
+    def __init__(self, model, items_per_page):
+        self.model = model
+        self.items_per_page = items_per_page
+        self.count = self.model.aggregate(Max(&#x27;id&#x27;))[&#x27;id__max&#x27;]
+        self.num_pages = divmod(self.count, self.items_per_page)[0]+1
+
+        for i in range(self.num_pages):
+            self.page_range.append(i+1)
+
+    def page(self, page_number):
+        if page_number &gt; self.num_pages:
+            raise EmptyPage, &quot;That page contains no results&quot;
+
+        if page_number &lt;= 0:
+            raise EmptyPage, &quot;That page number is less than 1&quot;
+
+        start = self.items_per_page * (page_number-1)
+        end = self.items_per_page * page_number
+
+        object_list = self.model.filter(id__gte=start, id__lt=end)
+        return ModelPaginationPage(object_list, page_number, self.count, start, end, self)
+
+class ModelPaginationPage:
+    object_list = None
+    number = None
+    count = None
+    start = None
+    end = None
+    paginator = None
+
+    def __unicode__(self):
+        return &quot;&lt;Page %s of %s&gt;&quot;%(self.number, self.count)
+
+    def __init__(self, object_list, number, count, start, end, paginator):
+        self.number = number
+        self.count = count
+        self.object_list = object_list
+        self.start = start
+        self.end = end
+        self.paginator = paginator
+
+    def has_next(self):
+        return False if self.number &gt;= self.count else True
+
+    def has_previous(self):
+        return False if self.number &lt;= 1 else True
+
+    def has_other_pages(self):
+        return True if self.has_next or self.has_previous else False
+
+    def next_number(self):
+        return self.number + 1
+
+    def previous_number(self):
+        return self.number + 1
+
+    def start_index(self):
+        return self.start
+
+    def end_index(self):
+        return self.end
+
+###############################################################################
+# OUR EXAMPLE USAGE
+###############################################################################
+def archive(request, *args, **kwargs):
+    _t = time.time()
+
+    # 4chan
+    if kwargs.get(&#x27;feed&#x27;) == &#x27;4chan&#x27;:
+        ret = Post.objects
+        url = &#x27;/archive/4chan-page-&#x27;
+
+    else:
+        raise Exception, &quot;Invalid feed specified&quot;
+
+    # calculate what page we are on
+    page_num = int(args[0]) if args and args[0] else 1
+
+    # create the pagination object
+    _items_per_page = 1000
+    pagination = ModelPagination(Post.objects, 1000)
+    
+    # extract the items from the page
+    page = pagination.page(page_num)
+
+    items = map(lambda x: {
+        &#x27;id&#x27; : x.get(&#x27;id&#x27;),
+        &#x27;username&#x27; : x.get(&#x27;username&#x27;),
+        &#x27;title&#x27; : make_title(x.get(&#x27;message&#x27;), x.get(&#x27;image_filename&#x27;), x.get(&#x27;username&#x27;)),
+        &#x27;url&#x27; : &quot;/fcp/%s-%s.html&quot;%(make_title(x.get(&#x27;message&#x27;), x.get(&#x27;image_filename&#x27;), x.get(&#x27;username&#x27;)), x.get(&#x27;id&#x27;)),
+        &#x27;partial_message&#x27; : x.get(&#x27;message&#x27;)[:256] if x.get(&#x27;message&#x27;) else None,
+        &#x27;created&#x27;: x.get(&#x27;created&#x27;),
+        &#x27;image_url&#x27; : x.get(&#x27;image_url&#x27;)
+
+    }, page.object_list.values(&#x27;id&#x27;, &#x27;username&#x27;, &#x27;message&#x27;, &#x27;image_filename&#x27;, &#x27;created&#x27;, &#x27;image_url&#x27;))
+
+    context = RequestContext(request, {
+        &#x27;url&#x27; : url,
+        &#x27;page_num&#x27; : page_num,
+        &#x27;loading_time&#x27; : time.time() - _t,
+        &#x27;page&#x27; : page,
+        &#x27;items&#x27; : items,
+        &#x27;pagination&#x27; : pagination
+    })
+
+    return render_to_response(&#x27;lazylittlegirl/archive/results.html&#x27;, context_instance=context)
+
+
+&quot;&quot;&quot;
+&lt;!-- Here is some example usage in a template, again this is just a copy and paste out of one of our projects, and not intended as a unit test or w/e --&gt;
+    &lt;div id=&quot;content&quot;&gt;
+        &lt;ol&gt;
+            {% for item in items %}
+                &lt;li class=&quot;li1&quot;&gt;
+                    &lt;div class=&quot;box1&quot;&gt;
+                        &lt;a href=&quot;{{item.url}}&quot; alt=&quot;{{item.title}}&quot; title=&quot;{{item.title}}&quot; target=&quot;_blank&quot;&gt;Post #{{item.id}}&lt;/a&gt; - {{item.created}} by {{item.username}} 
+                    &lt;/div&gt;
+                &lt;/li&gt;
+            {% endfor %}
+        &lt;/ol&gt;
+
+   &lt;br /&gt;
+   &lt;hr /&gt;
+   
+    &lt;div id=&quot;pagenumbers&quot;&gt;&lt;b&gt;Pages :&lt;/b&gt;
+        {% for xpage in pagination.page_range %}
+            {% if page.number == xpage %}
+                [&lt;b&gt;{{xpage}}&lt;/b&gt;]
+            {% else %}
+                &lt;a title=&quot;Page {{xpage}} of {{pagination.num_pages}}&quot; alt=&quot;Page {{xpage}} of {{pagination.num_pages}}&quot; href=&quot;{{url}}{{xpage}}.html&quot;&gt;{{xpage}}&lt;/a&gt;
+            {% endif %}
+        {% endfor %}
+    &lt;/div&gt;
+&quot;&quot;&quot;</pre>

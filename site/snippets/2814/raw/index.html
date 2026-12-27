@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2814</title>
+<pre>#################################################################
+# Callable class metaclass magic - borrowed from stackoverflow.
+#################################################################
+
+from django.http import HttpResponse, HttpRequest, HttpResponseNotAllowed, HttpResponseBadRequest
+
+class CallableClass(type):
+    def __call__(cls, *args, **kwargs):
+        if args and isinstance(args[0], HttpRequest):
+            instance = super(CallableClass, cls).__call__()
+            return instance.__call__(*args, **kwargs)
+        else:
+            instance = super(CallableClass, cls).__call__(*args, **kwargs)
+            return instance
+
+class View(object):
+    __metaclass__ = CallableClass
+
+    def __call__(self, request, *args, **kwargs):
+        if hasattr(self, request.method):
+            handler = getattr(self, request.method)
+            if hasattr(handler, &#x27;__call__&#x27;):
+                return handler(request, *args, **kwargs)
+        return HttpResponseBadRequest(&#x27;Method Not Allowed&#x27;, status=405)
+
+#################################################################
+# Our URLs file
+#################################################################
+
+from models import LoginView
+from models import AccountView
+from models import AdminView
+
+urlpatterns = patterns(&#x27;&#x27;,
+
+    # /login
+    url(r&#x27;^login$&#x27;, LoginView, name = &quot;login&quot;),
+
+    # /account
+    url(r&#x27;^account$&#x27;, AccountView, name = &quot;account&quot;),
+
+    # /admin
+    url(r&#x27;^admin$&#x27;, AdminView, name = &quot;admin&quot;),
+)
+
+#################################################################
+# Our base class for all views, although I&#x27;m not sure if method decorators would still work
+#################################################################
+
+class BaseView(View):
+
+    # Sets our default view parameters
+    auth_required = True
+    staff_required = False
+
+    def __call__(self, request, *args, **kwargs):
+        &quot;&quot;&quot;This allows us to automatically check the security context
+        for objects&quot;&quot;&quot;
+
+        # check if we are logged in
+        if self.auth_required and not request.user:
+            if _partial:
+                raise Exception, &quot;You are not authenticated&quot;
+
+            logout(request)
+            return redirect(&quot;login&quot;)
+
+        if self.staff_required ans not request.is_staff():
+            raise Exception, &quot;User does not have staff permissions&quot;
+
+        cx = RequestContext(request, {
+            &#x27;custom_field&#x27; : &quot;custom_value&quot;,
+        })
+
+        return super(PortalView, self).__call__(request, cx, org, domain, *args, **kwargs)
+
+class LoginView(BaseView):
+    &quot;&quot;&quot;Shows login page&quot;&quot;&quot;
+
+    auth_required = False
+    staff_required = False
+
+    def GET(self, request, cx, *args, **kwargs):
+        return render_to_response(&quot;login.html&quot;, context_instance = cx)
+
+
+class AccountView(BaseView):
+    &quot;&quot;&quot;Shows account overview page&quot;&quot;&quot;
+
+    auth_required = True
+    staff_required = False
+
+    def GET(self, request, cx, org, domain, *args, **kwargs):
+        return render_to_response(&quot;account.html&quot;, context_instance = cx)
+
+class AdminView(BaseView):
+    &quot;&quot;&quot;Shows account overview page&quot;&quot;&quot;
+
+    auth_required = True
+    staff_required = True
+
+    def GET(self, request, cx, org, domain, *args, **kwargs):
+        return render_to_response(&quot;admin.html&quot;, context_instance = cx)</pre>

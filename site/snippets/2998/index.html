@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Extended Profiling and Timing Middleware using cProfile</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Extended Profiling and Timing Middleware using cProfile</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Extended Profiling and Timing Middleware using cProfile</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/dstryke/">dstryke</a></dd>
+    <dt>Posted:</dt>
+    <dd>October 27, 2013</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.4</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/profile/">profile</a> <a href="/tags/profiling/">profiling</a> <a href="/tags/timing/">timing</a> <a href="/tags/cprofile_1/">cProfile</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2998/download.txt" download="2998.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2998/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Modified version of <a href="http://djangosnippets.org/snippets/605/">Extended Profiling Middleware</a></p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193
+194
+195
+196
+197
+198
+199
+200
+201
+202
+203
+204
+205
+206
+207
+208
+209
+210
+211
+212
+213
+214
+215
+216
+217
+218
+219
+220
+221
+222
+223
+224
+225
+226
+227
+228
+229
+230
+231
+232
+233
+234
+235
+236
+237
+238
+239
+240
+241
+242
+243
+244
+245
+246
+247
+248
+249
+250
+251
+252
+253
+254
+255
+256
+257
+258
+259
+260
+261
+262
+263
+264
+265
+266
+267
+268
+269
+270
+271
+272
+273
+274
+275
+276
+277
+278
+279
+280
+281
+282
+283
+284
+285
+286
+287
+288
+289
+290
+291
+292
+293
+294
+295
+296
+297
+298
+299
+300
+301
+302
+303
+304
+305
+306
+307
+308
+309
+310
+311
+312
+313
+314
+315
+316</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># Original version taken from http://www.djangosnippets.org/snippets/186/</span>
+<span class="c"># Original author: udfalkso</span>
+<span class="c"># Modified version taken from http://djangosnippets.org/snippets/605/</span>
+<span class="c"># Modified by: Shwagroo Team</span>
+<span class="c"># Modified further by Doug Stryke</span>
+
+<span class="kn">from</span> <span class="nn">collections</span> <span class="kn">import</span> <span class="n">defaultdict</span>
+
+<span class="kn">import</span> <span class="nn">pstats</span>
+<span class="kn">import</span> <span class="nn">re</span>
+<span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">import</span> <span class="nn">cProfile</span>
+<span class="kn">import</span> <span class="nn">tempfile</span>
+<span class="kn">import</span> <span class="nn">time</span>
+<span class="kn">import</span> <span class="nn">resource</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">connections</span>
+<span class="kn">from</span> <span class="nn">cStringIO</span> <span class="kn">import</span> <span class="n">StringIO</span>
+
+<span class="c"># FIXME change log base to something appropriate for the particular installation</span>
+<span class="n">PROFILE_LOG_BASE</span> <span class="o">=</span> <span class="s">&#39;/var/tmp/django&#39;</span>
+<span class="c"># FIXME change if needed</span>
+<span class="n">DATABASE_CONNECTION</span> <span class="o">=</span> <span class="s">&#39;default&#39;</span>
+
+<span class="n">time_columns</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">(</span><span class="s">&#39;Middleware time&#39;</span><span class="p">,</span> <span class="s">&#39;middleware_time&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">&#39;Elapsed time&#39;</span><span class="p">,</span> <span class="s">&#39;total_time&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">&#39;User cpu&#39;</span><span class="p">,</span> <span class="s">&#39;utime&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">&#39;System cpu&#39;</span><span class="p">,</span> <span class="s">&#39;stime&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">&#39;Query time&#39;</span><span class="p">,</span> <span class="s">&#39;query_time&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">&#39;Query count&#39;</span><span class="p">,</span> <span class="s">&#39;query_count&#39;</span><span class="p">),</span>
+    <span class="p">(</span><span class="s">&#39;Max RSS(kb)&#39;</span><span class="p">,</span> <span class="s">&#39;max_rss&#39;</span><span class="p">),</span>
+<span class="p">]</span>
+<span class="n">time_labels</span> <span class="o">=</span> <span class="p">[</span><span class="n">col</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">time_columns</span><span class="p">]</span>
+<span class="n">time_fields</span> <span class="o">=</span> <span class="p">[</span><span class="n">col</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">time_columns</span><span class="p">]</span>
+<span class="n">time_stats</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="c"># Django middleware is class-based. The module is imported, the profiling class</span>
+<span class="c"># is instantiated, and the instance added to the middleware stack.</span>
+<span class="c"># We put this profiling module on both ends of the middleware stack to obtain</span>
+<span class="c"># the time spent in middleware. Consequently we have one imported module but</span>
+<span class="c"># two instances so most state is maintained at the module level.</span>
+<span class="n">_start_time</span> <span class="o">=</span> <span class="bp">None</span>
+<span class="n">_middleware_start_time</span> <span class="o">=</span> <span class="bp">None</span>
+<span class="n">_current_stats</span> <span class="o">=</span> <span class="bp">None</span>
+
+<span class="n">words_re</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">r&#39;\s+&#39;</span><span class="p">)</span>
+<span class="n">group_prefix_re</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">&quot;^.*/django/[^/]+&quot;</span><span class="p">),</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">&quot;^(.*)/[^/]+$&quot;</span><span class="p">),</span> <span class="c"># extract module path</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">&quot;.*&quot;</span><span class="p">),</span> <span class="c"># catch strange entries</span>
+<span class="p">]</span>
+<span class="n">_log_file_path</span> <span class="o">=</span> <span class="bp">None</span>
+<span class="n">_prof</span> <span class="o">=</span> <span class="bp">None</span>
+<span class="n">_profile_layer</span> <span class="o">=</span> <span class="bp">False</span>
+
+
+<span class="k">class</span> <span class="nc">ProfileMiddleware</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;Displays timing or profiling for any view.</span>
+<span class="sd">    http://yoursite.com/yourview/?time or http://yoursite.com/yourview/?prof</span>
+
+<span class="sd">    Record the time taken by Django and the project code to generate the web page and by the database to make the</span>
+<span class="sd">    queries. Accumulate repeated web page visits and display the accumulated</span>
+<span class="sd">    statistics in the web browser in place of the normal web page. The availability of this middleware is</span>
+<span class="sd">    controlled by the DEBUG flas in settings.py. To time a page, add &#39;?time&#39; (or &#39;&amp;time&#39;). To clear</span>
+<span class="sd">    out accumulated timings, add &#39;&amp;reset&#39;.</span>
+
+<span class="sd">    Alternatively, profile the python function calls executed to create the web page and</span>
+<span class="sd">    display the profiling statistics in the web browser. To profile a page,</span>
+<span class="sd">    add &#39;?prof&#39; (or &#39;&amp;prof&#39;) to the url. By default the statistics are sorted by cumulative time. To</span>
+<span class="sd">    specify an alternative sort, add one or more &#39;sort&#39; parameters, e.g.,</span>
+<span class="sd">    &#39;&amp;sort=time&amp;sort=calls&#39;. By default the display is limited to the first 40 function calls. To</span>
+<span class="sd">    specify an alternative, add a limit parameter, e.g., &#39;&amp;limit=.50&#39;. To write the profile data to</span>
+<span class="sd">    a permanent file in `PROFILE_LOG_BASE` add &#39;&amp;log&#39;. To strip the directory paths from the profile</span>
+<span class="sd">    statistics, add &#39;&amp;strip&#39;. (Note that the file and group summaries are also removed by &#39;strip&#39;.)</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_last_uri</span> <span class="o">=</span> <span class="bp">None</span>
+
+    <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="k">global</span> <span class="n">_middleware_start_time</span><span class="p">,</span> <span class="n">_start_time</span><span class="p">,</span> <span class="n">_log_file_path</span><span class="p">,</span> <span class="n">_prof</span>
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">:</span>
+            <span class="k">if</span> <span class="s">&#39;time&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+                <span class="c"># outer layer of middleware onion</span>
+                <span class="k">if</span> <span class="n">_middleware_start_time</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                    <span class="n">_middleware_start_time</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="c"># inner layer of onion</span>
+                    <span class="k">if</span> <span class="s">&#39;reset&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+                        <span class="n">time_stats</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">_auto_reset_time</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+                    <span class="n">_start_time</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_start_rusage</span> <span class="o">=</span> <span class="n">resource</span><span class="o">.</span><span class="n">getrusage</span><span class="p">(</span><span class="n">resource</span><span class="o">.</span><span class="n">RUSAGE_SELF</span><span class="p">)</span>
+
+            <span class="k">elif</span> <span class="s">&#39;prof&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_prof</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                    <span class="n">_prof</span> <span class="o">=</span> <span class="n">cProfile</span><span class="o">.</span><span class="n">Profile</span><span class="p">()</span>
+                <span class="k">if</span> <span class="s">&#39;log&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span> <span class="ow">and</span> <span class="n">_log_file_path</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                    <span class="n">_log_file_path</span> <span class="o">=</span> <span class="n">get_log_file_path</span><span class="p">(</span><span class="s">&#39;middleware.profile&#39;</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">gmtime</span><span class="p">())</span>
+
+    <span class="k">def</span> <span class="nf">process_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">callback_args</span><span class="p">,</span> <span class="n">callback_kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span> <span class="ow">and</span> <span class="p">(</span><span class="s">&#39;prof&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">_prof</span><span class="o">.</span><span class="n">runcall</span><span class="p">(</span><span class="n">callback</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="o">*</span><span class="n">callback_args</span><span class="p">,</span> <span class="o">**</span><span class="n">callback_kwargs</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">process_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="k">global</span> <span class="n">_current_stats</span><span class="p">,</span> <span class="n">_middleware_start_time</span><span class="p">,</span> <span class="n">_log_file_path</span><span class="p">,</span> <span class="n">_profile_layer</span><span class="p">,</span> <span class="n">_prof</span>
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">:</span>
+            <span class="k">if</span> <span class="s">&#39;time&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_current_stats</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                    <span class="c"># inner layer of onion</span>
+                    <span class="n">_current_stats</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_collect_time</span><span class="p">()</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="c"># outer layer of onion</span>
+                    <span class="n">_current_stats</span><span class="p">[</span><span class="s">&#39;middleware_time&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span>
+                            <span class="n">_middleware_start_time</span> <span class="o">-</span> <span class="n">_current_stats</span><span class="p">[</span><span class="s">&#39;total_time&#39;</span><span class="p">])</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_display_time</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">)</span>
+                    <span class="n">_middleware_start_time</span> <span class="o">=</span> <span class="bp">None</span>
+                    <span class="n">_current_stats</span> <span class="o">=</span> <span class="bp">None</span>
+
+            <span class="k">elif</span> <span class="s">&#39;prof&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">_profile_layer</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_profile</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">)</span>
+                    <span class="n">_prof</span> <span class="o">=</span> <span class="bp">None</span>
+                    <span class="n">_log_file_path</span> <span class="o">=</span> <span class="bp">None</span>
+                    <span class="n">_profile_layer</span> <span class="o">=</span> <span class="bp">False</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">_profile_layer</span> <span class="o">=</span> <span class="bp">True</span>
+        <span class="k">return</span> <span class="n">response</span>
+
+    <span class="c"># detect when we start timing a different page and auto-reset stats</span>
+    <span class="c"># (another option would be to maintain separate stats)</span>
+    <span class="k">def</span> <span class="nf">_auto_reset_time</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="n">uri</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_real_uri</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_last_uri</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_last_uri</span> <span class="o">=</span> <span class="n">uri</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">uri</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_last_uri</span><span class="p">:</span>
+                <span class="n">time_stats</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_last_uri</span> <span class="o">=</span> <span class="n">uri</span>
+
+    <span class="n">_reUri</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">r&#39;^(http.+/)[?&amp;]time.*$&#39;</span><span class="p">)</span>
+    <span class="k">def</span> <span class="nf">_get_real_uri</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="n">uri</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">build_absolute_uri</span><span class="p">()</span>
+        <span class="n">m</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reUri</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">m</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_collect_time</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="c"># record stats from this request</span>
+        <span class="n">stats</span> <span class="o">=</span> <span class="n">time_stats</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">_start_time</span><span class="p">,</span> <span class="p">{})</span>
+        <span class="n">stats</span><span class="p">[</span><span class="s">&#39;total_time&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">_start_time</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_end_rusage</span> <span class="o">=</span> <span class="n">resource</span><span class="o">.</span><span class="n">getrusage</span><span class="p">(</span><span class="n">resource</span><span class="o">.</span><span class="n">RUSAGE_SELF</span><span class="p">)</span>
+        <span class="n">stats</span><span class="p">[</span><span class="s">&#39;max_rss&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_end_rusage</span><span class="o">.</span><span class="n">ru_maxrss</span>
+        <span class="n">stats</span><span class="p">[</span><span class="s">&#39;utime&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_elapsed_ru</span><span class="p">(</span><span class="s">&#39;ru_utime&#39;</span><span class="p">)</span>
+        <span class="n">stats</span><span class="p">[</span><span class="s">&#39;stime&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_elapsed_ru</span><span class="p">(</span><span class="s">&#39;ru_stime&#39;</span><span class="p">)</span>
+        <span class="n">queries</span> <span class="o">=</span> <span class="n">connections</span><span class="p">[</span><span class="s">&#39;DATABASE_CONNECTION&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">queries</span>
+        <span class="n">stats</span><span class="p">[</span><span class="s">&#39;query_time&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">query</span><span class="p">[</span><span class="s">&#39;time&#39;</span><span class="p">])</span> <span class="k">for</span> <span class="n">query</span> <span class="ow">in</span> <span class="n">queries</span><span class="p">])</span>
+        <span class="n">stats</span><span class="p">[</span><span class="s">&#39;query_count&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">queries</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">stats</span>
+
+    <span class="k">def</span> <span class="nf">_display_time</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="c"># display all stats since last reset</span>
+        <span class="n">stats_str</span> <span class="o">=</span> <span class="s">&quot;</span><span class="si">%-4s</span><span class="s"> </span><span class="si">%-24s</span><span class="s"> </span><span class="si">%13s</span><span class="s"> </span><span class="si">%14s</span><span class="s"> </span><span class="si">%10s</span><span class="s"> </span><span class="si">%12s</span><span class="s"> </span><span class="si">%12s</span><span class="s"> </span><span class="si">%12s</span><span class="s"> </span><span class="si">%12s</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span>
+            <span class="p">[</span><span class="s">&#39;Req&#39;</span><span class="p">,</span> <span class="s">&#39;Start time&#39;</span><span class="p">]</span> <span class="o">+</span> <span class="n">time_labels</span><span class="p">)</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="n">mins</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+        <span class="n">sums</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+        <span class="n">maxs</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">start_time</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">time_stats</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+            <span class="n">stats</span> <span class="o">=</span> <span class="n">time_stats</span><span class="p">[</span><span class="n">start_time</span><span class="p">]</span>
+            <span class="c"># accumulate times for summary, except for first request</span>
+            <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">time_fields</span><span class="p">:</span>
+                <span class="n">mins</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">stats</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="n">mins</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="mi">99999</span><span class="p">))</span>
+                <span class="n">sums</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">+=</span> <span class="n">stats</span><span class="p">[</span><span class="n">field</span><span class="p">]</span>
+                <span class="n">maxs</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">stats</span><span class="p">[</span><span class="n">field</span><span class="p">],</span> <span class="n">maxs</span><span class="p">[</span><span class="n">field</span><span class="p">])</span>
+                <span class="n">values</span><span class="p">[</span><span class="n">field</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">stats</span><span class="p">[</span><span class="n">field</span><span class="p">])</span>
+            <span class="c"># display line</span>
+            <span class="n">stats_str</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="si">%-4s</span><span class="s"> </span><span class="si">%-24s</span><span class="s"> </span><span class="si">%15.3f</span><span class="s"> </span><span class="si">%14.3f</span><span class="s"> </span><span class="si">%10.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12d</span><span class="s"> </span><span class="si">%12d</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span>
+                <span class="p">[</span><span class="n">count</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">ctime</span><span class="p">(</span><span class="n">start_time</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[</span><span class="n">stats</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span>
+                                                   <span class="n">time_fields</span><span class="p">])</span>
+
+        <span class="c"># display summary statistics</span>
+        <span class="n">stats_str</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="se">\n</span><span class="si">%-4s</span><span class="s"> </span><span class="si">%-24s</span><span class="s"> </span><span class="si">%15.3f</span><span class="s"> </span><span class="si">%14.3f</span><span class="s"> </span><span class="si">%10.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12d</span><span class="s"> </span><span class="si">%12d</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span>
+            <span class="p">[</span><span class="s">&#39;&#39;</span><span class="p">,</span> <span class="s">&#39;Minimum&#39;</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">mins</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">time_fields</span><span class="p">])</span>
+        <span class="n">stats_str</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="si">%-4s</span><span class="s"> </span><span class="si">%-24s</span><span class="s"> </span><span class="si">%15.3f</span><span class="s"> </span><span class="si">%14.3f</span><span class="s"> </span><span class="si">%10.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12d</span><span class="s"> </span><span class="si">%12d</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span>
+            <span class="p">[</span><span class="s">&#39;&#39;</span><span class="p">,</span> <span class="s">&#39;Mean&#39;</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">sums</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">/</span> <span class="n">count</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">time_fields</span><span class="p">])</span>
+        <span class="n">stats_str</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="si">%-4s</span><span class="s"> </span><span class="si">%-24s</span><span class="s"> </span><span class="si">%15.3f</span><span class="s"> </span><span class="si">%14.3f</span><span class="s"> </span><span class="si">%10.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12d</span><span class="s"> </span><span class="si">%12d</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span>
+            <span class="p">[</span><span class="s">&#39;&#39;</span><span class="p">,</span> <span class="s">&#39;Maximum&#39;</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">maxs</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">time_fields</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">count</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">stats_str</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="si">%-4s</span><span class="s"> </span><span class="si">%-24s</span><span class="s"> </span><span class="si">%15.3f</span><span class="s"> </span><span class="si">%14.3f</span><span class="s"> </span><span class="si">%10.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12.3f</span><span class="s"> </span><span class="si">%12d</span><span class="s"> </span><span class="si">%12d</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span>
+                <span class="p">[</span><span class="s">&#39;&#39;</span><span class="p">,</span> <span class="s">&#39;Standard deviation&#39;</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">stdev</span><span class="p">(</span><span class="n">values</span><span class="p">[</span><span class="n">field</span><span class="p">])</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">time_fields</span><span class="p">])</span>
+
+        <span class="k">if</span> <span class="n">response</span> <span class="ow">and</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="ow">and</span> <span class="n">stats_str</span><span class="p">:</span>
+            <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;&lt;pre&gt;</span><span class="si">%s</span><span class="se">\n\n</span><span class="s">options: &amp;reset (clear all stats)</span><span class="se">\n\n</span><span class="si">%s</span><span class="s">&lt;/pre&gt;&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">build_absolute_uri</span><span class="p">(),</span> <span class="n">stats_str</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_elapsed_ru</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_end_rusage</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">-</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_start_rusage</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_profile</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="n">StringIO</span><span class="p">()</span>
+        <span class="k">if</span> <span class="s">&#39;log&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span> <span class="ow">and</span> <span class="n">_log_file_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="n">_prof</span><span class="o">.</span><span class="n">dump_stats</span><span class="p">(</span><span class="n">_log_file_path</span><span class="p">)</span>
+            <span class="n">stats</span> <span class="o">=</span> <span class="n">pstats</span><span class="o">.</span><span class="n">Stats</span><span class="p">(</span><span class="n">_log_file_path</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="n">out</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">NamedTemporaryFile</span><span class="p">(</span><span class="nb">dir</span><span class="o">=</span><span class="s">&#39;/tmp&#39;</span><span class="p">)</span> <span class="k">as</span> <span class="n">temp_file</span><span class="p">:</span>
+                <span class="n">_prof</span><span class="o">.</span><span class="n">dump_stats</span><span class="p">(</span><span class="n">temp_file</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+                <span class="n">stats</span> <span class="o">=</span> <span class="n">pstats</span><span class="o">.</span><span class="n">Stats</span><span class="p">(</span><span class="n">temp_file</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">stream</span><span class="o">=</span><span class="n">out</span><span class="p">)</span>
+        <span class="n">_prof</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+
+        <span class="k">if</span> <span class="s">&#39;strip&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+            <span class="n">stats</span><span class="o">.</span><span class="n">strip_dirs</span><span class="p">()</span>
+        <span class="n">sorts</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="o">.</span><span class="n">getlist</span><span class="p">(</span><span class="s">&#39;sort&#39;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">sorts</span><span class="p">:</span>
+            <span class="n">stats</span><span class="o">.</span><span class="n">sort_stats</span><span class="p">(</span><span class="o">*</span><span class="n">sorts</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">stats</span><span class="o">.</span><span class="n">sort_stats</span><span class="p">(</span><span class="s">&#39;cumulative&#39;</span><span class="p">)</span>
+        <span class="n">limit</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;limit&#39;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">limit</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="n">limit</span> <span class="o">=</span> <span class="mi">40</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">limit</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">limit</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">limit</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">limit</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+                    <span class="k">pass</span>
+        <span class="n">stats</span><span class="o">.</span><span class="n">print_stats</span><span class="p">(</span><span class="n">limit</span><span class="p">)</span>
+        <span class="n">stats_str</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">getvalue</span><span class="p">()</span>
+
+        <span class="k">if</span> <span class="n">response</span> <span class="ow">and</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="ow">and</span> <span class="n">stats_str</span><span class="p">:</span>
+            <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;&lt;pre&gt;</span><span class="si">%s</span><span class="se">\n\n</span><span class="s">options: &amp;log (write data to file) &amp;strip (remove directories) &amp;limit=LIMIT (lines or fraction)</span><span class="se">\n</span><span class="s">         &amp;sort=KEY (e.g., cumulative (default), time, calls, pcalls, etc.)</span><span class="se">\n\n</span><span class="si">%s</span><span class="s">&lt;/pre&gt;&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">build_absolute_uri</span><span class="p">(),</span> <span class="n">stats_str</span><span class="p">)</span>
+            <span class="k">if</span> <span class="s">&#39;strip&#39;</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="p">:</span>
+                <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_summary_for_files</span><span class="p">(</span><span class="n">stats_str</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_get_group</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">file_name</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">group_prefix_re</span><span class="p">:</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="n">file_name</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">name</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">name</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+    <span class="k">def</span> <span class="nf">_get_summary</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">results_dict</span><span class="p">,</span> <span class="n">total</span><span class="p">):</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="p">[(</span><span class="n">item</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">item</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">results_dict</span><span class="o">.</span><span class="n">items</span><span class="p">()]</span>
+        <span class="n">items</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">reverse</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="n">items</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span>
+
+        <span class="n">res</span> <span class="o">=</span> <span class="s">&quot;      tottime</span><span class="se">\n</span><span class="s">&quot;</span>
+        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">items</span><span class="p">:</span>
+            <span class="n">res</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="si">%4.1f%%</span><span class="s"> </span><span class="si">%7.3f</span><span class="s"> </span><span class="si">%s</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">item</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">total</span> <span class="k">if</span> <span class="n">total</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span> <span class="n">item</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">item</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">res</span>
+
+    <span class="k">def</span> <span class="nf">_summary_for_files</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stats_str</span><span class="p">):</span>
+        <span class="n">stats_str</span> <span class="o">=</span> <span class="n">stats_str</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">)[</span><span class="mi">8</span><span class="p">:]</span>
+
+        <span class="n">mystats</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">mygroups</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="n">ttl</span> <span class="o">=</span> <span class="mi">0</span>
+
+        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">stats_str</span><span class="p">:</span>
+            <span class="n">fields</span> <span class="o">=</span> <span class="n">words_re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span> <span class="o">==</span> <span class="mi">7</span><span class="p">:</span>
+                <span class="n">time</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">fields</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+                <span class="n">ttl</span> <span class="o">+=</span> <span class="n">time</span>
+                <span class="n">file_name</span> <span class="o">=</span> <span class="n">fields</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;:&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">file_name</span> <span class="ow">in</span> <span class="n">mystats</span><span class="p">:</span>
+                    <span class="n">mystats</span><span class="p">[</span><span class="n">file_name</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+                <span class="n">mystats</span><span class="p">[</span><span class="n">file_name</span><span class="p">]</span> <span class="o">+=</span> <span class="n">time</span>
+
+                <span class="n">group</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_group</span><span class="p">(</span><span class="n">file_name</span><span class="p">)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">mygroups</span><span class="p">:</span>
+                    <span class="n">mygroups</span><span class="p">[</span><span class="n">group</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+                <span class="n">mygroups</span><span class="p">[</span><span class="n">group</span><span class="p">]</span> <span class="o">+=</span> <span class="n">time</span>
+
+        <span class="k">return</span> <span class="s">&quot;&lt;pre&gt;&quot;</span> <span class="o">+</span>\
+               <span class="s">&quot; ---- By file ----</span><span class="se">\n\n</span><span class="s">&quot;</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_summary</span><span class="p">(</span><span class="n">mystats</span><span class="p">,</span> <span class="n">ttl</span><span class="p">)</span> <span class="o">+</span> <span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">+</span>\
+               <span class="s">&quot; ---- By group ---</span><span class="se">\n\n</span><span class="s">&quot;</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_summary</span><span class="p">(</span><span class="n">mygroups</span><span class="p">,</span> <span class="n">ttl</span><span class="p">)</span> <span class="o">+</span>\
+               <span class="s">&quot;&lt;/pre&gt;&quot;</span>
+
+
+<span class="k">def</span> <span class="nf">get_log_file_path</span><span class="p">(</span><span class="n">log_file_path</span><span class="p">,</span> <span class="n">called_time</span><span class="p">):</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isabs</span><span class="p">(</span><span class="n">log_file_path</span><span class="p">):</span>
+        <span class="n">log_file_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">PROFILE_LOG_BASE</span><span class="p">,</span> <span class="n">log_file_path</span><span class="p">)</span>
+
+    <span class="n">log_dir_path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">log_file_path</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">makedirs</span><span class="p">(</span><span class="n">log_dir_path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">os</span><span class="o">.</span><span class="n">error</span><span class="p">:</span>
+        <span class="k">pass</span>
+
+    <span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">ext</span><span class="p">)</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">splitext</span><span class="p">(</span><span class="n">log_file_path</span><span class="p">)</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">base</span> <span class="o">+</span> <span class="s">&quot;_&quot;</span> <span class="o">+</span> <span class="n">time</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&quot;%Y%m</span><span class="si">%d</span><span class="s">-%H%M%S&quot;</span><span class="p">,</span> <span class="n">called_time</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">base</span> <span class="o">+</span> <span class="n">ext</span>
+
+
+<span class="k">def</span> <span class="nf">stdev</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;Calculate mean and standard deviation of data x[]:</span>
+<span class="sd">        mean = {\sum_i x_i \over n}</span>
+<span class="sd">        std = sqrt(\sum_i (x_i - mean)^2 \over n-1)</span>
+<span class="sd">    http://www.physics.rutgers.edu/~masud/computing/WPark_recipes_in_python.html</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="kn">from</span> <span class="nn">math</span> <span class="kn">import</span> <span class="n">sqrt</span>
+    <span class="n">n</span><span class="p">,</span> <span class="n">mean</span><span class="p">,</span> <span class="n">std</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">x</span><span class="p">:</span>
+        <span class="n">mean</span> <span class="o">+=</span> <span class="n">a</span>
+    <span class="n">mean</span> <span class="o">/=</span> <span class="nb">float</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">x</span><span class="p">:</span>
+        <span class="n">std</span> <span class="o">+=</span> <span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">mean</span><span class="p">)</span><span class="o">**</span><span class="mi">2</span>
+    <span class="n">std</span> <span class="o">=</span> <span class="n">sqrt</span><span class="p">(</span><span class="n">std</span> <span class="o">/</span> <span class="nb">float</span><span class="p">(</span><span class="n">n</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">std</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c5665" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/greenbook123/">greenbook123</a> (on October 28, 2013):</dt>
+          <dd class="px-2 pt-2"><p>The Green Book is a coffee table book, an encyclopaedic presentation of all the aspects of Green &amp; Sustainability  for Green Products, Green Architecture, sustainable design and green buildings.</p>
+          <p class="px-2"><a href="#c5665">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

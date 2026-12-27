@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Bulk Insert - updated 5/9/2008</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Bulk Insert - updated 5/9/2008</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Bulk Insert - updated 5/9/2008</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/coolie/">coolie</a></dd>
+    <dt>Posted:</dt>
+    <dd>October 15, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/mysql/">mysql</a> <a href="/tags/bulk/">bulk</a> <a href="/tags/insert/">insert</a> <a href="/tags/load-data/">load-data</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>5 (after 5 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/446/download.txt" download="446.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/446/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This Update adds requested support for self referential fields.</p>
+<p>This is useful if you need to compute and store potentially hundreds or thousands of objects and relationships quickly.  To perform the inserts it will hit the database 1 plus N/100 times per affected table and where N is the number of rows to be inserted. It will use INSERT or LOAD DATA INFILE on MySQL.</p>
+<p>Run this on your test database first and make sure all of your field defaults and null values are set appropriately as you could attempt to insert a NULL where it isn't allowed and end up with a partial insert.</p>
+<p>This code is reasonably well tested and has been used for database pre-loading and operations on live sites.</p>
+<p>My test suite, however, is focused on my own use cases.  Any input, i.e. failures, for creating more tests would be appreciated.</p>
+<p>Lots of Details in the Doc String.</p>
+<p>Currently only MySQL, however there is some crude skeleton code to support other databases.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>   1
+   2
+   3
+   4
+   5
+   6
+   7
+   8
+   9
+  10
+  11
+  12
+  13
+  14
+  15
+  16
+  17
+  18
+  19
+  20
+  21
+  22
+  23
+  24
+  25
+  26
+  27
+  28
+  29
+  30
+  31
+  32
+  33
+  34
+  35
+  36
+  37
+  38
+  39
+  40
+  41
+  42
+  43
+  44
+  45
+  46
+  47
+  48
+  49
+  50
+  51
+  52
+  53
+  54
+  55
+  56
+  57
+  58
+  59
+  60
+  61
+  62
+  63
+  64
+  65
+  66
+  67
+  68
+  69
+  70
+  71
+  72
+  73
+  74
+  75
+  76
+  77
+  78
+  79
+  80
+  81
+  82
+  83
+  84
+  85
+  86
+  87
+  88
+  89
+  90
+  91
+  92
+  93
+  94
+  95
+  96
+  97
+  98
+  99
+ 100
+ 101
+ 102
+ 103
+ 104
+ 105
+ 106
+ 107
+ 108
+ 109
+ 110
+ 111
+ 112
+ 113
+ 114
+ 115
+ 116
+ 117
+ 118
+ 119
+ 120
+ 121
+ 122
+ 123
+ 124
+ 125
+ 126
+ 127
+ 128
+ 129
+ 130
+ 131
+ 132
+ 133
+ 134
+ 135
+ 136
+ 137
+ 138
+ 139
+ 140
+ 141
+ 142
+ 143
+ 144
+ 145
+ 146
+ 147
+ 148
+ 149
+ 150
+ 151
+ 152
+ 153
+ 154
+ 155
+ 156
+ 157
+ 158
+ 159
+ 160
+ 161
+ 162
+ 163
+ 164
+ 165
+ 166
+ 167
+ 168
+ 169
+ 170
+ 171
+ 172
+ 173
+ 174
+ 175
+ 176
+ 177
+ 178
+ 179
+ 180
+ 181
+ 182
+ 183
+ 184
+ 185
+ 186
+ 187
+ 188
+ 189
+ 190
+ 191
+ 192
+ 193
+ 194
+ 195
+ 196
+ 197
+ 198
+ 199
+ 200
+ 201
+ 202
+ 203
+ 204
+ 205
+ 206
+ 207
+ 208
+ 209
+ 210
+ 211
+ 212
+ 213
+ 214
+ 215
+ 216
+ 217
+ 218
+ 219
+ 220
+ 221
+ 222
+ 223
+ 224
+ 225
+ 226
+ 227
+ 228
+ 229
+ 230
+ 231
+ 232
+ 233
+ 234
+ 235
+ 236
+ 237
+ 238
+ 239
+ 240
+ 241
+ 242
+ 243
+ 244
+ 245
+ 246
+ 247
+ 248
+ 249
+ 250
+ 251
+ 252
+ 253
+ 254
+ 255
+ 256
+ 257
+ 258
+ 259
+ 260
+ 261
+ 262
+ 263
+ 264
+ 265
+ 266
+ 267
+ 268
+ 269
+ 270
+ 271
+ 272
+ 273
+ 274
+ 275
+ 276
+ 277
+ 278
+ 279
+ 280
+ 281
+ 282
+ 283
+ 284
+ 285
+ 286
+ 287
+ 288
+ 289
+ 290
+ 291
+ 292
+ 293
+ 294
+ 295
+ 296
+ 297
+ 298
+ 299
+ 300
+ 301
+ 302
+ 303
+ 304
+ 305
+ 306
+ 307
+ 308
+ 309
+ 310
+ 311
+ 312
+ 313
+ 314
+ 315
+ 316
+ 317
+ 318
+ 319
+ 320
+ 321
+ 322
+ 323
+ 324
+ 325
+ 326
+ 327
+ 328
+ 329
+ 330
+ 331
+ 332
+ 333
+ 334
+ 335
+ 336
+ 337
+ 338
+ 339
+ 340
+ 341
+ 342
+ 343
+ 344
+ 345
+ 346
+ 347
+ 348
+ 349
+ 350
+ 351
+ 352
+ 353
+ 354
+ 355
+ 356
+ 357
+ 358
+ 359
+ 360
+ 361
+ 362
+ 363
+ 364
+ 365
+ 366
+ 367
+ 368
+ 369
+ 370
+ 371
+ 372
+ 373
+ 374
+ 375
+ 376
+ 377
+ 378
+ 379
+ 380
+ 381
+ 382
+ 383
+ 384
+ 385
+ 386
+ 387
+ 388
+ 389
+ 390
+ 391
+ 392
+ 393
+ 394
+ 395
+ 396
+ 397
+ 398
+ 399
+ 400
+ 401
+ 402
+ 403
+ 404
+ 405
+ 406
+ 407
+ 408
+ 409
+ 410
+ 411
+ 412
+ 413
+ 414
+ 415
+ 416
+ 417
+ 418
+ 419
+ 420
+ 421
+ 422
+ 423
+ 424
+ 425
+ 426
+ 427
+ 428
+ 429
+ 430
+ 431
+ 432
+ 433
+ 434
+ 435
+ 436
+ 437
+ 438
+ 439
+ 440
+ 441
+ 442
+ 443
+ 444
+ 445
+ 446
+ 447
+ 448
+ 449
+ 450
+ 451
+ 452
+ 453
+ 454
+ 455
+ 456
+ 457
+ 458
+ 459
+ 460
+ 461
+ 462
+ 463
+ 464
+ 465
+ 466
+ 467
+ 468
+ 469
+ 470
+ 471
+ 472
+ 473
+ 474
+ 475
+ 476
+ 477
+ 478
+ 479
+ 480
+ 481
+ 482
+ 483
+ 484
+ 485
+ 486
+ 487
+ 488
+ 489
+ 490
+ 491
+ 492
+ 493
+ 494
+ 495
+ 496
+ 497
+ 498
+ 499
+ 500
+ 501
+ 502
+ 503
+ 504
+ 505
+ 506
+ 507
+ 508
+ 509
+ 510
+ 511
+ 512
+ 513
+ 514
+ 515
+ 516
+ 517
+ 518
+ 519
+ 520
+ 521
+ 522
+ 523
+ 524
+ 525
+ 526
+ 527
+ 528
+ 529
+ 530
+ 531
+ 532
+ 533
+ 534
+ 535
+ 536
+ 537
+ 538
+ 539
+ 540
+ 541
+ 542
+ 543
+ 544
+ 545
+ 546
+ 547
+ 548
+ 549
+ 550
+ 551
+ 552
+ 553
+ 554
+ 555
+ 556
+ 557
+ 558
+ 559
+ 560
+ 561
+ 562
+ 563
+ 564
+ 565
+ 566
+ 567
+ 568
+ 569
+ 570
+ 571
+ 572
+ 573
+ 574
+ 575
+ 576
+ 577
+ 578
+ 579
+ 580
+ 581
+ 582
+ 583
+ 584
+ 585
+ 586
+ 587
+ 588
+ 589
+ 590
+ 591
+ 592
+ 593
+ 594
+ 595
+ 596
+ 597
+ 598
+ 599
+ 600
+ 601
+ 602
+ 603
+ 604
+ 605
+ 606
+ 607
+ 608
+ 609
+ 610
+ 611
+ 612
+ 613
+ 614
+ 615
+ 616
+ 617
+ 618
+ 619
+ 620
+ 621
+ 622
+ 623
+ 624
+ 625
+ 626
+ 627
+ 628
+ 629
+ 630
+ 631
+ 632
+ 633
+ 634
+ 635
+ 636
+ 637
+ 638
+ 639
+ 640
+ 641
+ 642
+ 643
+ 644
+ 645
+ 646
+ 647
+ 648
+ 649
+ 650
+ 651
+ 652
+ 653
+ 654
+ 655
+ 656
+ 657
+ 658
+ 659
+ 660
+ 661
+ 662
+ 663
+ 664
+ 665
+ 666
+ 667
+ 668
+ 669
+ 670
+ 671
+ 672
+ 673
+ 674
+ 675
+ 676
+ 677
+ 678
+ 679
+ 680
+ 681
+ 682
+ 683
+ 684
+ 685
+ 686
+ 687
+ 688
+ 689
+ 690
+ 691
+ 692
+ 693
+ 694
+ 695
+ 696
+ 697
+ 698
+ 699
+ 700
+ 701
+ 702
+ 703
+ 704
+ 705
+ 706
+ 707
+ 708
+ 709
+ 710
+ 711
+ 712
+ 713
+ 714
+ 715
+ 716
+ 717
+ 718
+ 719
+ 720
+ 721
+ 722
+ 723
+ 724
+ 725
+ 726
+ 727
+ 728
+ 729
+ 730
+ 731
+ 732
+ 733
+ 734
+ 735
+ 736
+ 737
+ 738
+ 739
+ 740
+ 741
+ 742
+ 743
+ 744
+ 745
+ 746
+ 747
+ 748
+ 749
+ 750
+ 751
+ 752
+ 753
+ 754
+ 755
+ 756
+ 757
+ 758
+ 759
+ 760
+ 761
+ 762
+ 763
+ 764
+ 765
+ 766
+ 767
+ 768
+ 769
+ 770
+ 771
+ 772
+ 773
+ 774
+ 775
+ 776
+ 777
+ 778
+ 779
+ 780
+ 781
+ 782
+ 783
+ 784
+ 785
+ 786
+ 787
+ 788
+ 789
+ 790
+ 791
+ 792
+ 793
+ 794
+ 795
+ 796
+ 797
+ 798
+ 799
+ 800
+ 801
+ 802
+ 803
+ 804
+ 805
+ 806
+ 807
+ 808
+ 809
+ 810
+ 811
+ 812
+ 813
+ 814
+ 815
+ 816
+ 817
+ 818
+ 819
+ 820
+ 821
+ 822
+ 823
+ 824
+ 825
+ 826
+ 827
+ 828
+ 829
+ 830
+ 831
+ 832
+ 833
+ 834
+ 835
+ 836
+ 837
+ 838
+ 839
+ 840
+ 841
+ 842
+ 843
+ 844
+ 845
+ 846
+ 847
+ 848
+ 849
+ 850
+ 851
+ 852
+ 853
+ 854
+ 855
+ 856
+ 857
+ 858
+ 859
+ 860
+ 861
+ 862
+ 863
+ 864
+ 865
+ 866
+ 867
+ 868
+ 869
+ 870
+ 871
+ 872
+ 873
+ 874
+ 875
+ 876
+ 877
+ 878
+ 879
+ 880
+ 881
+ 882
+ 883
+ 884
+ 885
+ 886
+ 887
+ 888
+ 889
+ 890
+ 891
+ 892
+ 893
+ 894
+ 895
+ 896
+ 897
+ 898
+ 899
+ 900
+ 901
+ 902
+ 903
+ 904
+ 905
+ 906
+ 907
+ 908
+ 909
+ 910
+ 911
+ 912
+ 913
+ 914
+ 915
+ 916
+ 917
+ 918
+ 919
+ 920
+ 921
+ 922
+ 923
+ 924
+ 925
+ 926
+ 927
+ 928
+ 929
+ 930
+ 931
+ 932
+ 933
+ 934
+ 935
+ 936
+ 937
+ 938
+ 939
+ 940
+ 941
+ 942
+ 943
+ 944
+ 945
+ 946
+ 947
+ 948
+ 949
+ 950
+ 951
+ 952
+ 953
+ 954
+ 955
+ 956
+ 957
+ 958
+ 959
+ 960
+ 961
+ 962
+ 963
+ 964
+ 965
+ 966
+ 967
+ 968
+ 969
+ 970
+ 971
+ 972
+ 973
+ 974
+ 975
+ 976
+ 977
+ 978
+ 979
+ 980
+ 981
+ 982
+ 983
+ 984
+ 985
+ 986
+ 987
+ 988
+ 989
+ 990
+ 991
+ 992
+ 993
+ 994
+ 995
+ 996
+ 997
+ 998
+ 999
+1000
+1001
+1002
+1003
+1004
+1005
+1006
+1007
+1008
+1009
+1010
+1011
+1012
+1013
+1014
+1015
+1016
+1017
+1018
+1019
+1020
+1021
+1022
+1023
+1024
+1025
+1026
+1027
+1028
+1029
+1030
+1031
+1032
+1033
+1034
+1035
+1036
+1037
+1038
+1039
+1040
+1041
+1042
+1043
+1044
+1045
+1046
+1047
+1048
+1049
+1050
+1051
+1052
+1053
+1054
+1055
+1056
+1057
+1058
+1059
+1060
+1061
+1062
+1063
+1064
+1065
+1066
+1067
+1068
+1069
+1070
+1071
+1072
+1073
+1074
+1075
+1076
+1077
+1078
+1079
+1080
+1081</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># This Python file uses the following encoding: utf-8</span>
+<span class="kn">import</span> <span class="nn">os</span><span class="o">,</span> <span class="nn">sys</span>
+<span class="kn">import</span> <span class="nn">datetime</span>
+<span class="kn">from</span> <span class="nn">tempfile</span> <span class="kn">import</span> <span class="n">mkstemp</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span><span class="p">,</span> <span class="n">connection</span>
+<span class="kn">from</span> <span class="nn">django.db.models</span> <span class="kn">import</span> <span class="n">signals</span>
+<span class="kn">from</span> <span class="nn">django.db.models.fields</span> <span class="kn">import</span> <span class="n">AutoField</span><span class="p">,</span> <span class="n">DateTimeField</span><span class="p">,</span> <span class="n">DateField</span><span class="p">,</span> <span class="n">TimeField</span><span class="p">,</span> <span class="n">FieldDoesNotExist</span>
+<span class="kn">from</span> <span class="nn">django.db.models.fields.related</span> <span class="kn">import</span> <span class="n">ForeignKey</span><span class="p">,</span> <span class="n">OneToOneField</span><span class="p">,</span> <span class="n">ManyToManyField</span>
+<span class="kn">from</span> <span class="nn">django.dispatch</span> <span class="kn">import</span> <span class="n">dispatcher</span>
+
+<span class="k">def</span> <span class="nf">hash_dict</span><span class="p">(</span><span class="n">dictionary</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">hash</span><span class="p">(</span><span class="nb">frozenset</span><span class="p">(</span><span class="n">dictionary</span><span class="o">.</span><span class="n">items</span><span class="p">()))</span>
+        
+<span class="k">class</span> <span class="nc">BulkInsert</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Manager</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; BulkInsert Manager Class</span>
+<span class="sd">        contact kgoudeaux@gmail.com</span>
+<span class="sd">        </span>
+<span class="sd">        Public Interface:</span>
+<span class="sd">        bulk_insert(self, now=None, raw=False, send_pre_save=True, **kwargs):</span>
+<span class="sd">        bulk_insert_commit(self, now=None, autoclobber=False, max_depth=5, send_post_save=True, **kwargs)</span>
+<span class="sd">        bulk_insert_now(self, now=None)</span>
+<span class="sd">        bulk_insert_threshold(self, threshold=1000)</span>
+<span class="sd">        </span>
+<span class="sd">        Update 5-9-2008 Added support for self references for Foreign Keys, </span>
+<span class="sd">                        OneToOne Fields and Many to Many relations</span>
+<span class="sd">                        max_depth default changed to 5</span>
+<span class="sd">        </span>
+<span class="sd">        Tested on Django SVN 7519</span>
+<span class="sd">        Currently, only MySQL is supported although a crude framework is there to support others</span>
+<span class="sd">        </span>
+<span class="sd">        Bulk insert objects to a database including Foreign Key, One to One and Many to Many</span>
+<span class="sd">        relationships.</span>
+<span class="sd">        </span>
+<span class="sd">        You can also create self referential relationships of each type including (non)symmetrical</span>
+<span class="sd">        Many to Many relationships.</span>
+<span class="sd">        </span>
+<span class="sd">        Insert an object by calling bulk_insert(kwargs) where kwargs is what you would specify</span>
+<span class="sd">        to create an instance of the underlying model i.e. Model(kwargs).</span>
+<span class="sd">        </span>
+<span class="sd">        Field names in kwargs can also include any related names declared on other models.</span>
+<span class="sd">        </span>
+<span class="sd">        IMPORTANT: Internally, because no primary keys are known until the objects are inserted,</span>
+<span class="sd">        each object is identified by its &quot;kwargs signature&quot; which is a hash of the field names</span>
+<span class="sd">        and values given to bulk_insert combined with any pre_computed default values.</span>
+<span class="sd">        </span>
+<span class="sd">        If you want to insert the _exact_ same data in a bunch of rows, this won&#39;t help you.</span>
+<span class="sd">        Objects with the same signature will be treated as if they are the same</span>
+<span class="sd">        object.</span>
+<span class="sd">        </span>
+<span class="sd">        If you specify your own primary key values when the primary key is an AutoField,</span>
+<span class="sd">        your values will be ignored</span>
+<span class="sd">        </span>
+<span class="sd">        #####################</span>
+<span class="sd">        #      Example      #</span>
+<span class="sd">        #####################</span>
+<span class="sd">        Given these three classes:</span>
+<span class="sd">        </span>
+<span class="sd">        class Author(models.Model):</span>
+<span class="sd">            first_name = models.CharField(blank=True, max_length=100)</span>
+<span class="sd">            last_name = models.CharField(blank=True, max_length=100)</span>
+
+<span class="sd">        class Article(models.Model):</span>
+<span class="sd">            author = models.ForeignKey(Author, null=True)</span>
+<span class="sd">            text = models.CharField(blank=True, max_length=100, default=&#39;&#39;)</span>
+<span class="sd">            objects = BulkInsert()</span>
+<span class="sd">        </span>
+<span class="sd">        class Note(models.Model):</span>
+<span class="sd">            article = models.ForeignKey(Article, related_name=&#39;notes&#39;)</span>
+<span class="sd">            text = models.CharField(blank=True, max_length=100)</span>
+
+<span class="sd">        class Character(models.Model):</span>
+<span class="sd">            char = models.CharField(blank=True, max_length=1)</span>
+<span class="sd">            words = models.ManyToManyField(Article, related_name=&#39;characters&#39;)</span>
+<span class="sd">        </span>
+<span class="sd">        1. Article.objects.bulk_insert( text=&quot;this is gibberish&quot;, </span>
+<span class="sd">                                        author={&#39;first_name&#39;:&#39;John&#39;, &#39;last_name&#39;:&#39;Smith}</span>
+<span class="sd">                                        notes=[{&#39;text&#39;:&#39;very long&#39;}, {&#39;text&#39;:&#39;very short&#39;}],</span>
+<span class="sd">                                        characters=[{&#39;chars&#39;:&#39;t&#39;}, {&#39;chars&#39;:&#39;h&#39;}, {&#39;chars&#39;:&#39;i&#39;}, {&#39;chars&#39;:&#39;s&#39;},</span>
+<span class="sd">                                                    {&#39;chars&#39;:&#39; &#39;}, {&#39;chars&#39;:&#39;i&#39;}, {&#39;chars&#39;:&#39;s&#39;}, {&#39;chars&#39;:&#39; &#39;},</span>
+<span class="sd">                                                    {&#39;chars&#39;:&#39;g&#39;}, {&#39;chars&#39;:&#39;i&#39;}, {&#39;chars&#39;:&#39;b&#39;}, {&#39;chars&#39;:&#39;b&#39;},</span>
+<span class="sd">                                                    {&#39;chars&#39;:&#39;e&#39;}, {&#39;chars&#39;:&#39;r&#39;}, {&#39;chars&#39;:&#39;i&#39;}, {&#39;chars&#39;:&#39;s&#39;},</span>
+<span class="sd">                                                    {&#39;chars&#39;:&#39;h&#39;}])</span>
+<span class="sd">        2. Article.objects.bulk_insert( text=&quot;this is gibberish&quot;,</span>
+<span class="sd">                                        author={&#39;first_name&#39;:&#39;John&#39;, &#39;last_name&#39;:&#39;Smith})</span>
+<span class="sd">                                        </span>
+<span class="sd">        3. Article.objects.bulk_insert( text=&quot;this is gibberish&quot;,</span>
+<span class="sd">                                        author={&#39;first_name&#39;:&#39;John&#39;, &#39;last_name&#39;:&#39;Smith},</span>
+<span class="sd">                                        notes=Note(text=&quot;just right&quot;))</span>
+<span class="sd">                                        </span>
+<span class="sd">        Article.objects.bulk_insert_commit()</span>
+<span class="sd">        </span>
+<span class="sd">        On commit, the effect of the first call will be to first bulk insert an Author object and recover its primary key.</span>
+<span class="sd">        Then it will insert the Article object referencing the Author object and recover the Article&#39;s primary key</span>
+<span class="sd">        Next it will insert two notes and associate them with the Article</span>
+<span class="sd">        Finally it will bulk insert all of the characters and establish each character&#39;s many_to_many</span>
+<span class="sd">        relationship with the Article</span>
+<span class="sd">        </span>
+<span class="sd">        Note that there are duplicate Character objects being added, the duplicates will all be treated as</span>
+<span class="sd">        the same object as their &quot;kwargs signatures&quot; are identical</span>
+<span class="sd">        </span>
+<span class="sd">        Also note that the second call to bulk insert will NOT create another article object because its</span>
+<span class="sd">        kwargs signature matches the first call.  Only fields stored in the Article&#39;s table are used to compute</span>
+<span class="sd">        the signature</span>
+<span class="sd">        </span>
+<span class="sd">        The third call to bulk_insert will add an additional note. Notice that it&#39;s a Note object</span>
+<span class="sd">        with an unset primary key.  It will be converted into a set of kwargs and bulk inserted accordingly.</span>
+<span class="sd">        If its primary key were set, the key would be extracted to set the relationships but the object would</span>
+<span class="sd">        not be re-inserted</span>
+<span class="sd">        </span>
+<span class="sd">        For this example, the pre_save signal will be called *three* times for the Article object and post_save</span>
+<span class="sd">        will be called once</span>
+<span class="sd">        </span>
+<span class="sd">        #####################</span>
+<span class="sd">        #    Real Example   #</span>
+<span class="sd">        #####################</span>
+<span class="sd">        Saving related search terms from the Yahoo.jp API in a general</span>
+<span class="sd">        WebQuery table. A maximum of 100 related terms are retrieved at a time</span>
+<span class="sd">        </span>
+<span class="sd">        class WebQuery(models.Model):</span>
+<span class="sd">            query = models.CharField(blank=False, null=False, max_length=256)</span>
+<span class="sd">            query_type = models.IntegerField(blank=False, null=False, choices=QUERY_TYPES)</span>
+<span class="sd">            ...</span>
+<span class="sd">            class Meta:</span>
+<span class="sd">                unique_together = (&quot;query&quot;, &quot;query_type&quot;)</span>
+<span class="sd">            </span>
+<span class="sd">        class RelatedSearch(models.Model):</span>
+<span class="sd">            original = models.CharField(blank=True, max_length=100, unique=True)</span>
+<span class="sd">            queries = models.ManyToManyField(WebQuery, related_name=&#39;searches&#39;)</span>
+<span class="sd">            ...</span>
+
+<span class="sd">            objects = BulkInsert()</span>
+<span class="sd">        </span>
+<span class="sd">        Without bulk insert</span>
+<span class="sd">        -------------------</span>
+<span class="sd">        queries = []</span>
+<span class="sd">        r = RelatedSearch.objects.get_or_create(original=original_query)</span>
+<span class="sd">        for q in get_related_searches(original_query):</span>
+<span class="sd">            webquery = WebQuery.objects.get_or_create(query=q, query_type=YAHOOJP_RELATED)</span>
+<span class="sd">            queries.append(webquery.id)</span>
+<span class="sd">        r.queries.add(*queries)</span>
+<span class="sd">            </span>
+<span class="sd">        Worst Case: 101 objects are inserted using 204 db queries       </span>
+<span class="sd">        </span>
+<span class="sd">        With Bulk Insert</span>
+<span class="sd">        ----------------</span>
+<span class="sd">        queries = []</span>
+<span class="sd">        for q in get_related_searches(original_query):</span>
+<span class="sd">            queries.append({&#39;query&#39;: q, &#39;query_type&#39;: YAHOOJP_RELATED})</span>
+<span class="sd">        RelatedSearch.objects.bulk_insert(original=original_query, queries=queries)</span>
+<span class="sd">        RelatedSearch.objects.bulk_insert_commit()</span>
+<span class="sd">        </span>
+<span class="sd">        Worst Case: 101 objects are inserted with 6 db queries</span>
+
+<span class="sd">        #####################</span>
+<span class="sd">        #       Notes       #</span>
+<span class="sd">        #####################</span>
+<span class="sd">        Arguments to bulk_insert can include the underlying models fields, of course, but also</span>
+<span class="sd">        any related name specified by a related class.  In other words you can treat relationships</span>
+<span class="sd">        defined on other models as &quot;fields&quot; on this model, similar to QuerySets.</span>
+<span class="sd">        </span>
+<span class="sd">        If the object you wish to specify a relationship with doesn&#39;t exist, simply provide a</span>
+<span class="sd">        dict of arguments or a model instance with an unset primary key and it will be queued and</span>
+<span class="sd">        bulk inserted accordingly.</span>
+<span class="sd">        </span>
+<span class="sd">        You don&#39;t need to add BulkInsert as a manager to each class you wish to perform bulk</span>
+<span class="sd">        inserts with - just the class you want to perform bulk inserts _relative to_.</span>
+<span class="sd">        </span>
+<span class="sd">        If, when bulk inserting a list of related objects, it cannot find a BulkInsert manager,</span>
+<span class="sd">        it will add one to that class and perform the insert</span>
+<span class="sd">        </span>
+<span class="sd">        To execute the actual insert call bulk_insert_commit.</span>
+<span class="sd">        </span>
+<span class="sd">        This will execute the insert using an INSERT statement or by bulk loading into the</span>
+<span class="sd">        database from a temp file.  A default threshold of 1000 must be met before the insert</span>
+<span class="sd">        is performed from a file.</span>
+<span class="sd">        </span>
+<span class="sd">        For the file insert to work, write permissions are needed in the current working directory</span>
+<span class="sd">        or settings.BULK_INSERT_DIR</span>
+<span class="sd">        </span>
+<span class="sd">        Also, the mysql user needs file priveleges i.e:</span>
+<span class="sd">          GRANT FILE ON *.* TO &#39;user&#39;@&#39;localhost&#39;;</span>
+<span class="sd">        Note that for MySQL, File permissions can only be added globally</span>
+<span class="sd">        </span>
+<span class="sd">        Regardless of the number of objects and type of relationships, this will make</span>
+<span class="sd">        1 database call to perform the insert per table affected and N/100 calls per table</span>
+<span class="sd">        to recover primary keys where N is the number of rows to be inserted</span>
+<span class="sd">        </span>
+<span class="sd">        Generic Foreign Keys Partially Supported - Need a fix like Ticket #5826</span>
+<span class="sd">        Currently generic foreign keys can only be set by manually specifying the content_type and object_id</span>
+<span class="sd">        </span>
+<span class="sd">        Whereas on a model instance with a GFK, you can do something like: </span>
+<span class="sd">            instance.element = object</span>
+<span class="sd">        instead of:</span>
+<span class="sd">            instance.content_type = ContentType.objects.get_for_model(object.__class__)</span>
+<span class="sd">            instance.object_id = object.id</span>
+<span class="sd">            </span>
+<span class="sd">        There currently isn&#39;t a way to recover from the GFK object, the field names that it points to.</span>
+<span class="sd">        So the convenient form of:</span>
+<span class="sd">            Model.objects.bulk_insert(element={&#39;name&#39;: &#39;Jim&#39;}) isn&#39;t possible</span>
+<span class="sd">        use:</span>
+<span class="sd">            Create and save Jim object and collect its id</span>
+<span class="sd">            Model.objects.bulk_insert(content_type=ctype, object_id=id)</span>
+<span class="sd">        </span>
+<span class="sd">        #####################</span>
+<span class="sd">        #      Gotchas      #</span>
+<span class="sd">        #####################</span>
+<span class="sd">        -- data types - For MySQL, TEXT and BLOB types cannot be inserted with LOAD DATA INSERT</span>
+<span class="sd">        To insure that the file insert isn&#39;t used, specify a negative threshold for</span>
+<span class="sd">        bulk_insert_threshold()</span>
+<span class="sd">        </span>
+<span class="sd">        -- pre_save signal - It&#39;s very possible that pre_save will be called more than once</span>
+<span class="sd">        for the same object when inserting a lot of objects or adding a lot of relationships</span>
+<span class="sd">        </span>
+<span class="sd">        e.g.  If you are programmatically generating values and bulk_insert object A. Presave</span>
+<span class="sd">        will be called.  If you bulk insert A again with many_to_many relationship B. Presave </span>
+<span class="sd">        will be called again.</span>
+<span class="sd">        </span>
+<span class="sd">        If this is undesirable, specify send_pre_save = False when calling bulk_insert()</span>
+<span class="sd">        </span>
+<span class="sd">        --In a pre_save function, all changes to instance values will be recorded, however, be</span>
+<span class="sd">        careful with computations that produce different results based on time.  If pre_save is</span>
+<span class="sd">        called three times for what is nominally the same object and three different values are</span>
+<span class="sd">        set, they will be treated as 3 different objects.</span>
+<span class="sd">        </span>
+<span class="sd">        If this is undesirable, specify send_pre_save = False when calling bulk_insert()</span>
+<span class="sd">        </span>
+<span class="sd">        -- DateTime, Date, and Time fields - If using datetime.now as your default value,</span>
+<span class="sd">        one value for &quot;now&quot; is precomputed and used for all inserts i.e. every date or time</span>
+<span class="sd">        field that uses datetime.now or auto_now or auto_now_add will have the same value</span>
+<span class="sd">        </span>
+<span class="sd">        Think of them as all being inserted at the same instant</span>
+<span class="sd">        </span>
+<span class="sd">        -- Default values that call a function.  If you compute a dynamic default value, know</span>
+<span class="sd">        that it will be computed once and cached for all inserted objects</span>
+<span class="sd">        </span>
+<span class="sd">        #####################</span>
+<span class="sd">        #   Self Reference  #</span>
+<span class="sd">        #####################</span>
+<span class="sd">        Self References operate the same as any other reference but there are some powerful</span>
+<span class="sd">        gotchas if you get too creative.  This doesn&#39;t handle the *general* case of limitless</span>
+<span class="sd">        recursive relationships.  If you start seeing warnings and KeyErrors, simplify your inserts.</span>
+<span class="sd">        </span>
+<span class="sd">        Symmetrical is honored for self referencing m2m fields.  The direction of relationships can be</span>
+<span class="sd">        bulk inserted by specifiying the m2m field name or the related name.</span>
+<span class="sd">        </span>
+<span class="sd">        In the example below, this is done by setting &#39;friends&#39; or &#39;followers&#39;</span>
+<span class="sd">        </span>
+<span class="sd">        Given this class loaded with self references:</span>
+<span class="sd">        class Player(models.Model):</span>
+<span class="sd">            first_name = models.CharField(blank=True, max_length=100)</span>
+<span class="sd">            last_name = models.CharField(blank=True, max_length=100)</span>
+
+<span class="sd">            friends = models.ManyToManyField(&#39;self&#39;, symmetrical=False, related_name=&#39;followers&#39;, null=True)</span>
+<span class="sd">            favorite = models.ForeignKey(&#39;self&#39;, related_name=&#39;fans&#39;, null=True)</span>
+<span class="sd">            antiself = models.OneToOneField(&#39;self&#39;, related_name=&#39;realme&#39;, null=True)</span>
+
+<span class="sd">            objects = BulkInsert()</span>
+
+<span class="sd">        And this set of dicts representing players and their relationships:</span>
+<span class="sd">        other_players = [{&#39;first_name&#39;:&quot;Babe&quot;, &#39;last_name&#39;:&#39;Ruth&#39;, </span>
+<span class="sd">                                &#39;friends&#39;: [{&#39;first_name&#39;: &#39;Cal&#39;, &#39;last_name&#39;: &#39;Ripkin&#39;},</span>
+<span class="sd">                                            {&#39;first_name&#39;: &#39;Willie&#39;, &#39;last_name&#39;: &#39;Mays&#39;}]}, </span>
+<span class="sd">                        {&#39;first_name&#39;:&quot;Hank&quot;, &#39;last_name&#39;:&#39;Aaron&#39;}]</span>
+<span class="sd">        players = [ {&#39;first_name&#39;:&#39;Mark&#39;, &#39;last_name&#39;:&#39;McGuire&#39;, &#39;followers&#39;:other_players},</span>
+<span class="sd">                                &#39;antiself&#39;: {&#39;first_name&#39;: &#39;Willie&#39;, &#39;last_name&#39;: &#39;Mays&#39;},</span>
+<span class="sd">                    {&#39;first_name&#39;:&#39;Sammy&#39;, &#39;last_name&#39;:&#39;Sosa&#39;, &#39;favorite&#39;:{&#39;first_name&#39;:&#39;Hank&#39;, &#39;last_name&#39;:&#39;Aaron&#39;}},</span>
+<span class="sd">                    {&#39;first_name&#39;:&#39;Johnny&#39;, &#39;last_name&#39;:&#39;Bench&#39;, &#39;antiself&#39;:{&#39;first_name&#39;:&#39;Hank&#39;, &#39;last_name&#39;:&#39;Aaron&#39;}},</span>
+<span class="sd">                    {&#39;first_name&#39;: &#39;Mickey&#39;, &#39;last_name&#39;: &#39;Mantle&#39;, &#39;friends&#39;: other_players}]</span>
+<span class="sd">                    </span>
+<span class="sd">        for player in players:</span>
+<span class="sd">            GibberishAuthor.objects.bulk_insert(**player)</span>
+<span class="sd">        GibberishAuthor.objects.bulk_insert_commit()</span>
+<span class="sd">        </span>
+<span class="sd">        This is a contorted example that pushes the limits but in its unnecessary complexity, shows what can be done.</span>
+<span class="sd">        After commit, a total of *8* unique players will be added:</span>
+<span class="sd">        </span>
+<span class="sd">        Babe Ruth       favorite:None   antiself:None   friends:3 [Cal Ripkin, Willie Mays, Mark McGuire]</span>
+<span class="sd">        Cal Ripkin      favorite:None   antiself:None   friends:0 []</span>
+<span class="sd">        Willie Mays     favorite:None   antiself:None   friends:0 []</span>
+<span class="sd">        Hank Aaron      favorite:None   antiself:None   friends:1 [Mark McGuire]</span>
+<span class="sd">        Mark McGuire    favorite:None   antiself:Willie friends:0 []</span>
+<span class="sd">        Sammy Sosa      favorite:Hank   antiself:None   friends:0 []</span>
+<span class="sd">        Johnny Bench    favorite:None   antiself:Hank   friends:0 []</span>
+<span class="sd">        Mickey Mantle   favorite:None   antiself:None   friends:2 [Babe Ruth, Hank Aaron]</span>
+<span class="sd">        </span>
+<span class="sd">        The first thing to note is that even though some players are referenced more than once,</span>
+<span class="sd">        their kwargs signatures (hash of all non-m2m field values) are identical.</span>
+<span class="sd">        </span>
+<span class="sd">        Be careful with self referential fk and one2one relations that are nested below the first level.</span>
+<span class="sd">        Note that fk&#39;s and one2one&#39;s were set in &#39;players&#39; but not in &#39;other_players&#39;.  Inserting fk and</span>
+<span class="sd">        one2one self references breaks the one insert per table design of this manager because fk&#39;s and one2one&#39;s</span>
+<span class="sd">        must be inserted first.  To deeply nest self referential fk&#39;s and one2one&#39;s, use objects whose primary</span>
+<span class="sd">        key is already set or just provide the primary key value directly.</span>
+<span class="sd">        </span>
+<span class="sd">        To do this on the nested many to many relations above:</span>
+<span class="sd">        other_players = [{&#39;first_name&#39;:&quot;Babe&quot;, &#39;last_name&#39;:&#39;Ruth&#39;, &#39;friends&#39;: [ </span>
+<span class="sd">                                {&#39;first_name&#39;: &#39;Cal&#39;, &#39;last_name&#39;: &#39;Ripkin&#39;},</span>
+<span class="sd">                                {&#39;first_name&#39;: &#39;Willie&#39;, &#39;last_name&#39;: &#39;Mays&#39;}],</span>
+<span class="sd">                -------&gt;            &#39;favorite&#39;: Player.objects.create(first_name=&#39;Bob&#39;, last_name=&#39;Jones&#39;), </span>
+<span class="sd">                -------&gt;            &#39;antiself&#39;: 3},</span>
+<span class="sd">                        {&#39;first_name&#39;:&quot;Hank&quot;, &#39;last_name&#39;:&#39;Aaron&#39;}]</span>
+<span class="sd">                        </span>
+<span class="sd">        If you can, avoid deeply nesting self references or provide model instances with primary keys.</span>
+<span class="sd">        Because the kwargs signature is the only unique identifier, you may unwittingly create two</span>
+<span class="sd">        versions of the same object or worse, it will error out on a KeyError because some distant</span>
+<span class="sd">        self reference changed the kwargs signature of the object.</span>
+<span class="sd">        </span>
+<span class="sd">        You&#39;ll probably never need to do something so twisted, but if you do, those are the caveats.</span>
+<span class="sd">        </span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Manager</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="c">#Special Handlers for Self Referencing Objects</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_order</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span> <span class="o">=</span> <span class="p">{}</span>
+        
+        <span class="bp">self</span><span class="o">.</span><span class="n">related_fields</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span> <span class="o">=</span> <span class="p">{}</span>
+        
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2one_fields</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2one_classes</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span> <span class="o">=</span> <span class="p">{}</span>
+        
+        <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">initialized</span> <span class="o">=</span> <span class="bp">False</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">now</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+        
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span> <span class="o">==</span> <span class="s">&#39;mysql&#39;</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">backend</span> <span class="o">=</span> <span class="n">MySQL_BulkInsert</span><span class="p">()</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c">#dummy backend - does nothing</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">backend</span> <span class="o">=</span> <span class="n">BulkInsertBackend</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="o">=</span> <span class="mi">1000</span>
+    <span class="k">def</span> <span class="nf">bulk_insert_now</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">now</span> <span class="o">=</span> <span class="n">now</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">now</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+            
+        <span class="c">#Some default values may be invalidated by changing &#39;now&#39;</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">initialized</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_collect_field_defaults</span><span class="p">()</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_related_init</span><span class="p">()</span>
+    <span class="k">def</span> <span class="nf">bulk_insert_threshold</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">threshold</span><span class="o">=</span><span class="mi">1000</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="o">=</span> <span class="n">threshold</span>
+    <span class="k">def</span> <span class="nf">bulk_insert</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">raw</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">clean_args</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">send_pre_save</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Hold kwargs in queue until bulk_insert_commit</span>
+<span class="sd">        </span>
+<span class="sd">        All field preprocessing is done unless raw=True</span>
+<span class="sd">        Returns a hash for kwargs if clean_args=True</span>
+<span class="sd">          Primarily for internal use</span>
+<span class="sd">        Sends pre_save signal unless send_pre_save=False</span>
+<span class="sd">        </span>
+<span class="sd">        kwargs can include any field from the underlying model including any related_name&#39;s</span>
+<span class="sd">        specified by related models</span>
+<span class="sd">        </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">initialized</span><span class="p">:</span>
+            <span class="c">#Initialize is delayed until bulk_insert is first called to ensure</span>
+            <span class="c">#that all relationship hooks have been added to the underlying class</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_related_init</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">()</span>
+            
+        <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">now</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">now</span> <span class="o">=</span> <span class="n">now</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_collect_field_defaults</span><span class="p">()</span>
+        
+        <span class="c">#check for valid field names</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_fields</span><span class="p">(</span><span class="n">kwargs</span><span class="o">=</span><span class="n">kwargs</span><span class="p">)</span>
+        
+        <span class="c">#Determine which related fields are present</span>
+        <span class="n">fk_or_one2one</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">related_fields</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>
+        <span class="n">many_to_one</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">m2one_fields</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>
+        <span class="n">many_to_many</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="o">.</span><span class="n">keys</span><span class="p">()))</span>
+        
+        <span class="c">#pop off m2m and m2one names, the tempModel can&#39;t handle them</span>
+        <span class="n">m2m_dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">many_to_many</span><span class="p">:</span>
+            <span class="n">m2m_dict</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            
+        <span class="n">m2one_dict</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">many_to_one</span><span class="p">:</span>
+            <span class="n">m2one_dict</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        
+        <span class="c">#Pop off Foreign Key and OneToOne names if they need to be bulk inserted first</span>
+        <span class="n">related</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">fk_or_one2one</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">sref</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span>
+                <span class="n">arg_hash</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">clean_args</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">sref</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">related</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">name</span><span class="p">,</span> <span class="n">arg_hash</span><span class="p">)]</span>
+
+                <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">])</span> <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">attname</span><span class="p">)</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                <span class="n">args</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_generate_args</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">sref</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span>
+                <span class="n">arg_hash</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">clean_args</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">sref</span><span class="p">,</span> <span class="o">**</span><span class="n">args</span><span class="p">)</span>
+                <span class="n">related</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">name</span><span class="p">,</span> <span class="n">arg_hash</span><span class="p">)]</span>
+
+                <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+                
+            
+        <span class="c">#Temporary model for signal dispatch and field preprocessing</span>
+        <span class="c">#self.tempModel = self.model()</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="n">field</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">get_field</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">ForeignKey</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="nb">long</span><span class="p">):</span>
+                <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">attname</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="k">continue</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                    
+        <span class="c">#Preprocess field data unless &#39;raw&#39; specified on call</span>
+        <span class="c">#Special handling for defaults on date and time fields to ensure</span>
+        <span class="c">#proper formatting for primary key recovery</span>
+        <span class="n">watch</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+            <span class="n">val</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">attname</span><span class="p">)</span>
+            <span class="n">watch</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">val</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                    <span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">get_db_prep_save</span><span class="p">(</span><span class="n">raw</span> <span class="ow">and</span> <span class="n">val</span> <span class="ow">or</span> <span class="n">f</span><span class="o">.</span><span class="n">pre_save</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="bp">True</span><span class="p">))</span>
+            <span class="k">elif</span> <span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">get_db_prep_save</span><span class="p">(</span><span class="n">raw</span> <span class="ow">and</span> <span class="n">val</span> <span class="ow">or</span> <span class="n">f</span><span class="o">.</span><span class="n">pre_save</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="bp">True</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+                
+        <span class="c">#Presave could be called more than once for the same object</span>
+        <span class="k">if</span> <span class="n">send_pre_save</span><span class="p">:</span>
+            <span class="n">dispatcher</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">signal</span><span class="o">=</span><span class="n">signals</span><span class="o">.</span><span class="n">pre_save</span><span class="p">,</span> <span class="n">sender</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">__class__</span><span class="p">,</span> <span class="n">instance</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">)</span>
+            
+        <span class="c">#Check for changes from pre_save</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">[</span><span class="n">field</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">]:</span>
+            <span class="k">if</span> <span class="n">watch</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">!=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">attname</span><span class="p">):</span>
+                <span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">get_db_prep_save</span><span class="p">(</span><span class="n">raw</span> <span class="ow">and</span> <span class="n">val</span> <span class="ow">or</span> <span class="n">f</span><span class="o">.</span><span class="n">pre_save</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="bp">True</span><span class="p">))</span>
+
+        <span class="c">#hash to identify this arg:value set</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="n">hash_dict</span><span class="p">(</span><span class="n">kwargs</span><span class="p">)</span>
+        
+        <span class="c">#Objects with the same arg:value signature are considered</span>
+        <span class="c">#the same object</span>
+        <span class="k">if</span> <span class="n">_self_ref</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">ref_order</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">kwargs</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">)</span>
+                
+        <span class="c">#With the key computed, associate it with any Fk&#39;s and one2one&#39;s</span>
+        <span class="c">#that will be inserted later</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">arg_hash</span> <span class="ow">in</span> <span class="n">related</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">arg_hash</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="n">arg_hash</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="n">arg_hash</span><span class="p">]</span> <span class="o">+=</span> <span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">many_to_one</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_m2one_enqueue</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">m2one_dict</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">key</span><span class="p">)</span>
+                
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">many_to_many</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_m2m_enqueue</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">m2m_dict</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="n">key</span><span class="p">)</span>
+        
+        <span class="c">#tempModel = None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_clear_tempModel</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">clean_args</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">key</span>
+    <span class="k">def</span> <span class="nf">_clear_tempModel</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+            <span class="n">val</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">get_default</span><span class="p">()</span>
+            <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">attname</span><span class="p">,</span> <span class="n">val</span><span class="p">)</span>
+            
+    <span class="k">def</span> <span class="nf">bulk_insert_commit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">depth</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_depth</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">send_post_save</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Bulk inserts all queued objects and relations to the database with one insert per affected table</span>
+<span class="sd">        and N/100 selects to find the primary keys where N is the number of inserted rows</span>
+<span class="sd">        </span>
+<span class="sd">        If autoclobber is False, the default, the insert is performed with IGNORE.  Any object that duplicates one</span>
+<span class="sd">        already in the database is not reinserted but any new relationships will be</span>
+<span class="sd">        </span>
+<span class="sd">        if autoclobber is True, the insert is performed with REPLACE, clobbering any duplicates</span>
+
+<span class="sd">        If autoclobber is None, no checking is done and any duplicates will raise a Database Integrity Error</span>
+<span class="sd">        </span>
+<span class="sd">        If kwargs is specified, its values are used to overide any model defaults</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span> <span class="ow">or</span> <span class="n">depth</span> <span class="o">&gt;</span> <span class="n">max_depth</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{}</span>
+            
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_fields</span><span class="p">(</span><span class="n">no_related</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">kwargs</span><span class="o">=</span><span class="n">kwargs</span><span class="p">)</span>
+
+        <span class="n">many_to_many</span> <span class="o">=</span> <span class="nb">filter</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="s">&#39;list&#39;</span><span class="p">]</span> <span class="o">!=</span> <span class="p">[],</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="o">!=</span> <span class="p">[]</span>
+        <span class="n">many_to_one</span> <span class="o">=</span> <span class="nb">filter</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span> <span class="o">!=</span> <span class="p">[],</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="o">!=</span> <span class="p">[]</span>
+        <span class="n">related</span> <span class="o">=</span> <span class="nb">filter</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span> <span class="o">!=</span> <span class="p">[],</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="o">!=</span> <span class="p">[]</span>
+        
+        <span class="n">m2m_depth</span> <span class="o">=</span> <span class="nb">filter</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="s">&#39;bulk&#39;</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_self_ref</span><span class="p">:</span>
+                <span class="c">#Foreign Key and OneToOne are inserted first</span>
+                <span class="c">#Their primary keys are needed to save the root objects</span>
+                <span class="k">if</span> <span class="n">related</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_fk_one2one_insert</span><span class="p">(</span><span class="n">depth</span><span class="p">,</span> <span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">)</span>
+        
+                    <span class="c">#inserting a fk or one2one invalidates our kwargs signatures</span>
+                    <span class="c">#computing new hashes and mapping to the old hash for m2m and m2one</span>
+                    <span class="n">copy</span> <span class="o">=</span> <span class="p">{}</span>
+                    <span class="n">order_copy</span> <span class="o">=</span> <span class="p">{}</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span> <span class="o">=</span> <span class="p">{}</span>
+                    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                        <span class="n">new_key</span> <span class="o">=</span> <span class="n">hash_dict</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">new_key</span>
+                        <span class="n">copy</span><span class="p">[</span><span class="n">new_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+                        <span class="k">try</span><span class="p">:</span>
+                            <span class="n">order_copy</span><span class="p">[</span><span class="n">new_key</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                            <span class="c">#For nested inserts with self references, objects</span>
+                            <span class="c">#inserted across those references have no order information</span>
+                            <span class="n">order_copy</span><span class="p">[</span><span class="n">new_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">maxint</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">queue</span> <span class="o">=</span> <span class="n">copy</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">=</span> <span class="n">order_copy</span>
+        
+        
+                <span class="n">order</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+                <span class="n">order</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">y</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="c">#Related Self References are bunched together and inserted once</span>
+                <span class="c">#however, commit will be called for every self referencing field</span>
+                <span class="c">#If the commit has already been done, return the cached queue</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span>
+                <span class="n">order</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_order</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+                <span class="n">order</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">:</span> <span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">y</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+        
+            <span class="c">#Saving the root objects</span>
+            <span class="n">queue</span> <span class="o">=</span> <span class="n">_self_ref</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">queue</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="n">table</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">db_table</span><span class="p">,</span>
+                                    <span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">)],</span>
+                                    <span class="n">queue</span><span class="o">=</span><span class="n">queue</span><span class="p">,</span>
+                                    <span class="n">order</span> <span class="o">=</span> <span class="n">order</span><span class="p">,</span>
+                                    <span class="n">autoclobber</span><span class="o">=</span><span class="n">autoclobber</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">write_temp_file</span><span class="p">(</span><span class="n">fields</span><span class="o">=</span><span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">)],</span>
+                                            <span class="n">queue</span><span class="o">=</span><span class="n">queue</span><span class="p">)</span>
+
+                <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">insert_from_file</span><span class="p">(</span><span class="n">table</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">db_table</span><span class="p">,</span> 
+                                            <span class="n">columns</span><span class="o">=</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">column</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">)],</span> 
+                                            <span class="n">autoclobber</span><span class="o">=</span><span class="n">autoclobber</span><span class="p">)</span>
+                                
+
+            <span class="bp">self</span><span class="o">.</span><span class="n">_recover_pks</span><span class="p">(</span><span class="n">_self_ref</span><span class="p">)</span>
+    
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_self_ref</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">many_to_many</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_many_to_many_insert</span><span class="p">(</span><span class="n">depth</span><span class="p">,</span> <span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">many_to_one</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_many_to_one_insert</span><span class="p">(</span><span class="n">depth</span><span class="p">,</span> <span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">)</span>
+                
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
+            <span class="k">raise</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span>
+            
+        <span class="c">#Dispatch Post Save Signals</span>
+        <span class="k">if</span> <span class="n">send_post_save</span><span class="p">:</span>
+            <span class="n">values</span> <span class="o">=</span> <span class="n">_self_ref</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+            <span class="k">for</span> <span class="n">args</span> <span class="ow">in</span> <span class="n">values</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">args</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                    <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">get_field</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">attname</span><span class="p">,</span> <span class="n">args</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">dispatcher</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">signal</span><span class="o">=</span><span class="n">signals</span><span class="o">.</span><span class="n">post_save</span><span class="p">,</span> <span class="n">sender</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="o">.</span><span class="n">__class__</span><span class="p">,</span> <span class="n">instance</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tempModel</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_clear_tempModel</span><span class="p">()</span>
+            
+        <span class="k">if</span> <span class="n">depth</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">queue</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">_self_ref</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">)</span>
+            <span class="n">update_map</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">reset</span><span class="p">(</span><span class="n">_self_ref</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">_self_ref</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span> <span class="o">=</span> <span class="n">queue</span>
+            <span class="k">return</span> <span class="n">queue</span><span class="p">,</span> <span class="n">update_map</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
+        <span class="k">return</span> <span class="p">{},</span> <span class="p">{}</span>
+        
+    <span class="k">def</span> <span class="nf">reset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Close and remove any temp files</span>
+<span class="sd">        Reset all queues and field maps</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="n">_self_ref</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ref_order</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+            <span class="k">return</span>
+            
+        <span class="bp">self</span><span class="o">.</span><span class="n">queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s">&#39;list&#39;</span><span class="p">:[],</span> <span class="s">&#39;bulk&#39;</span><span class="p">:</span><span class="bp">False</span><span class="p">}</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_order</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+        
+    <span class="c">###################</span>
+    <span class="c"># PRIVATE METHODS #</span>
+    <span class="c">###################</span>
+    <span class="k">def</span> <span class="nf">_related_init</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Find all related forward and reverse Foreign Key, OneToOne,</span>
+<span class="sd">        ManyToMany and ManyToOne relationships and cache the relevant</span>
+<span class="sd">        fields and model classes</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">initialized</span> <span class="o">=</span> <span class="bp">True</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">ForeignKey</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">OneToOneField</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">related_fields</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">get_all_related_objects</span><span class="p">():</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">field</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">related_name</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">+</span> <span class="s">&#39;_set&#39;</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2one_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">model</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2one_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">field</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">many_to_many</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s">&#39;list&#39;</span><span class="p">:[],</span> <span class="s">&#39;bulk&#39;</span><span class="p">:</span><span class="bp">False</span><span class="p">}</span>
+            
+        <span class="k">for</span> <span class="n">m2m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">get_all_related_many_to_many_objects</span><span class="p">():</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">m2m</span><span class="o">.</span><span class="n">field</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">related_name</span> <span class="ow">or</span> <span class="n">m2m</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">+</span> <span class="s">&#39;_set&#39;</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">m2m</span><span class="o">.</span><span class="n">model</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">m2m</span><span class="o">.</span><span class="n">field</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s">&#39;list&#39;</span><span class="p">:[],</span> <span class="s">&#39;bulk&#39;</span><span class="p">:</span><span class="bp">False</span><span class="p">}</span>
+            
+        <span class="bp">self</span><span class="o">.</span><span class="n">_collect_field_defaults</span><span class="p">()</span>
+        
+    <span class="k">def</span> <span class="nf">_collect_field_defaults</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Collect default values for each field</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">scrapModel</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">scrapModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">DateTimeField</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">DateField</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">TimeField</span><span class="p">):</span>
+                <span class="k">if</span> <span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">default</span> <span class="o">==</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span> <span class="ow">or</span> <span class="n">f</span><span class="o">.</span><span class="n">auto_now</span> <span class="ow">or</span> <span class="n">f</span><span class="o">.</span><span class="n">auto_now_add</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">DateTimeField</span><span class="p">):</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%Y-%m-</span><span class="si">%d</span><span class="s"> %H:%M:%S&#39;</span><span class="p">)</span>
+                    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">DateField</span><span class="p">):</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%Y-%m-</span><span class="si">%d</span><span class="s">&#39;</span><span class="p">)</span>
+                    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">TimeField</span><span class="p">):</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%H:%M:%S&#39;</span><span class="p">)</span>
+                    <span class="k">continue</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">defaults</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">scrapModel</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">get_field</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">get_db_prep_save</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">pre_save</span><span class="p">(</span><span class="n">scrapModel</span><span class="p">,</span> <span class="bp">True</span><span class="p">))</span>
+                
+    <span class="k">def</span> <span class="nf">_check_fields</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">no_related</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">kwargs</span><span class="o">=</span><span class="p">{}):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Check that all fields given to bulk_insert and bulk_insert_commit are valid</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="n">no_related</span><span class="p">:</span>
+            <span class="n">valid_fields</span> <span class="o">=</span> <span class="nb">set</span><span class="p">([</span><span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">])</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">valid_fields</span> <span class="o">=</span> <span class="nb">set</span><span class="p">([</span><span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">]</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_fields</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+        <span class="n">invalid_fields</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span> <span class="o">-</span> <span class="n">valid_fields</span>
+
+        <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">invalid_fields</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> \
+                    <span class="s">&quot;Invalid field(s): </span><span class="si">%s</span><span class="s"> . Acceptable field values: </span><span class="si">%s</span><span class="s"> . All Arguments: </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span>\
+                    <span class="p">(</span><span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">invalid_fields</span><span class="p">),</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">valid_fields</span><span class="p">),</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="nb">str</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">()]))</span>
+            
+    <span class="k">def</span> <span class="nf">_fk_one2one_insert</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Commit any related fk or one2one objects to the database</span>
+<span class="sd">        Calls bulk_insert_commit on the related class</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]:</span>
+                <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">self_ref</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span>
+                <span class="n">r_queue</span><span class="p">,</span> <span class="n">update_map</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert_commit</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">depth</span><span class="o">=</span><span class="n">depth</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span> 
+                                                        <span class="n">max_depth</span><span class="o">=</span><span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="n">autoclobber</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">self_ref</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">r_queue</span><span class="p">:</span>
+                    <span class="n">pk_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span>
+
+                    <span class="k">for</span> <span class="n">arg_hash</span><span class="p">,</span> <span class="n">keys</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">related_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                        <span class="n">arg_hash</span> <span class="o">=</span> <span class="n">update_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">arg_hash</span><span class="p">,</span> <span class="n">arg_hash</span><span class="p">)</span>
+                        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+                            <span class="k">try</span><span class="p">:</span>
+                                <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">r_queue</span><span class="p">[</span><span class="n">arg_hash</span><span class="p">][</span><span class="n">pk_name</span><span class="p">]</span>
+                            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+                                <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                                    <span class="k">print</span> <span class="o">&gt;&gt;</span> <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span> <span class="p">,</span> <span class="s">&quot;Warning: Too many recursive self references on a Foreign Key or OneToOne field class:</span><span class="si">%s</span><span class="s"> field:</span><span class="si">%s</span><span class="s"> - Value NOT Saved&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+                                <span class="k">else</span><span class="p">:</span>
+                                    <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="n">e</span>
+                            
+    <span class="k">def</span> <span class="nf">_many_to_one_insert</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">            Delayed bulk insert and commit of many to one relations</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">m2one_classes</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+            <span class="n">non_related_name</span> <span class="o">=</span> <span class="bp">None</span>
+            <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">related_name</span> <span class="o">==</span> <span class="n">name</span><span class="p">:</span>
+                        <span class="n">non_related_name</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">name</span>
+                        <span class="k">break</span>
+                <span class="k">except</span><span class="p">:</span>
+                    <span class="k">pass</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">non_related_name</span> <span class="o">=</span> <span class="n">name</span> <span class="o">+</span> <span class="s">&#39;_set&#39;</span>
+                
+            <span class="n">self_ref</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span>
+            <span class="k">for</span> <span class="n">args_list</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]:</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
+                <span class="n">pk</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">args</span> <span class="ow">in</span> <span class="n">args_list</span><span class="p">:</span>                      
+                    <span class="n">args</span><span class="p">[</span><span class="n">non_related_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">pk</span>
+                    <span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">self_ref</span><span class="p">,</span> <span class="o">**</span><span class="n">args</span><span class="p">)</span>
+            <span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert_commit</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">depth</span><span class="o">=</span><span class="n">depth</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_depth</span><span class="o">=</span><span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="n">autoclobber</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">self_ref</span><span class="p">)</span>
+            
+    <span class="k">def</span> <span class="nf">_many_to_many_insert</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Inserts all ManyToMany related objects and their relationships</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s">&#39;bulk&#39;</span><span class="p">]:</span>
+                <span class="n">self_ref</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span>
+                <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">])</span>
+                <span class="n">r_queue</span><span class="p">,</span> <span class="n">update_map</span> <span class="o">=</span> <span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert_commit</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">depth</span><span class="o">=</span><span class="n">depth</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_depth</span><span class="o">=</span><span class="n">max_depth</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="n">autoclobber</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">self_ref</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">r_queue</span><span class="p">:</span>
+                    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s">&#39;list&#39;</span><span class="p">]:</span>
+                        <span class="k">for</span> <span class="n">arg_hash</span> <span class="ow">in</span> <span class="n">entry</span><span class="p">[</span><span class="s">&#39;bulk&#39;</span><span class="p">]:</span>
+                            <span class="n">entry</span><span class="p">[</span><span class="s">&#39;values&#39;</span><span class="p">]</span> <span class="o">+=</span> <span class="p">[</span><span class="n">r_queue</span><span class="p">[</span><span class="n">arg_hash</span><span class="p">][</span><span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span><span class="p">]]</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">warning</span> <span class="o">=</span> <span class="s">&quot;Max recursion depth, </span><span class="si">%s</span><span class="s">, exceeded. Some relationships between </span><span class="si">%s</span><span class="s"> and </span><span class="si">%s</span><span class="s"> may not be defined.&quot;</span>
+                    <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">warning</span> <span class="o">%</span> <span class="p">(</span><span class="n">max_depth</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">__name__</span><span class="p">))</span>
+                
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s">&#39;list&#39;</span><span class="p">]:</span>
+                <span class="n">table</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">m2m_db_table</span><span class="p">()</span>
+
+                <span class="n">columns</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">m2m_column_name</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">m2m_reverse_name</span><span class="p">()]</span>
+                
+                <span class="c">#Determine the direction of the ManyToMany Relationship</span>
+                <span class="c">#The special case of a self referential field requires further checking</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">filter</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="o">.</span><span class="n">name</span><span class="o">==</span><span class="n">name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">many_to_many</span><span class="p">):</span>
+                        <span class="n">columns</span><span class="o">.</span><span class="n">reverse</span><span class="p">()</span>
+                
+                <span class="c">#This value only matters for self referential relations</span>
+                <span class="n">symmetrical</span> <span class="o">=</span> <span class="bp">False</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">m2m_fields</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">rel</span><span class="p">,</span> <span class="s">&#39;symmetrical&#39;</span><span class="p">,</span> <span class="bp">False</span><span class="p">):</span>
+                        <span class="n">symmetrical</span> <span class="o">=</span> <span class="bp">True</span>
+                    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                        
+
+                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s">&#39;list&#39;</span><span class="p">])</span> <span class="o">&lt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">threshold</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">insert_m2m</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> 
+                                            <span class="n">columns</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> 
+                                            <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">,</span> <span class="n">symmetrical</span><span class="p">)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">write_m2m_temp_file</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">update_map</span><span class="p">,</span> <span class="n">symmetrical</span><span class="p">)</span>
+    
+                    <span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="o">.</span><span class="n">insert_from_file</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">)</span>
+            
+            
+    <span class="k">def</span> <span class="nf">_recover_pks</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Store the recovered primary keys in the local queue</span>
+<span class="sd">        Recover them 100 at a time</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">fields</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">)]</span>
+            
+        <span class="n">qn</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">ops</span><span class="o">.</span><span class="n">quote_name</span>
+        <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+        
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
+            <span class="k">return</span> <span class="c">#No keys to recover</span>
+            
+        <span class="n">recovery_fields</span> <span class="o">=</span> <span class="n">fields</span> <span class="o">+</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="p">]</span>
+
+        <span class="n">table</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">db_table</span>
+        <span class="n">primary</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span>
+
+        <span class="n">pk_index</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">recovery_fields</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+        
+        <span class="n">queue</span> <span class="o">=</span> <span class="n">_self_ref</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref_queue</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span>
+        
+        <span class="n">recover_limit</span> <span class="o">=</span> <span class="mi">100</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">xrange</span><span class="p">(</span><span class="n">recover_limit</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">queue</span><span class="p">)</span><span class="o">+</span><span class="n">recover_limit</span><span class="p">,</span> <span class="n">recover_limit</span><span class="p">):</span>
+            <span class="n">where</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="n">query_data</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">kwargs</span> <span class="ow">in</span> <span class="n">queue</span><span class="o">.</span><span class="n">values</span><span class="p">()[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]:</span>
+                <span class="n">temp</span> <span class="o">=</span> <span class="p">[]</span>
+                <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
+                    <span class="n">query_data</span> <span class="o">+=</span> <span class="p">[</span><span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]]</span>
+                    <span class="k">if</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                        <span class="n">temp</span> <span class="o">+=</span> <span class="p">[</span><span class="s">&#39;</span><span class="si">%s</span><span class="s"> is </span><span class="si">%%</span><span class="s">s&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">qn</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">column</span><span class="p">))]</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="n">temp</span> <span class="o">+=</span> <span class="p">[</span><span class="s">&#39;</span><span class="si">%s</span><span class="s"> = </span><span class="si">%%</span><span class="s">s&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">qn</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">column</span><span class="p">))]</span>
+                <span class="n">where</span> <span class="o">+=</span> <span class="p">[</span><span class="s">&#39;(&#39;</span> <span class="o">+</span> <span class="s">&#39; AND &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">temp</span><span class="p">)</span> <span class="o">+</span> <span class="s">&#39;)&#39;</span><span class="p">]</span>
+            
+            <span class="n">where</span> <span class="o">=</span> <span class="s">&#39; OR &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">where</span><span class="p">)</span>
+        
+            <span class="n">sql</span> <span class="o">=</span> <span class="s">&quot;SELECT </span><span class="si">%s</span><span class="s"> FROM </span><span class="si">%s</span><span class="s"> WHERE &quot;</span> <span class="o">%</span> \
+                    <span class="p">(</span><span class="s">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">qn</span><span class="p">(</span><span class="n">table</span><span class="p">),</span> <span class="n">qn</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">column</span><span class="p">))</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">recovery_fields</span><span class="p">]),</span> <span class="n">qn</span><span class="p">(</span><span class="n">table</span><span class="p">))</span> <span class="o">+</span> \
+                    <span class="n">where</span> <span class="o">+</span> <span class="s">&quot; ORDER BY </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">qn</span><span class="p">(</span><span class="n">primary</span><span class="o">.</span><span class="n">column</span><span class="p">)</span>
+
+            <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">,</span> <span class="n">query_data</span><span class="p">)</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()</span>
+        
+            <span class="n">result</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="n">temp</span> <span class="o">=</span> <span class="p">{}</span>
+                <span class="k">for</span> <span class="n">f</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">recovery_fields</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">row</span><span class="p">):</span>
+                    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">):</span>
+                        <span class="n">r</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%Y-%m-</span><span class="si">%d</span><span class="s"> %H:%M:%S&#39;</span><span class="p">)</span>
+                    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="p">):</span>
+                        <span class="n">r</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%Y-%m-</span><span class="si">%d</span><span class="s">&#39;</span><span class="p">)</span>
+                    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">time</span><span class="p">):</span>
+                        <span class="n">r</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%H:%M:%S&#39;</span><span class="p">)</span>
+                    <span class="n">temp</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">r</span>
+                
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">queue</span><span class="p">[</span><span class="n">hash_dict</span><span class="p">(</span><span class="n">temp</span><span class="p">)][</span><span class="n">primary</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="n">pk_index</span><span class="p">]</span>
+                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                    <span class="k">pass</span>
+        
+            <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">queue</span><span class="o">.</span><span class="n">values</span><span class="p">()[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]:</span>
+                <span class="k">if</span> <span class="n">primary</span><span class="o">.</span><span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">q</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="ne">Exception</span><span class="p">,</span> <span class="s">&quot;Integrity Error. Object </span><span class="si">%s</span><span class="s"> could not be inserted&quot;</span> <span class="o">%</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="nb">unicode</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf8&#39;</span><span class="p">)</span> <span class="o">+</span> <span class="s">&#39; : &#39;</span> <span class="o">+</span> <span class="nb">unicode</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf8&#39;</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="n">q</span><span class="o">.</span><span class="n">items</span><span class="p">()])</span>
+
+            <span class="n">start</span> <span class="o">=</span> <span class="n">end</span>
+                
+    <span class="k">def</span> <span class="nf">_find_bulk_manager</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cls</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Locate a bulk manager on a related class</span>
+<span class="sd">        If there isn&#39;t one, add one</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="nb">dir</span><span class="p">(</span><span class="n">cls</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">m</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">cls</span><span class="p">,</span> <span class="n">attr</span><span class="p">)</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">__class__</span><span class="p">):</span>
+                    <span class="n">m</span><span class="o">.</span><span class="n">bulk_insert_threshold</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">threshold</span><span class="p">)</span>
+                    <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">cls</span><span class="p">,</span> <span class="n">attr</span><span class="p">)</span>
+            <span class="k">except</span><span class="p">:</span>
+                <span class="k">pass</span>
+                
+        <span class="n">cls</span><span class="o">.</span><span class="n">add_to_class</span><span class="p">(</span><span class="s">&#39;_bulk_manager&#39;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">__class__</span><span class="p">())</span>
+        <span class="n">cls</span><span class="o">.</span><span class="n">_bulk_manager</span><span class="o">.</span><span class="n">bulk_insert_threshold</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">threshold</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">cls</span><span class="o">.</span><span class="n">_bulk_manager</span>
+        
+    <span class="k">def</span> <span class="nf">_m2one_enqueue</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Queue for the many side of ManyToOne relationships</span>
+<span class="sd">        Can&#39;t do anything with them until the primary key for</span>
+<span class="sd">        the root side is available</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="p">[</span><span class="n">value</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2one_queue</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">)]</span>
+            
+    <span class="k">def</span> <span class="nf">_generate_args</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        If we have been supplied a model object with no primary key,</span>
+<span class="sd">        convert it into a kwargs dictionary</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">args</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">obj</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">AutoField</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">args</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">get_db_prep_save</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">pre_save</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="bp">True</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">args</span>
+        
+    <span class="k">def</span> <span class="nf">_m2m_enqueue</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        ManyToMany Queue</span>
+<span class="sd">        This handles dicts of args, integer ids, and model objects with or without primary keys</span>
+<span class="sd">        Or a list with any combination of the above</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">cls</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_classes</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+        <span class="n">bulk</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">self_ref</span> <span class="o">=</span> <span class="n">cls</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span>
+        <span class="n">pk</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="p">[</span><span class="n">value</span><span class="p">]</span>
+        <span class="n">new_value</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">value</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">v</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pk</span><span class="p">,</span> <span class="bp">None</span><span class="p">):</span>
+                    <span class="n">new_value</span> <span class="o">+=</span> <span class="p">[</span><span class="n">v</span><span class="p">[</span><span class="n">pk</span><span class="p">]]</span>
+                <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="n">cls</span><span class="p">)</span>
+                <span class="n">bulk</span> <span class="o">+=</span> <span class="p">[</span><span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">clean_args</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">self_ref</span><span class="p">,</span> <span class="o">**</span><span class="n">v</span><span class="p">)]</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">cls</span><span class="p">):</span>
+                <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">pk</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                    <span class="n">args</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_generate_args</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+                    <span class="n">manager</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_bulk_manager</span><span class="p">(</span><span class="n">cls</span><span class="p">)</span>
+                    <span class="n">bulk</span> <span class="o">=</span> <span class="p">[</span><span class="n">manager</span><span class="o">.</span><span class="n">bulk_insert</span><span class="p">(</span><span class="n">now</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">now</span><span class="p">,</span> <span class="n">clean_args</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">_self_ref</span><span class="o">=</span><span class="n">self_ref</span><span class="p">,</span> <span class="o">**</span><span class="n">args</span><span class="p">)]</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">new_value</span> <span class="o">+=</span> <span class="p">[</span><span class="nb">getattr</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">pk</span><span class="p">)]</span>
+            <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span><span class="nb">long</span><span class="p">)):</span>
+                <span class="n">new_value</span> <span class="o">+=</span> <span class="p">[</span><span class="nb">long</span><span class="p">(</span><span class="n">v</span><span class="p">)]</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="s">&quot;ManyToMany list argument, </span><span class="si">%s</span><span class="s">=</span><span class="si">%s</span><span class="s">, must contain numbers, dicts or instances of </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span>\
+                            <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">cls</span><span class="o">.</span><span class="n">__name__</span><span class="p">)</span>
+            
+        <span class="k">if</span> <span class="n">bulk</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s">&#39;bulk&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="bp">True</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">m2m_queue</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s">&#39;list&#39;</span><span class="p">]</span> <span class="o">+=</span> <span class="p">[{</span><span class="s">&#39;values&#39;</span><span class="p">:</span><span class="n">new_value</span><span class="p">,</span> <span class="s">&#39;key&#39;</span><span class="p">:</span><span class="n">key</span><span class="p">,</span> <span class="s">&#39;bulk&#39;</span><span class="p">:</span><span class="n">bulk</span><span class="p">}]</span>
+        
+<span class="k">class</span> <span class="nc">BulkInsertBackend</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span> <span class="o">=</span> <span class="bp">None</span>
+    <span class="k">def</span> <span class="nf">write_temp_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fields</span><span class="p">,</span> <span class="n">queue</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="k">def</span> <span class="nf">write_m2m_temp_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">primary_key_name</span><span class="p">,</span> <span class="n">queue</span><span class="p">,</span> <span class="n">m2m_queue</span><span class="p">,</span> <span class="n">update_map</span><span class="p">,</span> <span class="n">symmetrical</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="k">def</span> <span class="nf">insert_from_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="k">def</span> <span class="nf">insert</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="k">def</span> <span class="nf">insert_m2m</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">primary_key_name</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">queue</span><span class="p">,</span> <span class="n">m2m_queue</span><span class="p">,</span> <span class="n">update_map</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">,</span> <span class="n">symmetrical</span><span class="p">):</span>
+        <span class="k">pass</span>
+    <span class="k">def</span> <span class="nf">clear</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="k">pass</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="k">pass</span>
+            
+<span class="k">class</span> <span class="nc">MySQL_BulkInsert</span><span class="p">(</span><span class="n">BulkInsertBackend</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">write_temp_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fields</span><span class="p">,</span> <span class="n">queue</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Creates and writes input file for LOAD DATA INSERT</span>
+<span class="sd">        Used everywhere except for saving ManyToMany relationships</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="c">#Tab delimited fields, newlines mark rows</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span> <span class="o">=</span> <span class="n">mkstemp</span><span class="p">(</span><span class="n">suffix</span><span class="o">=</span><span class="s">&#39;.import&#39;</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s">&#39;bulk&#39;</span><span class="p">,</span> 
+                        <span class="nb">dir</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="s">&#39;BULK_INSERT_DIR&#39;</span><span class="p">,</span> <span class="s">&#39;.&#39;</span><span class="p">))</span>
+        <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span>
+        <span class="n">fh</span><span class="p">,</span> <span class="n">path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span>
+        <span class="n">line</span> <span class="o">=</span> <span class="s">u&#39;</span><span class="se">\t</span><span class="s">&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">&quot;</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">fields</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">kwargs</span> <span class="ow">in</span> <span class="n">queue</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="n">values</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">:</span>
+                <span class="n">val</span> <span class="o">=</span> <span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="ow">is</span> <span class="bp">None</span> <span class="ow">and</span> <span class="s">u&#39;</span><span class="se">\\</span><span class="s">N&#39;</span> <span class="ow">or</span> <span class="nb">unicode</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">])</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">u&#39;</span><span class="se">\t</span><span class="s">&#39;</span><span class="p">,</span> <span class="s">u&#39;</span><span class="se">\\</span><span class="s">t&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">u&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">,</span> <span class="s">u&#39;</span><span class="se">\\</span><span class="s">n&#39;</span><span class="p">)</span>
+
+                <span class="n">values</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">val</span><span class="p">)</span>
+
+            <span class="n">out</span> <span class="o">=</span> <span class="n">line</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">values</span><span class="p">)</span> <span class="o">+</span> <span class="s">u&#39;</span><span class="se">\n</span><span class="s">&#39;</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">fh</span><span class="p">,</span> <span class="n">out</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf8&#39;</span><span class="p">))</span>
+            
+        
+        <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fh</span><span class="p">)</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">chmod</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="mo">0100644</span><span class="p">)</span>
+        
+    <span class="k">def</span> <span class="nf">write_m2m_temp_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">primary_key_name</span><span class="p">,</span> <span class="n">queue</span><span class="p">,</span> <span class="n">m2m_queue</span><span class="p">,</span> <span class="n">update_map</span><span class="p">,</span> <span class="n">symmetrical</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Creates and writes ManyToMany relationship input file for LOAD DATA INSERT</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        
+        <span class="c">#Tab delimited fields, newlines mark rows</span>
+        <span class="c">#Write to the file incrementally</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span> <span class="o">=</span> <span class="n">mkstemp</span><span class="p">(</span><span class="n">suffix</span><span class="o">=</span><span class="s">&#39;.import&#39;</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s">&#39;bulk&#39;</span><span class="p">,</span> 
+                        <span class="nb">dir</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="s">&#39;BULK_INSERT_DIR&#39;</span><span class="p">,</span> <span class="s">&#39;.&#39;</span><span class="p">))</span>
+        <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span>
+        <span class="n">fh</span><span class="p">,</span> <span class="n">path</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span>
+        <span class="n">line</span> <span class="o">=</span> <span class="s">u&#39;</span><span class="se">\t</span><span class="s">&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">&quot;</span><span class="p">]</span> <span class="o">*</span> <span class="mi">2</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">m2m_queue</span><span class="p">[</span><span class="s">&#39;list&#39;</span><span class="p">]:</span>
+            <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">obj</span><span class="p">[</span><span class="s">&#39;values&#39;</span><span class="p">]:</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="n">obj</span><span class="p">[</span><span class="s">&#39;key&#39;</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">update_map</span><span class="p">:</span>
+                    <span class="n">key</span> <span class="o">=</span> <span class="n">update_map</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                <span class="n">out</span> <span class="o">=</span> <span class="n">line</span> <span class="o">%</span> <span class="p">(</span><span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">primary_key_name</span><span class="p">],</span> <span class="n">value</span><span class="p">)</span> <span class="o">+</span> <span class="s">u&#39;</span><span class="se">\n</span><span class="s">&#39;</span>
+                <span class="k">if</span> <span class="n">symmetrical</span><span class="p">:</span>
+                    <span class="n">out</span> <span class="o">+=</span> <span class="n">line</span> <span class="o">%</span> <span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">primary_key_name</span><span class="p">])</span> <span class="o">+</span> <span class="s">u&#39;</span><span class="se">\n</span><span class="s">&#39;</span>                 
+                <span class="n">os</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">fh</span><span class="p">,</span> <span class="n">out</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf8&#39;</span><span class="p">))</span>
+        
+        <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fh</span><span class="p">)</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">chmod</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="mo">0100644</span><span class="p">)</span>
+        
+    <span class="k">def</span> <span class="nf">insert_from_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        executes LOAD DATA INFILE</span>
+<span class="sd">        Inserts Data from temp file created by write_temp_file</span>
+<span class="sd">        or write_m2m_temp_file</span>
+<span class="sd">        </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">qn</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">ops</span><span class="o">.</span><span class="n">quote_name</span>
+        <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+        
+        <span class="k">if</span> <span class="n">autoclobber</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="n">autoclobber</span> <span class="o">=</span> <span class="s">&#39;&#39;</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">autoclobber</span> <span class="o">=</span> <span class="n">autoclobber</span> <span class="ow">and</span> <span class="s">&#39;REPLACE&#39;</span> <span class="ow">or</span> <span class="s">&#39;IGNORE&#39;</span>
+
+        <span class="n">query</span> <span class="o">=</span> <span class="s">&quot;LOAD DATA INFILE &#39;</span><span class="si">%s</span><span class="s">&#39; </span><span class="si">%s</span><span class="s"> INTO TABLE </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">)&quot;</span> <span class="o">%</span> \
+                <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">autoclobber</span><span class="p">,</span> <span class="n">qn</span><span class="p">(</span><span class="n">table</span><span class="p">),</span> 
+                <span class="s">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="n">qn</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">columns</span><span class="p">]))</span>
+        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">query</span><span class="p">)</span>
+        
+        <span class="n">os</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">temp_file</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+
+    <span class="k">def</span> <span class="nf">insert_m2m</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">primary_key_name</span><span class="p">,</span> <span class="n">columns</span><span class="p">,</span> <span class="n">queue</span><span class="p">,</span> <span class="n">m2m_queue</span><span class="p">,</span> <span class="n">update_map</span><span class="p">,</span> <span class="n">autoclobber</span><span class="p">,</span> <span class="n">symmetrical</span><span class="p">):</span>
+        <span class="n">qn</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">ops</span><span class="o">.</span><span class="n">quote_name</span>
+        <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>    
+        
+        <span class="k">if</span> <span class="n">autoclobber</span> <span class="ow">is</span> <span class="bp">None</span> <span class="ow">or</span> <span class="n">autoclobber</span> <span class="o">==</span> <span class="bp">True</span><span class="p">:</span>
+            <span class="n">autoclobber</span> <span class="o">=</span> <span class="s">&#39;&#39;</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">autoclobber</span> <span class="o">=</span> <span class="s">&#39;IGNORE&#39;</span>
+            
+        <span class="n">sql</span> <span class="o">=</span> <span class="s">u&#39;INSERT </span><span class="si">%s</span><span class="s"> INTO </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">) &#39;</span> <span class="o">%</span> \
+                <span class="p">(</span><span class="n">autoclobber</span><span class="p">,</span> <span class="n">qn</span><span class="p">(</span><span class="n">table</span><span class="p">),</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="n">qn</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">columns</span><span class="p">]))</span>
+        
+        <span class="n">value_list</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">m2m_queue</span><span class="p">[</span><span class="s">&#39;list&#39;</span><span class="p">]:</span>
+            <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">obj</span><span class="p">[</span><span class="s">&#39;values&#39;</span><span class="p">]:</span>
+                <span class="n">key</span> <span class="o">=</span> <span class="n">update_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">obj</span><span class="p">[</span><span class="s">&#39;key&#39;</span><span class="p">],</span> <span class="n">obj</span><span class="p">[</span><span class="s">&#39;key&#39;</span><span class="p">])</span>
+
+                <span class="n">value_list</span> <span class="o">+=</span> <span class="p">[</span><span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">primary_key_name</span><span class="p">],</span> <span class="n">value</span><span class="p">]</span>
+
+                <span class="k">if</span> <span class="n">symmetrical</span><span class="p">:</span>
+                    <span class="n">value_list</span> <span class="o">+=</span> <span class="p">[</span><span class="n">value</span><span class="p">,</span> <span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">][</span><span class="n">primary_key_name</span><span class="p">]]</span>
+                
+        <span class="n">arg_string</span> <span class="o">=</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">u&#39;(&#39;</span> <span class="o">+</span> <span class="s">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">&#39;</span><span class="p">]</span><span class="o">*</span><span class="mi">2</span><span class="p">)</span> <span class="o">+</span> <span class="s">&#39;)&#39;</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">value_list</span><span class="p">)</span><span class="o">/</span><span class="mi">2</span><span class="p">))</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="s">&#39;VALUES </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">arg_string</span>
+        <span class="n">sql</span> <span class="o">=</span> <span class="n">sql</span> <span class="o">+</span> <span class="n">values</span>
+
+        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">,</span> <span class="n">value_list</span><span class="p">)</span>
+    <span class="k">def</span> <span class="nf">insert</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">table</span><span class="p">,</span> <span class="n">fields</span><span class="p">,</span> <span class="n">queue</span><span class="p">,</span> <span class="n">order</span><span class="p">,</span> <span class="n">autoclobber</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Bulk insert using INSERT</span>
+<span class="sd">        ***Limited by max packet size on mysql server***</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">qn</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">ops</span><span class="o">.</span><span class="n">quote_name</span>
+        <span class="n">cursor</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+        
+        <span class="k">if</span> <span class="n">autoclobber</span> <span class="ow">is</span> <span class="bp">None</span> <span class="ow">or</span> <span class="n">autoclobber</span> <span class="o">==</span> <span class="bp">True</span><span class="p">:</span>
+            <span class="n">autoclobber</span> <span class="o">=</span> <span class="s">&#39;&#39;</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">autoclobber</span> <span class="o">=</span> <span class="s">&#39;IGNORE&#39;</span>
+            
+        <span class="n">sql</span> <span class="o">=</span> <span class="s">u&#39;INSERT </span><span class="si">%s</span><span class="s"> INTO </span><span class="si">%s</span><span class="s"> (</span><span class="si">%s</span><span class="s">) &#39;</span> <span class="o">%</span> \
+                <span class="p">(</span><span class="n">autoclobber</span><span class="p">,</span> <span class="n">qn</span><span class="p">(</span><span class="n">table</span><span class="p">),</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="n">qn</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">column</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">]))</span>
+                
+        <span class="n">value_list</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">order</span> <span class="ow">in</span> <span class="n">order</span><span class="p">:</span>
+            <span class="n">kwargs</span> <span class="o">=</span> <span class="n">queue</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="n">value_list</span> <span class="o">+=</span> <span class="p">[</span><span class="n">kwargs</span><span class="p">[</span><span class="n">f</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">]</span>
+
+        <span class="n">arg_string</span> <span class="o">=</span> <span class="s">&#39;, &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">u&#39;(&#39;</span> <span class="o">+</span> <span class="s">&#39;,&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">&#39;</span><span class="p">]</span><span class="o">*</span><span class="nb">len</span><span class="p">(</span><span class="n">fields</span><span class="p">))</span> <span class="o">+</span> <span class="s">&#39;)&#39;</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">queue</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="s">&#39;VALUES </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">arg_string</span>
+        
+        <span class="n">sql</span> <span class="o">=</span> <span class="n">sql</span> <span class="o">+</span> <span class="n">values</span>
+                
+        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">,</span> <span class="n">value_list</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c664" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/santuri/">santuri</a> (on January 19, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Just in case nobody realized it, this snippet is the total awesome! It's bulk-insert the django way, it's just the best!</p>
+          <p class="px-2"><a href="#c664">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1654" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/louis/">louis</a> (on February 12, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Hey, great snippet.</p>
+<p>Noticed a few BackwardsIncompatibleChanges problems. 
+Here are my fixes that seemed to work:</p>
+<pre><code>(using Django 1.02 release)
+
+
+# changed line 445 to:
+signals.pre_save.send(sender=self.tempModel.__class__, instance=self.tempModel)
+
+# changed line 583 to:
+signals.post_save.send(sender=self.tempModel.__class__, instance=self.tempModel)
+
+# removed line 10, django.dispatch.dispatcher is not needed
+#from django.dispatch import dispatcher
+
+# Added below line 337
+self._inherited=True
+</code></pre>
+<p>That should do it.</p>
+          <p class="px-2"><a href="#c1654">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3090" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/BenJackson/">BenJackson</a> (on June 17, 2010):</dt>
+          <dd class="px-2 pt-2"><p>The <code>super</code> in <code>__init__</code> is incorrect:  The class passed should be <em>this</em> class.  Passing in the <em>parent</em> causes the call to <code>models.Model.__init__</code> to be skipped.  It should read:</p>
+<pre><code>super(BulkInsert,self).__init__()
+</code></pre>
+<p>Without that change you get:</p>
+<pre><code>AttributeError: 'BulkInsert' object has no attribute '_inherited'
+</code></pre>
+<p>The previous comment's mention of self._inherited is probably wrong, but I'm not sure if it should actually be set to True.</p>
+          <p class="px-2"><a href="#c3090">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4666" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ArtemDoink/">ArtemDoink</a> (on November 13, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Hi</p>
+<h1>change line 340 to:</h1>
+<p>if settings.DATABASES["default"]["ENGINE"] == 'django.db.backends.mysql':</p>
+<h1>change line 942 to:</h1>
+<p>def insert(self, table, fields, queue, order, autoclobber=False):</p>
+          <p class="px-2"><a href="#c4666">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c5813" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/leonardogentile/">leonardogentile</a> (on April 1, 2014):</dt>
+          <dd class="px-2 pt-2"><p>Would this still work with Django&gt;=1.5?
+And would it be hard to make it work for other DBMS, for example postgresql? </p>
+<p>I think this is more than a snippet and it would perfectly fit on github where we could enhance and expand it, this is awesome!!</p>
+          <p class="px-2"><a href="#c5813">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

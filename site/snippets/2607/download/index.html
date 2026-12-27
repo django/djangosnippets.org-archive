@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2607</title>
+<pre>&#x27;&#x27;&#x27;
+Author: Stephen J. Zabel
+License: BSD
+
+This module exposed a helper function for
+wrapping views at the urls.py/resolver level
+
+My personal little itch as an example...
+
+urlpatterns += required(
+    login_required,
+    patterns(&#x27;&#x27;,
+        (r&#x27;^api/&#x27;, 
+            include(api.urls)),
+    )
+)
+&#x27;&#x27;&#x27;
+
+
+def required(wrapping_functions,patterns_rslt):
+    &#x27;&#x27;&#x27;
+    Used to require 1..n decorators in any view returned by a url tree
+
+    Usage:
+      urlpatterns = required(func,patterns(...))
+      urlpatterns = required((func,func,func),patterns(...))
+
+    Note:
+      Use functools.partial to pass keyword params to the required 
+      decorators. If you need to pass args you will have to write a 
+      wrapper function.
+
+    Example:
+      from functools import partial
+
+      urlpatterns = required(
+          partial(login_required,login_url=&#x27;/accounts/login/&#x27;),
+          patterns(...)
+      )
+    &#x27;&#x27;&#x27;
+    if not hasattr(wrapping_functions,&#x27;__iter__&#x27;): 
+        wrapping_functions = (wrapping_functions,)
+
+    return [
+        _wrap_instance__resolve(wrapping_functions,instance)
+        for instance in patterns_rslt
+    ]
+
+def _wrap_instance__resolve(wrapping_functions,instance):
+    if not hasattr(instance,&#x27;resolve&#x27;): return instance
+    resolve = getattr(instance,&#x27;resolve&#x27;)
+
+    def _wrap_func_in_returned_resolver_match(*args,**kwargs):
+        rslt = resolve(*args,**kwargs)
+
+        if not hasattr(rslt,&#x27;func&#x27;):return rslt
+        f = getattr(rslt,&#x27;func&#x27;)
+
+        for _f in reversed(wrapping_functions):
+            # @decorate the function from inner to outter
+            f = _f(f)
+
+        setattr(rslt,&#x27;func&#x27;,f)
+
+        return rslt
+
+    setattr(instance,&#x27;resolve&#x27;,_wrap_func_in_returned_resolver_match)
+
+    return instance
+</pre>

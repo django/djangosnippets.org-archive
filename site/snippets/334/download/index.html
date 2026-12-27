@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 334</title>
+<pre>from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
+from django.dispatch import dispatcher
+from django.db.models import signals
+
+&quot;&quot;&quot;
+    Registers any number of custom permissions that are not related to any
+    certain model (i.e. &quot;global/app level&quot;).
+    
+    You must pass the models module of your app as the sender parameter. If you
+    use &quot;None&quot; instead, the permissions will be duplicated for each application
+    in your project.
+    
+    Permissions is a tuple:    
+       (
+           # codename, name
+           (&quot;can_drive&quot;, &quot;Can drive&quot;),
+           (&quot;can_drink&quot;, &quot;Can drink alcohol&quot;),
+       )
+       
+    Examples:        
+        from myapp.mysite import models as app
+        register_custom_permissions((&#x27;my_perm&#x27;, &#x27;My Permission&#x27;), app)
+        register_custom_permissions((&#x27;my_perm&#x27;, &#x27;My Permission&#x27;), sys.modules[__name__])  # in models.py
+        register_custom_permissions((&#x27;my_perm&#x27;, &#x27;My Permission&#x27;))
+&quot;&quot;&quot;
+def register_custom_permissions(permissions, sender):
+    def mk_permissions(permissions, app, verbosity):
+        # retrieve actual appname string from module instance
+        appname = app.__name__.lower().split(&#x27;.&#x27;)[-2]
+        # create a content type for the app
+        ct, created = ContentType.objects.get_or_create(model=&#x27;&#x27;, app_label=appname,
+                                                        defaults={&#x27;name&#x27;: appname})
+        if created and verbosity &gt;= 2: print &quot;Adding custom content type &#x27;%s&#x27;&quot; % ct
+        # create permissions
+        for codename, name in permissions:
+            p, created = Permission.objects.get_or_create(codename=codename,
+                            content_type__pk=ct.id,
+                            defaults={&#x27;name&#x27;: name, &#x27;content_type&#x27;: ct})            
+            if created and verbosity &gt;= 2:
+                print &quot;Adding custom permission &#x27;%s&#x27;&quot; % p
+
+    dispatcher.connect(lambda app, verbosity: mk_permissions(permissions, app, verbosity),
+                       sender=sender, signal=signals.post_syncdb, weak=False)
+
+&quot;&quot;&quot;
+    A wrapper around register_custom_permissions() that automatically determines
+    the sender paramter via the stack. This is probably overkill, but learning
+    about stack inspection in python was very interesting, so here it is.
+    
+    The functions expects that it is called from a module within your django
+    application directory (e.g. project.app.callermodule). If that is not the
+    case, you can use the levels_down parameter: If __name__ is
+    project.app.views.callermodule, then levels_down should be set to 2
+    (because &quot;callermodule&quot; is two levels below the application directory).
+&quot;&quot;&quot;
+def register_custom_permissions_simple(permissions, levels_down=1):    
+    # find the caller&#x27;s __name__ via the stack
+    import inspect, sys
+    frame = inspect.stack()[1][0]
+    try: caller__name__ = frame.f_locals[&#x27;__name__&#x27;]
+    finally: del frame    
+    # build the path to the app&#x27;s models.py
+    models_module = &#x27;.&#x27;.join(caller__name__.split(&#x27;.&#x27;)[0:-levels_down]+[&#x27;models&#x27;])
+    sender = sys.modules[models_module]
+    # register the signal handler
+    register_custom_permissions(permissions, sender)</pre>

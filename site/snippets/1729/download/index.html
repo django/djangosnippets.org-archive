@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1729</title>
+<pre>from django import template
+from django.utils.encoding import smart_str
+
+
+register = template.Library()
+
+
+class NavNode(template.Node):
+    def __init__(self, item=None, var_name=None):
+        self.item = item
+        self.var_name = var_name or &#x27;nav&#x27;
+
+    def render(self, context):
+        # If the nav variable is already set (to a non-empty value), don&#x27;t do
+        # anything.
+        if context.get(self.var_name):
+            return &#x27;&#x27;
+        # If self.item was blank, just set the nav variable to the context
+        # (useful to put the nav in a higher context stack)
+        if not self.item:
+            context[self.var_name] = {}
+            return &#x27;&#x27;
+        item = self.item.resolve(context)
+        item = item and smart_str(item)
+        if not item:
+            return &#x27;&#x27;
+        value = True
+        for part in reversed(item.split(&#x27;.&#x27;)):
+            new_item = {}
+            new_item[part] = value
+            value = new_item
+        # The nav variable could have been set (as an empty dict) on a higher
+        # context stack. Try getting it from the context, otherwise set it to
+        # the current context stack.
+        nav = context.get(self.var_name)
+        if not isinstance(nav, dict):
+            nav = {}
+            context[self.var_name] = nav
+        nav.update(new_item)
+        return &#x27;&#x27;
+
+    def __repr__(self):
+        return &quot;&lt;Nav node&gt;&quot;
+
+
+@register.tag
+def nav(parser, token):
+    &quot;&quot;&quot;
+    Handles navigation item selection.
+    
+    Example usage::
+    
+        {# Set up the variable for use across context-stacking tags #}
+        {% nav %} or {% nav for mynav %}
+        
+        {# Set the context so {{ nav.home }} (or {{ mynav.home }}) is True #}
+        {% nav &quot;home&quot; %} or {% nav &quot;home&quot; for mynav %}
+    
+    The most basic (and common) use of the tag is to call ``{% nav [item] %}``,
+    where ``[item]`` is the item you want to check is selected.
+    
+    By default, this tag creates a ``nav`` context variable. To use an
+    alternate context variable name, call ``{% nav [item] for [var_name] %}``.
+
+    To use this tag across ``{% block %}`` tags (or other context-stacking
+    template tags such as ``{% for %}``), call the tag without specifying an
+    item.
+
+    Your HTML navigation template should look something like::
+    
+        {% block nav %}
+        &lt;ul class=&quot;nav&quot;&gt;
+            &lt;li{% if nav.home %} class=&quot;selected&quot;{% endif %}&gt;&lt;a href=&quot;/&quot;&gt;Home&lt;/a&gt;&lt;/li&gt;
+            &lt;li{% if nav.about %} class=&quot;selected&quot;{% endif %}&gt;&lt;a href=&quot;/about/&quot;&gt;About&lt;/a&gt;&lt;/li&gt;
+        &lt;/ul&gt;
+        {% endblock %}
+    
+    To override this in a child template, you&#x27;d do::
+    
+        {% include &quot;base.html&quot; %}
+        {% load nav %}
+    
+        {% block nav %}
+        {% nav &quot;about&quot; %}
+        {{ block.super }}
+        {% endblock %}
+    
+    This works for multiple levels of template inheritance, due to the fact
+    that the tag only does anything if the ``nav`` context variable does not
+    exist. So only the first ``{% nav %}`` call found will ever be processed.
+    
+    To create a sub-menu you can check against, simply dot-separate the item:: 
+    
+        {% nav &quot;about_menu.info&quot; %}
+    
+    This will be pass for both ``{% if nav.about_menu %}`` and
+    ``{% if nav.about_menu.info %}``.
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) &gt; 2:
+        var_name = bits.pop()
+        for_bit = bits.pop()
+        if for_bit != &#x27;for&#x27; or len(bits) &gt; 2:
+            raise template.TemplateSyntaxError(&#x27;Unexpected format for %s tag&#x27; %
+                                               bits[0])
+    else:
+        var_name = &#x27;nav&#x27;
+    if len(bits) &gt; 1:
+        item = parser.compile_filter(bits[1])
+    else:
+        item = None
+    return NavNode(item, var_name)
+</pre>

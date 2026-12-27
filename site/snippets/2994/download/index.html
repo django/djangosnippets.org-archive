@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2994</title>
+<pre>from optparse import make_option
+
+from django.conf import settings
+from django.db.models.loading import load_app
+from django.utils.importlib import import_module
+
+
+try:
+    # Django 1.6
+    from django.test.runner import DiscoverRunner
+except ImportError:
+    # Fallback to third-party app on Django 1.5
+    from discover_runner import DiscoverRunner
+
+
+TESTAPPS_INSTALL = list(getattr(settings, &#x27;TESTAPPS_INSTALL&#x27;, () ))
+
+
+class TestAppRunnerMixin(object):
+
+    &quot;&quot;&quot;
+    A Django test runner mixin that, before testing and prior to &#x27;syncdb&#x27;, installs
+    the &#x27;tests&#x27; package from each of the apps specified.
+    &quot;&quot;&quot;
+
+    option_list = (
+        make_option(
+            &#x27;--with-test-app&#x27;,
+            action=&#x27;append&#x27;,
+            choices=settings.INSTALLED_APPS,
+            dest=&#x27;which_apps&#x27;,
+            default=settings.TESTAPPS_INSTALL,
+            help=&quot;Specify a subset of INSTALLED_APPS whose &#x27;tests&#x27; modules MUST be installed&quot;
+                 &quot; as apps during test execution.&quot;
+        ),
+    )
+
+    def __init__(self, which_apps, **options):
+        self.which_apps = set(which_apps)  # remove duplicates
+        super(TestAppRunnerMixin, self).__init__(**options)
+
+    def setup_test_environment(self, **kwargs):
+        self.install_test_apps()
+        super(TestAppRunnerMixin, self).setup_test_environment(**kwargs)
+
+    def install_test_apps(self):
+        test_apps = []
+        for app in self.which_apps:
+            try:
+                test_app = import_module(&#x27;.tests&#x27;, app)
+                # check if it has a &#x27;models&#x27; module and, if so, add it to the &#x27;AppCache&#x27;:
+                if load_app(test_app.__name__):
+                    test_apps.append(test_app.__name__)
+            except ImportError:
+                pass  # app with no &#x27;tests&#x27; module
+        settings.INSTALLED_APPS += tuple(test_apps)
+
+
+class DiscoverTestAppRunner(TestAppRunnerMixin, DiscoverRunner):
+    option_list = DiscoverRunner.option_list + TestAppRunnerMixin.option_list
+</pre>

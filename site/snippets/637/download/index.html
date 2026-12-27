@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 637</title>
+<pre># Author: Michael DiBernardo (mikedebo@gmail.com)
+from django import newforms as forms
+from django.newforms import ValidationError
+
+import datetime
+import re
+
+class KungfuTimeField(forms.Field):
+    &quot;&quot;&quot;
+    Extension to Django&#x27;s time fields that parses a much larger range of times
+    without explicitly needing to specify all the time formats yourself.
+    &quot;&quot;&quot;
+
+    # Matches any string with a 24-hourish format (sans AM/PM) but puts no
+    # limits on the size of the numbers (e.g. 64:99 is OK.)
+    _24_HOUR_PATTERN_STRING = r&#x27;^\s*(?P&lt;hour&gt;\d\d?)\s*:?\s*(?P&lt;minute&gt;\d\d)?\s*&#x27;
+
+    # Matches any string with a 12-hourish format (with AM/PM) but puts no
+    # limits on the size of the numbers (e.g. 64:99pm is OK.)
+    _TIME_PATTERN_STRING = _24_HOUR_PATTERN_STRING + \
+        r&#x27;((?P&lt;ampm&gt;[AaPp])\s*\.?\s*[Mm]?\s*\.?\s*)?$&#x27;
+
+    # Matcher for our time pattern.
+    _TIME_PATTERN = re.compile(_TIME_PATTERN_STRING)
+
+    # Validation error messages.
+    _ERROR_MESSAGES = {
+        &#x27;invalid&#x27; : u&#x27;Enter a valid time.&#x27;,
+    }
+
+    def __init__(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        Create a new KungFuTimeField with the mojo of a thousand TimeFields.
+        &quot;&quot;&quot;
+        super(KungfuTimeField, self).__init__(*args, **kwargs)
+
+    def clean(self, value):
+        &quot;&quot;&quot;
+        Parses datetime from the given value. If it can&#x27;t figure it out, throws
+        a ValidationError.
+        &quot;&quot;&quot;
+        super(KungfuTimeField, self).clean(value)
+        if not value:
+            return None
+        if isinstance(value, datetime.time):
+            return value
+        cleaned = self._parse_time(value)
+        return cleaned
+
+    def _parse_time(self, value):
+        &quot;&quot;&quot;
+        Tries to recognize a time using our hefty regexp. If it doesn&#x27;t match
+        the regexp, throws a validation error. If it DOES match but the
+        resulting numbers are out of range (e.g. an hour of 99), will also
+        throw a ValidationError.
+        &quot;&quot;&quot;
+        match = self._TIME_PATTERN.match(value)
+        if not match:
+            raise ValidationError(self._ERROR_MESSAGES[&#x27;invalid&#x27;])
+
+        # Hour has to be there because it&#x27;s required in the regexp. Set the
+        # minute to 0 for now. We dunno if there&#x27;s AM/PM or not.
+        (hour, minute, ampm) = (int(match.group(&#x27;hour&#x27;)), 0, match.group(&#x27;ampm&#x27;))
+
+        # Let&#x27;s see if the user typed a minute.
+        try:
+            # Raises TypeError if group fetch returns None.
+            minute = int(match.group(&#x27;minute&#x27;))
+        except TypeError:
+            pass  
+
+        if ampm:
+            hour = self._handle_twelve_hour_time(hour, minute, ampm)
+
+        # If the numbers are out of range, we&#x27;ll find out here.
+        try:
+            return datetime.time(hour, minute)
+        except ValueError:
+            raise ValidationError(self._ERROR_MESSAGES[&#x27;invalid&#x27;])
+
+        # I don&#x27;t expect any other problems, but if there are, they&#x27;ll
+        # propagate.
+
+    def _handle_twelve_hour_time(self, hour, minute, ampm):
+        &quot;&quot;&quot;
+        Detect 24 hour time with an am/pm (e.g. 18:30pm, 0:30am) and do the
+        necessary transform for converting pm times to 24 hour times.
+        &quot;&quot;&quot;
+        if hour &lt; 1 or hour &gt; 12:
+            raise ValidationError(self._ERROR_MESSAGES[&#x27;invalid&#x27;])
+        elif ampm.lower() == &quot;a&quot; and hour == 12:
+            return 0
+        elif ampm.lower() == &quot;p&quot; and 1 &lt;= hour and hour &lt;= 11:
+            return hour + 12
+        else:
+            return hour
+
+&quot;&quot;&quot;
+Tests that our extension to the Django time field can parse a wide variety of
+time formats.
+&quot;&quot;&quot;
+
+# Author: Michael DiBernardo (mikedebo@gmail.com)
+from formhelpers.fields import KungfuTimeField
+from django.newforms import ValidationError
+
+import datetime as dt
+import unittest
+
+class TestTimeParsing(unittest.TestCase):
+
+    def setUp(self):
+        self.field = KungfuTimeField()
+
+    def test24HourFormats(self):
+        &quot;&quot;&quot;
+        Tests a variety of 24 hour formats.
+        &quot;&quot;&quot;
+        twofour_hour_tests = (
+            (&quot;8:30&quot;, dt.time(8, 30)),
+            (&quot;14:30&quot;, dt.time(14, 30)),
+            (&quot;8&quot;, dt.time(8)),
+            (&quot;16&quot;, dt.time(16)),
+            (&quot;1742&quot;, dt.time(17, 42)),
+            (&quot;856&quot;, dt.time(8, 56)),
+            (&quot;101&quot;, dt.time(1, 01)),
+            (&quot;1 01&quot;, dt.time(1, 01)),
+            (&quot;13 01&quot;, dt.time(13, 01)),
+            (&quot;01 01&quot;, dt.time(1, 1)),
+            (&quot; 13     01 &quot;, dt.time(13, 01)),
+        )
+
+        for (input, expected) in twofour_hour_tests:
+            self.assertTimeEquals(input, expected)
+
+    def test12HourFormats(self):
+        &quot;&quot;&quot;
+        Tests a variety of 12 hour formats.
+        &quot;&quot;&quot;
+        twelve_hour_tests = (
+            (&quot;12:30pm&quot;, dt.time(12, 30)),
+            (&quot;12:30PM&quot;, dt.time(12, 30)),
+            (&quot;12:30P.m.&quot;, dt.time(12, 30)),
+            (&quot;12:30 pm  &quot;, dt.time(12, 30)),
+            (&quot;12:30 P m&quot;, dt.time(12, 30)),
+            (&quot;12:30 p .  M  .&quot;, dt.time(12, 30)),
+            (&quot;12:30p&quot;, dt.time(12, 30)),
+            (&quot;12:30  p&quot;, dt.time(12, 30)),
+            (&quot;12 30pm&quot;, dt.time(12, 30)),
+            (&quot;12  30 pm&quot;, dt.time(12, 30)),
+            (&quot;1230 p m&quot;, dt.time(12, 30)),
+            (&quot;  1230 p m&quot;, dt.time(12, 30)),
+            (&quot;12  30 p .  m  .&quot;, dt.time(12, 30)),
+            (&quot;1:30am&quot;, dt.time(1, 30)),
+            (&quot;1:30 am  &quot;, dt.time(1, 30)),
+            (&quot;1:30 a m&quot;, dt.time(1, 30)),
+            (&quot;1:30 a .  m  .&quot;, dt.time(1, 30)),
+            (&quot;1:30a&quot;, dt.time(1, 30)),
+            (&quot;1:30  a&quot;, dt.time(1, 30)),
+            (&quot;1 30am&quot;, dt.time(1, 30)),
+            (&quot;  1  30 am&quot;, dt.time(1, 30)),
+            (&quot;130 a m&quot;, dt.time(1, 30)),
+            (&quot;3:30 p m&quot;, dt.time(15, 30)),
+            (&quot;     1  30 a .  m  &quot;, dt.time(1, 30)),
+        )
+
+        for (input, expected) in twelve_hour_tests:
+            self.assertTimeEquals(input, expected)
+
+    def testBadTimes(self):
+        &quot;&quot;&quot;
+        Tests a variety of times that should bork and die, not necessarily in
+        that order.
+        &quot;&quot;&quot;
+        bad_inputs = (
+            &quot;&quot;,
+            &quot; aa &quot;,
+            &quot;12345&quot;,
+            &quot;1340am&quot;,
+            &quot;030pm&quot;,
+            &quot;25:23&quot;,
+            &quot;24:10&quot;,
+            &quot;this ain&#x27;t nothing like a time&quot;,
+            &quot;-2:30&quot;,
+        )
+
+        for bad_input in bad_inputs:
+            try:
+                self.field.clean(bad_input)
+                self.fail(&quot;Bad input %s validated.&quot; % bad_input)
+            except AssertionError, e:
+                raise e
+            except ValidationError, e:
+                pass
+            except Exception, e:
+                self.fail(&quot;Validator threw unexpected exception %s&quot; % str(e))
+
+    def assertTimeEquals(self, timestring, expected):
+        &quot;&quot;&quot;
+        Try to parse a time, and if it throws an exception, fail.
+        &quot;&quot;&quot;
+        try:
+            actual = self.field.clean(timestring)
+            self.assertEquals(actual, expected,
+                    &quot;String %s did not parse to expected datetime %s: Got %s&quot; %
+                    (timestring, str(expected), str(actual))
+            )
+        except AssertionError, e:
+            # Propagate assertion failures.
+            raise e
+        except ValidationError, e:
+            self.fail(&quot;String %s did not validate.&quot; % timestring)
+        except Exception, e:
+            self.fail(&quot;String %s caused unexpected exception: %s&quot; %
+                    (timestring, str(e)))
+
+
+</pre>

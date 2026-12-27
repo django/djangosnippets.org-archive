@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 378</title>
+<pre># tag
+
+from django import template
+
+register = template.Library()
+
+from django.template.defaulttags import url
+
+class PaginatorNode(template.Node):
+
+    def __init__(self, adjacent_pages=2, urltokens=&#x27;&#x27;, pagearg=&#x27;&#x27;, parser=None):
+        self.adjacent_pages = adjacent_pages
+        self.urltokens = urltokens
+        self.pagearg = pagearg
+        self.parser = parser
+
+    def get_page_link(self, context, page):
+        spaceorcomma = string.find(self.urltokens, &#x27; &#x27;) != -1 and &#x27;,&#x27; or &#x27; &#x27;
+        c = &#x27;url %s%s%s&#x27; % (self.urltokens, spaceorcomma, &quot;%s=%s&quot; % (self.pagearg, page))
+        new_tokens = template.Token(template.TOKEN_TEXT, c)
+        return {&#x27;number&#x27;: page, &#x27;link&#x27;: url(self.parser, new_tokens).render(context)}
+
+    def render(self, context):
+        &quot;&quot;&quot;
+        To be used in conjunction with the object_list generic view.
+
+        Adds pagination context variables for use in displaying first, adjacent and
+        last page links in addition to those created by the object_list generic
+        view.
+
+        &quot;&quot;&quot;
+        page_numbers = [n for n in \
+            range(context[&#x27;page&#x27;] - self.adjacent_pages, context[&#x27;page&#x27;] + self.adjacent_pages + 1) \
+                if n &gt; 0 and n &lt;= context[&#x27;pages&#x27;]]
+
+        from django.template.loader import get_template
+        t = get_template(&#x27;paginator.html&#x27;)
+
+        paginatorcontext = template.Context({
+            &#x27;hits&#x27;: context[&#x27;hits&#x27;],
+            &#x27;results_per_page&#x27;: context[&#x27;results_per_page&#x27;],
+            &#x27;page&#x27;: context[&#x27;page&#x27;],
+            &#x27;pages&#x27;: context[&#x27;pages&#x27;],
+            &#x27;page_numbers&#x27;: [self.get_page_link(context, n) for n in page_numbers],
+            &#x27;next&#x27;: self.get_page_link(context, context[&#x27;next&#x27;]),
+            &#x27;previous&#x27;: self.get_page_link(context, context[&#x27;previous&#x27;]),
+            &#x27;has_next&#x27;: context[&#x27;has_next&#x27;],
+            &#x27;has_previous&#x27;: context[&#x27;has_previous&#x27;],
+            &#x27;show_first&#x27;: 1 not in page_numbers,
+            &#x27;first&#x27;: self.get_page_link(context, 1),
+            &#x27;show_last&#x27;: context[&#x27;pages&#x27;] not in page_numbers,
+            &#x27;last&#x27;: self.get_page_link(context, context[&#x27;pages&#x27;])
+        })
+        return t.render(paginatorcontext)
+
+def paginator(parser, token):
+    bits = token.contents.split(&#x27; &#x27;)
+    lim = len(bits) == 4 and 3 or 4
+    urltokens = &#x27; &#x27;.join(bits[2:lim])
+    return PaginatorNode(adjacent_pages=int(bits[1]), urltokens=urltokens, pagearg=bits[lim], parser=parser)
+
+register.tag(paginator)
+
+# paginator.html
+
+&quot;&quot;&quot;
+{% spaceless %}
+&lt;span class=&quot;paginate-pages&quot; title=&quot;Page Jump&quot;&gt;{{ pages }} Pages&lt;/span&gt;
+{% if show_first %}&lt;span class=&quot;paginate-first&quot;&gt;&lt;a href=&quot;{{ first.link }}&quot; title=&quot;First Page&quot;&gt;&amp;laquo;&lt;/a&gt;&lt;/span&gt;{% endif %}
+{% if has_previous %}&lt;span class=&quot;paginate-previous&quot;&gt;&lt;a href=&quot;{{ previous.link }}&quot; title=&quot;Previous Page&quot;&gt;&amp;lt;&lt;/a&gt;&lt;/span&gt;{% endif %}
+{% for num in page_numbers %}
+  {% ifequal num.number page %}
+    &lt;span class=&quot;paginate-current&quot; title=&quot;Current Page&quot;&gt;{{ num.number }}&lt;/span&gt;
+  {% else %}
+    &lt;span class=&quot;paginate-link&quot;&gt;&lt;a href=&quot;{{ num.link }}&quot; title=&quot;Page {{ num.number }}&quot;&gt;{{ num.number }}&lt;/a&gt;&lt;/span&gt;
+  {% endifequal %}
+{% endfor %}
+{% if has_next %}&lt;span class=&quot;paginate-next&quot;&gt;&lt;a href=&quot;{{ next.link }}&quot; title=&quot;Next Page&quot;&gt;&amp;gt;&lt;/a&gt;&lt;/span&gt;{% endif %}
+{% if show_last %}&lt;span class=&quot;paginate-last&quot;&gt;&lt;a href=&quot;{{ last.link}}&quot; title=&quot;Last Page&quot;&gt;&amp;raquo;&lt;/a&gt;&lt;/span&gt;{% endif %}
+{% endspaceless %}
+
+&quot;&quot;&quot;
+
+# urls.py
+
+    (&#x27;^tags/(?P&lt;tag&gt;[^/]+)/$&#x27;, &#x27;tagging.views.tagged_object_list&#x27;, {&#x27;model&#x27;: Image, &#x27;paginate_by&#x27;:3}, &#x27;image_tag&#x27;),
+    (&#x27;^tags/(?P&lt;tag&gt;[^/]+)/(?P&lt;page&gt;\d+)/$&#x27;, &#x27;tagging.views.tagged_object_list&#x27;, {&#x27;model&#x27;: Image, &#x27;paginate_by&#x27;:3}, &#x27;image_tag_paged&#x27;),
+</pre>

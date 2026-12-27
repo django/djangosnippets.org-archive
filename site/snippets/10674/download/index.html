@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10674</title>
+<pre>import io
+import pathlib
+import tarfile
+
+import requests
+from django.conf import settings
+from django.core.management.base import BaseCommand
+
+DATABASE_URLS = [
+    (
+        &quot;GeoLite2-Country.mmdb&quot;,
+        &quot;https://geolite.maxmind.com/download/geoip/database/GeoLite2-Country.tar.gz&quot;,
+    ),
+    (
+        &quot;GeoLite2-City.mmdb&quot;,
+        &quot;https://geolite.maxmind.com/download/geoip/database/GeoLite2-City.tar.gz&quot;,
+    ),
+]
+
+
+class Command(BaseCommand):
+    help = &quot;Update Maxmind GeoLite binary databases for Cities and Countries.&quot;
+
+    def handle(self, *args, **options):
+
+        data_path = pathlib.Path(settings.GEOIP_PATH)
+        data_path.mkdir(parents=True, exist_ok=True)
+
+        for db_name, url in DATABASE_URLS:
+            _, local_filename = url.rsplit(&quot;/&quot;, 1)
+            local_fullpath = str(data_path / db_name)
+            self.stdout.write(
+                &quot;Downloading geoip file &#x27;%s&#x27; to &#x27;%s&#x27;&quot; % (url, local_fullpath)
+            )
+
+            try:
+                req = requests.get(url, stream=True)
+                fileobj = io.BytesIO(req.content)  # We need seekability
+                tar = tarfile.open(
+                    mode=&quot;r:gz&quot;,
+                    fileobj=fileobj,
+                    errorlevel=1,  # Thus all fatal errors are raised as OSError
+                )
+
+                all_member_names = tar.getnames()
+                for member_name in all_member_names:
+                    if member_name.endswith(db_name):
+
+                        fr = tar.extractfile(member_name)
+                        db_content = fr.read()
+                        with open(local_fullpath, &quot;wb&quot;) as fw:
+                            fw.write(db_content)
+                        self.stdout.write(
+                            &quot;New DB extracted from archive: %s&quot; % member_name
+                        )
+                        break
+                else:
+                    raise IOError(
+                        &quot;Couldn&#x27;t find Geoip DB &#x27;%s&#x27; inside archive: %s&quot;
+                        % (db_name, all_member_names)
+                    )
+            except EnvironmentError as exc:
+                self.stderr.write(&quot;Download of Geoip DB failed: %r&quot; % exc)
+                raise</pre>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1774</title>
+<pre>from django.db import connection
+import re
+
+&quot;&quot;&quot;
+QueryScreener is a middleware development tool. This tool helps to avoid 
+unwanted data disclosure once you go into production.
+
+It monitors queries to the models in your model_list and warns you when queries 
+are executed that do not contain a ownership where clause. And thus can be a 
+potential data disclosure hazard.
+
+It requires a owner attribute in your model definition, e.g:
+
+    owner = models.ForeignKey(User, editable=False)
+
+Edit the &#x27;model_list&#x27; below for what models should be monitored. And add 
+QueryScreener to MIDDLEWARE_CLASSES in you settings.py
+
+Note: This can/should only be used while running Django&#x27;s testserver command 
+with e.g: ./manage.py runserver 192.168.1.81:8000
+&quot;&quot;&quot;
+
+class QueryScreener(object):
+
+    model_list = [&#x27;myapp_mymodel1&#x27;, &#x27;myapp_mymodel2&#x27;, &#x27;myapp_mymodel3&#x27;]
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        if len(connection.queries) &gt; 0:
+            query_parse(connection.queries, self.model_list, &#x27;process_view&#x27;)
+
+    def process_response(self, request, response):
+        if len(connection.queries) &gt; 0:
+            query_parse(connection.queries, self.model_list, &#x27;process_response&#x27;)
+        return response
+
+def query_parse(self, model_list, caller_process):
+
+    for query in connection.queries:
+        for modelname in model_list:
+            modelstring = &#x27;FROM `&#x27;+modelname
+
+            if re.search(modelstring, query[&#x27;sql&#x27;]):
+                reg = re.compile(r&#x27;^SELECT.*WHERE.*owner.*(ORDER BY.*)?$&#x27;,
+                                    re.DOTALL)
+
+                if not reg.search(query[&#x27;sql&#x27;]):
+                    print (&#x27;&lt;&lt;&lt; WARNING &gt;&gt;&gt; Query execution without ownership &#x27;
+                            &#x27;clause, called from &quot;&#x27; + caller_process + &#x27;&quot;&#x27;)
+                    print query[&#x27;sql&#x27;]
+
+</pre>

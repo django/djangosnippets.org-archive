@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Middleware: Record ownership screener</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Middleware: Record ownership screener</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Middleware: Record ownership screener</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/gerardjp/">gerardjp</a></dd>
+    <dt>Posted:</dt>
+    <dd>October 26, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/user/">user</a> <a href="/tags/permission/">permission</a> <a href="/tags/ownership/">ownership</a> <a href="/tags/created_by/">created_by</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1774/download.txt" download="1774.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1774/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>UPDATE: 'ORDER BY' in de regex is now optional</p>
+<p>If enabled while coding just keep track of your console output for:</p>
+<pre><code>&lt;&lt;&lt; WARNING &gt;&gt;&gt; Query execution without ownership clause, called from "process_response"
+</code></pre>
+<p>Happy coding</p>
+<p>Regards,</p>
+<p>Gerard.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">connection</span>
+<span class="kn">import</span> <span class="nn">re</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">QueryScreener is a middleware development tool. This tool helps to avoid </span>
+<span class="sd">unwanted data disclosure once you go into production.</span>
+
+<span class="sd">It monitors queries to the models in your model_list and warns you when queries </span>
+<span class="sd">are executed that do not contain a ownership where clause. And thus can be a </span>
+<span class="sd">potential data disclosure hazard.</span>
+
+<span class="sd">It requires a owner attribute in your model definition, e.g:</span>
+
+<span class="sd">    owner = models.ForeignKey(User, editable=False)</span>
+
+<span class="sd">Edit the &#39;model_list&#39; below for what models should be monitored. And add </span>
+<span class="sd">QueryScreener to MIDDLEWARE_CLASSES in you settings.py</span>
+
+<span class="sd">Note: This can/should only be used while running Django&#39;s testserver command </span>
+<span class="sd">with e.g: ./manage.py runserver 192.168.1.81:8000</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="k">class</span> <span class="nc">QueryScreener</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+
+    <span class="n">model_list</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;myapp_mymodel1&#39;</span><span class="p">,</span> <span class="s">&#39;myapp_mymodel2&#39;</span><span class="p">,</span> <span class="s">&#39;myapp_mymodel3&#39;</span><span class="p">]</span>
+
+    <span class="k">def</span> <span class="nf">process_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">view_func</span><span class="p">,</span> <span class="n">view_args</span><span class="p">,</span> <span class="n">view_kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">queries</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">query_parse</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">queries</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model_list</span><span class="p">,</span> <span class="s">&#39;process_view&#39;</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">process_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">queries</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">query_parse</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">queries</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model_list</span><span class="p">,</span> <span class="s">&#39;process_response&#39;</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">response</span>
+
+<span class="k">def</span> <span class="nf">query_parse</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model_list</span><span class="p">,</span> <span class="n">caller_process</span><span class="p">):</span>
+
+    <span class="k">for</span> <span class="n">query</span> <span class="ow">in</span> <span class="n">connection</span><span class="o">.</span><span class="n">queries</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">modelname</span> <span class="ow">in</span> <span class="n">model_list</span><span class="p">:</span>
+            <span class="n">modelstring</span> <span class="o">=</span> <span class="s">&#39;FROM `&#39;</span><span class="o">+</span><span class="n">modelname</span>
+
+            <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">modelstring</span><span class="p">,</span> <span class="n">query</span><span class="p">[</span><span class="s">&#39;sql&#39;</span><span class="p">]):</span>
+                <span class="n">reg</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">r&#39;^SELECT.*WHERE.*owner.*(ORDER BY.*)?$&#39;</span><span class="p">,</span>
+                                    <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span><span class="p">)</span>
+
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">reg</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">query</span><span class="p">[</span><span class="s">&#39;sql&#39;</span><span class="p">]):</span>
+                    <span class="k">print</span> <span class="p">(</span><span class="s">&#39;&lt;&lt;&lt; WARNING &gt;&gt;&gt; Query execution without ownership &#39;</span>
+                            <span class="s">&#39;clause, called from &quot;&#39;</span> <span class="o">+</span> <span class="n">caller_process</span> <span class="o">+</span> <span class="s">&#39;&quot;&#39;</span><span class="p">)</span>
+                    <span class="k">print</span> <span class="n">query</span><span class="p">[</span><span class="s">&#39;sql&#39;</span><span class="p">]</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2256" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/gerardjp/">gerardjp</a> (on October 26, 2009):</dt>
+          <dd class="px-2 pt-2"><p>WARNING:</p>
+<p>Found a query that was missed during use, a combined WHERE clause</p>
+<p>WHERE (<code>myapp_model1</code>.<code>owner_id</code> = 2  AND <code>myapp_model2</code>.<code>object_id</code> = 5 )</p>
+<p>Will update soon.</p>
+          <p class="px-2"><a href="#c2256">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1069</title>
+<pre>#!/usr/bin/python
+# post-commit.py
+# symlinked in /path/to/repository/hooks/post-commit
+
+import pysvn
+import sys
+import os
+from datetime import datetime
+
+# Begin Django bootstrap code
+
+# You&#x27;ll need to change this to match your own specific host /
+# development path.
+
+host_dir = &#x27;/var/www/hosts/example.com&#x27; 
+site_dir = &#x27;%s/site&#x27; % host_dir
+site_root = &#x27;%s/root&#x27; % site_dir
+
+# I keep various versions of Django, and supporting Django apps,
+# outside of the normal Python path. If you install via setup.py
+# you might not need to loop this.
+
+for p in (&#x27;/usr/local/codebase/framework&#x27;, 
+          &#x27;/usr/local/codebase/apps&#x27;,
+          site_root,
+          &#x27;%s/project&#x27; % site_root):
+  sys.path.append(p)
+
+os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = &#x27;project.settings&#x27;
+
+# End Django bootstrap code
+
+def getChangedFiles(path, revno):
+  &quot;&quot;&quot;
+    Query svn repository for changes in a given changeset.
+
+  &quot;&quot;&quot;
+
+  client = pysvn.Client()
+  revision = pysvn.Revision(pysvn.opt_revision_kind.number, revno)
+  previous = pysvn.Revision(pysvn.opt_revision_kind.number, int(revno)-1)
+  changes = client.diff_summarize(
+      url_or_path1 = path,
+      revision1 = previous,
+      revision2 = revision,
+  )
+
+  formatted = []
+
+  if changes:
+    for c in changes:
+      # Create a list of two-tuples, containing the svn &#x27;action&#x27;
+      # (add, delete, modify, etc.) and the file that&#x27;s been acted upon.
+      formatted.append((&#x27;%s&#x27; % c.summarize_kind, &#x27;%s&#x27; % c.path))
+
+  return tuple(formatted)
+
+if __name__ == &#x27;__main__&#x27;:
+
+  # We should get something like 
+  # /path/to/repository &lt;revision number&gt;
+  # i.e., &quot;/var/svn/sites/apps 46&quot;
+  #
+  # argv[0], of course, is our script name.
+
+  assert len(sys.argv) == 3
+
+  # Django imports
+
+  from django.core.mail import EmailMessage
+  from django.template import Context, Template
+  from django.conf import settings
+  from django.contrib.sites.models import Site
+
+  # Load the svn client
+  client = pysvn.Client()
+  
+  # Create a &quot;proper&quot; svn url
+  repo_url = &#x27;file://%s&#x27; % sys.argv[1] 
+
+  # Get our revision number.
+  rev = sys.argv[2]
+
+  # Send our url and the revision number to getChangedFiles
+  changes = getChangedFiles(repo_url, rev)
+
+  # Only act if there have been changes.
+  if changes:
+    # Attempt to ascertain which site this is for.
+    site = Site.objects.all(pk=settings.SITE_ID)
+
+    # Get the &#x27;from&#x27; email setting from settings.py
+    from_email = settings.DEFAULT_FROM_EMAIL
+
+    # I&#x27;m pulling from &#x27;MANAGERS&#x27;, which by default is set from
+    # &#x27;ADMINS&#x27;, but it could just as easily pull from a database
+    # query.
+
+    admin_list = [mail_tuple[1] for mail_tuple in settings.MANAGERS]
+
+    # Get the commit metadata - author, commit date, etc.
+    log = client.log(repo_url,
+                    revision_start = pysvn.Revision(pysvn.opt_revision_kind.head),
+                    revision_end=pysvn.Revision(pysvn.opt_revision_kind.number, 
+                    int(rev)))[0]
+
+    # Convert the float timestamp into a UTC datetime object.
+    stamp = datetime.utcfromtimestamp(log[&#x27;date&#x27;])
+
+    # Further convert it into something more human readable.
+    friendly_date = stamp.strftime(&#x27;%A %b %d, %Y&#x27;)
+    friendly_time = stamp.strftime(&#x27;%I:%M %P&#x27;)
+
+    # Get the author / committer.
+    author = log[&#x27;author&#x27;]
+
+    # Get the commit message
+    message = log[&#x27;message&#x27;]
+
+    # Build our template context.
+    c = Context(dict(
+      site = site,
+      author = author,
+      date = friendly_date,
+      time = friendly_time,
+      divider = &#x27;-&#x27; * 67,
+      revision = rev,
+      changes = changes,
+      message = message,
+    ))
+
+    # Create our subject and body templates. We can also use normal
+    # templates for this, but that goes beyond the context of this
+    # snippet.
+
+    s = Template(&quot;Commit for {{ site }}&quot;)
+    b = Template(&quot;&quot;&quot;Revision: {{ revision }}
+Author: {{ author }}
+Date: {{ date }} {{ time }}
+{{ divider }}
+{{ message|default:&quot;(no commit message)&quot; }}
+{% for action, path in changes %}
+{{ action|capfirst }} {{ path }}{% endfor %}
+&quot;&quot;&quot;)
+
+    # Render our templates.
+    subject = s.render(c)
+    body = b.render(c)
+
+    # Set up our email message.
+    mail = EmailMessage(subject, body, from_email, admin_list)
+
+    # Send using text. Change to &#x27;html&#x27; to use rich formatting.
+    mail.content_subtype = &#x27;plain&#x27;
+
+    # Send our commit information!
+    mail.send()</pre>

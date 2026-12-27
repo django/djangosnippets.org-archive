@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Prefill ForeignKey caches</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Prefill ForeignKey caches</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Prefill ForeignKey caches</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/insin/">insin</a></dd>
+    <dt>Posted:</dt>
+    <dd>October 8, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/foreignkey/">foreignkey</a> <a href="/tags/cache/">cache</a> <a href="/tags/prefill/">prefill</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1117/download.txt" download="1117.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1117/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Provides an efficient means of looking up multiple related model instances for a range of objects by pre-filling the cache attribute used by <code>SingleRelatedObjectDescriptor</code> with either complete model instances or a dict containing only specified fields, looking up all required data with a single query.</p>
+<p>Example usage:</p>
+<pre><code>C:\django_projects\soclone&gt;django-admin.py shell
+&gt;&gt;&gt; from soclone.models import Question
+&gt;&gt;&gt; from soclone.views import populate_fk_caches
+&gt;&gt;&gt; from django.db import connection
+&gt;&gt;&gt; from django.contrib.auth.models import User
+&gt;&gt;&gt; q = Question.objects.get(id=1)
+&gt;&gt;&gt; a = list(q.answers.all())
+&gt;&gt;&gt; connection.queries = []
+&gt;&gt;&gt; populate_fk_caches(User, (
+...         ((q,), ('author', 'last_edited_by', 'closed_by')),
+...         (a,    ('author', 'last_edited_by')),
+...      ),
+...      fields=('username', 'gravatar', 'reputation', 'gold', 'silver',
+...              'bronze'))
+&gt;&gt;&gt; connection.queries
+[{'time': '0.000', 'sql': u'SELECT "auth_user"."id", "auth_user"."username", "au
+th_user"."gravatar", "auth_user"."reputation", "auth_user"."gold", "auth_user"."
+silver", "auth_user"."bronze" FROM "auth_user" WHERE "auth_user"."id" IN (1, 2)'
+}]
+</code></pre></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">import</span> <span class="nn">itertools</span>
+
+<span class="k">def</span> <span class="nf">flatten</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;flatten(sequence) -&gt; list</span>
+
+<span class="sd">    Returns a single, flat list which contains all elements retrieved</span>
+<span class="sd">    from the sequence and all recursively contained sub-sequences</span>
+<span class="sd">    (iterables).</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">    &gt;&gt;&gt; [1, 2, [3,4], (5,6)]</span>
+<span class="sd">    [1, 2, [3, 4], (5, 6)]</span>
+<span class="sd">    &gt;&gt;&gt; flatten([[[1,2,3], (42,None)], [4,5], [6], 7, MyVector(8,9,10)])</span>
+<span class="sd">    [1, 2, 3, 42, None, 4, 5, 6, 7, 8, 9, 10]</span>
+
+<span class="sd">    http://kogs-www.informatik.uni-hamburg.de/~meine/python_tricks&quot;&quot;&quot;</span>
+
+    <span class="n">result</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">el</span> <span class="ow">in</span> <span class="n">x</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">el</span><span class="p">,</span> <span class="s">&#39;__iter__&#39;</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">el</span><span class="p">,</span> <span class="nb">basestring</span><span class="p">):</span>
+            <span class="n">result</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">flatten</span><span class="p">(</span><span class="n">el</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">result</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">el</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">result</span>
+
+<span class="k">def</span> <span class="nf">populate_fk_caches</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">objects_to_populate</span><span class="p">,</span> <span class="n">fields</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Populates caches for the given related Model in instances of objects</span>
+<span class="sd">    which have a ForeignKey relationship to it, specified as a list of</span>
+<span class="sd">    (object list, related attribute name list) two-tuples.</span>
+
+<span class="sd">    If a list of field names is given, only the given fields will be</span>
+<span class="sd">    looked up and related object caches will be populated with a dict of</span>
+<span class="sd">    the specified fields. This list shouldn&#39;t include the primary key</span>
+<span class="sd">    attribute for the related mode, as this can be determined from its</span>
+<span class="sd">    Model&#39;s Options.</span>
+
+<span class="sd">    If field names are not given, complete related objects will be</span>
+<span class="sd">    retrieved and cached.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="c"># Get all related object ids for the appropriate fields</span>
+    <span class="n">related_object_ids</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">objects</span><span class="p">,</span> <span class="n">attrs</span> <span class="ow">in</span> <span class="n">objects_to_populate</span><span class="p">:</span>
+        <span class="n">related_object_ids</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">_id&#39;</span> <span class="o">%</span> <span class="n">attr</span><span class="p">)</span>
+                                              <span class="k">for</span> <span class="n">attr</span> <span class="ow">in</span> <span class="n">attrs</span><span class="p">)</span>
+                                  <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">objects</span><span class="p">))</span>
+
+    <span class="c"># Get unique related object ids</span>
+    <span class="n">unique_ids</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">pk</span> <span class="k">for</span> <span class="n">pk</span> <span class="ow">in</span> <span class="n">flatten</span><span class="p">(</span><span class="n">related_object_ids</span><span class="p">)</span> <span class="k">if</span> <span class="n">pk</span><span class="p">))</span>
+
+    <span class="c"># Retrieve related object details</span>
+    <span class="k">if</span> <span class="n">fields</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+        <span class="n">related_objects</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_default_manager</span><span class="o">.</span><span class="n">in_bulk</span><span class="p">(</span><span class="n">unique_ids</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">id_attribute</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">attname</span>
+        <span class="n">related_objects</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">((</span><span class="n">obj</span><span class="p">[</span><span class="n">id_attribute</span><span class="p">],</span> <span class="n">obj</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">_default_manager</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">id__in</span><span class="o">=</span><span class="n">unique_ids</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">(</span>
+                <span class="o">*</span><span class="n">itertools</span><span class="o">.</span><span class="n">chain</span><span class="p">((</span><span class="n">id_attribute</span><span class="p">,),</span> <span class="n">fields</span><span class="p">)))</span>
+
+    <span class="c"># Fill related object caches</span>
+    <span class="k">for</span> <span class="p">(</span><span class="n">objects</span><span class="p">,</span> <span class="n">attrs</span><span class="p">),</span> <span class="n">related_ids</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">izip</span><span class="p">(</span><span class="n">objects_to_populate</span><span class="p">,</span>
+                                                        <span class="n">related_object_ids</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">obj</span><span class="p">,</span> <span class="n">related_ids_for_obj</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">izip</span><span class="p">(</span><span class="n">objects</span><span class="p">,</span>
+                                                       <span class="n">related_ids</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">attr</span><span class="p">,</span> <span class="n">related_object</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">izip</span><span class="p">(</span><span class="n">attrs</span><span class="p">,</span> <span class="p">(</span><span class="n">related_objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pk</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span>
+                                                               <span class="k">for</span> <span class="n">pk</span> <span class="ow">in</span> <span class="n">related_ids_for_obj</span><span class="p">)):</span>
+                <span class="nb">setattr</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="s">&#39;_</span><span class="si">%s</span><span class="s">_cache&#39;</span> <span class="o">%</span> <span class="n">attr</span><span class="p">,</span> <span class="n">related_object</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3796" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/anentropic/">anentropic</a> (on August 24, 2011):</dt>
+          <dd class="px-2 pt-2"><p>In recent versions of Django the "_%s_cache" string shouldn't be hard-coded as there's a method to get it</p>
+<p>db/models/related.py</p>
+<pre><code>class RelatedObject(object):
+    get_cache_name()
+</code></pre>
+          <p class="px-2"><a href="#c3796">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3797" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/anentropic/">anentropic</a> (on August 24, 2011):</dt>
+          <dd class="px-2 pt-2"><p>also, for the '%s_id'</p>
+<pre><code>class RelatedObject(object):
+    get_attname()
+</code></pre>
+          <p class="px-2"><a href="#c3797">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

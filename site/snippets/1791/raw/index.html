@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1791</title>
+<pre>from django.contrib.admin.options import IncorrectLookupParameters
+from django.contrib.admin.views.main import ChangeList
+from django.http import HttpResponse, HttpResponseForbidden, Http404
+from django.core.serializers import serialize
+from django.template import loader, RequestContext
+from django.template.defaultfilters import slugify
+from django.db.models.loading import get_model
+from django.utils.encoding import smart_str
+import csv
+
+ALLOWED_EXPORT_TYPES = {
+    &#x27;csv&#x27;: {
+        &#x27;mimetype&#x27;: &#x27;text/csv&#x27;,
+        &#x27;filename&#x27;: &#x27;%s.csv&#x27;,
+        &#x27;template&#x27;: &#x27;admin/export/csv&#x27;,
+    },
+    &#x27;json&#x27;: {
+        &#x27;mimetype&#x27;: &#x27;text/json&#x27;,
+        &#x27;filename&#x27;: &#x27;%s.json&#x27;,
+        &#x27;serializer&#x27;: &#x27;json&#x27;,
+    },
+    &#x27;xml&#x27;: {
+        &#x27;mimetype&#x27;: &#x27;text/xml&#x27;,
+        &#x27;filename&#x27;: &#x27;%s.xml&#x27;,
+        &#x27;serializer&#x27;: &#x27;xml&#x27;,
+    },
+    &#x27;yaml&#x27;: {
+        &#x27;mimetype&#x27;: &#x27;text/yaml&#x27;,
+        &#x27;filename&#x27;: &#x27;%s.yaml&#x27;,
+        &#x27;serializer&#x27;: &#x27;yaml&#x27;,
+    },
+    &#x27;py&#x27;: {
+        &#x27;mimetype&#x27;: &#x27;application/python&#x27;,
+        &#x27;filename&#x27;: &#x27;%s.py&#x27;,
+        &#x27;serializer&#x27;: &#x27;python&#x27;,
+    }
+}
+
+def export(request, admin_site, model_name, app_label, format=&#x27;csv&#x27;):
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+
+    if not format in ALLOWED_EXPORT_TYPES:
+        raise Http404(&#x27;%s is not a supported format.&#x27; % format)
+
+    model = get_model(app_label, model_name)
+    model_admin = None
+
+    for entry in admin_site._registry:
+        if entry._meta.object_name == model._meta.object_name:
+            model_admin = admin_site._registry[entry]
+
+    if model_admin == None:
+        raise Http404(&#x27;ModelAdmin for model %s.%s not found&#x27; % (app_label, model_name))
+
+    cl = ChangeList(request, model, list(model_admin.list_display), model_admin.list_display_links,
+                    model_admin.list_filter, model_admin.date_hierarchy, model_admin.search_fields,
+                    model_admin.list_select_related, model_admin.list_per_page, model_admin.list_editable,
+                    model_admin)
+    cl.formset = None
+
+    c = RequestContext(request)
+    if &#x27;template&#x27; in ALLOWED_EXPORT_TYPES[format]:
+        rows = []
+        headers = []
+
+        for field in model._meta.fields:
+            headers.append(field.name)
+
+        rows.append(headers)
+
+        for record in cl.query_set:
+            column = []
+
+            for field in headers:
+                val = getattr(record, field)
+
+                if callable(val):
+                    val = val()
+
+                val = smart_str(val)
+                column.append(val)
+
+            rows.append(column)
+
+        t = loader.get_template(ALLOWED_EXPORT_TYPES[format][&#x27;template&#x27;])
+        c[&#x27;rows&#x27;] = rows
+        responseContents = t.render(c)
+    elif &#x27;serializer&#x27; in ALLOWED_EXPORT_TYPES[format]:
+        responseContents = serialize(ALLOWED_EXPORT_TYPES[format][&#x27;serializer&#x27;], cl.query_set.all())
+    else:
+        raise Http404(&#x27;Export type for %s must have value for template or serializer&#x27; % format)
+
+    response = HttpResponse(responseContents, mimetype=ALLOWED_EXPORT_TYPES[format][&#x27;mimetype&#x27;])
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s&#x27; % (ALLOWED_EXPORT_TYPES[format][&#x27;filename&#x27;] % slugify(model_name))
+
+    return response
+</pre>

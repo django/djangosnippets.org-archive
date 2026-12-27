@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2213</title>
+<pre>def merge_selected(modeladmin,request,queryset): #This is an admin/
+    import copy
+    model = queryset.model
+    model_name = model._meta.object_name
+    return_url = &quot;.&quot;
+    list_display = copy.deepcopy(modeladmin.list_display)
+    ids = []
+
+    if &#x27;_selected_action&#x27; in request.POST: #List of PK&#x27;s of the selected models
+        ids = request.POST.getlist(&#x27;_selected_action&#x27;)
+
+    if &#x27;id&#x27; in request.GET: #This is passed in for specific merge links. This id comes from the linking model (Consumer, IR, Contact, ...)
+        id = request.GET.get(&#x27;id&#x27;)
+        ids.append(id)
+        try:
+            queryset = queryset | model.objects.filter(pk=id)
+        except AssertionError:
+            queryset = model.objects.filter(pk__in=ids)
+        return_url = model.objects.get(pk=id).get_absolute_url() or &quot;.&quot;
+
+    if &#x27;return_url&#x27; in request.POST:
+        return_url = request.POST[&#x27;return_url&#x27;]
+
+    if &#x27;master&#x27; in request.POST:
+        master = model.objects.get(id=request.POST[&#x27;master&#x27;])
+        queryset = model.objects.filter(pk__in=ids)
+        for q in queryset.exclude(pk=master.pk):
+            model_merge(master,q)
+        messages.success(request,&quot;All &quot; + model_name + &quot; records have been merged into the selected &quot; + model_name + &quot;.&quot;)
+        return HttpResponseRedirect(return_url)
+
+    #Build the display_table... This is just for the template.
+    #----------------------------------------
+    display_table = []
+    try: list_display.remove(&#x27;action_checkbox&#x27;)
+    except ValueError: pass
+
+    titles = []
+    for ld in list_display:
+        if hasattr(ld,&#x27;short_description&#x27;):
+            titles.append(strings.pretty(ld.short_description))
+        elif hasattr(ld,&#x27;func_name&#x27;):
+            titles.append(strings.pretty(ld.func_name))
+        elif ld == &quot;__str__&quot;:
+            titles.append(model_name)
+        else:
+            titles.append(ld)
+    display_table.append(titles)
+
+    for q in queryset:
+        row = []
+        for ld in list_display:
+            if callable(ld):
+                row.append(mark_safe(ld(q)))
+            elif ld == &quot;__str__&quot;:
+                row.append(q)
+            else:
+                row.append(mark_safe(getattr(q,ld)))
+        display_table.append(row)
+        display_table[-1:][0].insert(0,q.pk)
+    #----------------------------------------
+
+    return render_to_response(&#x27;merge_preview.html&#x27;,{&#x27;queryset&#x27;: queryset, &#x27;model&#x27;: model, &#x27;return_url&#x27;:return_url,\
+            &#x27;display_table&#x27;:display_table, &#x27;ids&#x27;: ids}, context_instance=RequestContext(request))
+
+merge_selected.short_description = &quot;Merge selected records&quot;
+
+#==========html===============
+
+{% extends &quot;section_base.html&quot; %}
+{% load form_tags %}
+{% block title %}Confirm Merger{% endblock %}
+{% block breadcrumbs %}{{ block.super }} Merge Preview{% endblock %}
+{% block body %}
+&lt;div class=&quot;span-24&quot;&gt;
+&lt;h2&gt;Important!&lt;/h2&gt;
+&lt;p&gt;Please select which record you would like to keep. The selected record&#x27;s information will be used,
+and all related information from the other records will be moved to it. The other records will be deleted.
+If you are unsure how to use this, please contact your supervisor or COMS Support. Changes made here cannot
+be reversed.&lt;/p&gt;
+&lt;hr /&gt;
+&lt;form method=&quot;POST&quot; action=&quot;.&quot;&gt;{% csrf_token %}
+&lt;table class=&quot;admin small no_actions&quot;&gt;
+    &lt;thead&gt;
+        &lt;tr&gt;
+            &lt;th&gt;&amp;nbsp;&lt;/th&gt;
+            {% for row in display_table.0 %}
+            &lt;th&gt;{{ row }}&lt;/th&gt;
+            {% endfor %}
+        &lt;/tr&gt;
+    &lt;/thead&gt;
+    &lt;tbody&gt;
+        {% for row in display_table %}
+        {% if forloop.counter0 != 0 %}
+        &lt;tr class=&quot;{% cycle &#x27;&#x27; &#x27;clarify&#x27; %}&quot;&gt;
+            {% for cell in row %}
+            {% if forloop.first %}
+            &lt;td&gt;&lt;input type=&quot;radio&quot; name=&quot;master&quot; value=&quot;{{ cell }}&quot;&gt;&lt;/td&gt;
+            {% else %}
+            &lt;td&gt;{{ cell }}&lt;/td&gt;
+            {% endif %}
+            {% endfor %}
+        &lt;/tr&gt;
+        {% endif %}
+        {% endfor %}
+    &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;br&gt;
+
+{# Request variables from Django Admin&#x27;s handling of actions. #}
+{% for id in ids %}
+&lt;input type=&quot;hidden&quot; name=&quot;_selected_action&quot; value=&quot;{{ id }}&quot;&gt;
+{% endfor %}
+&lt;input type=&quot;hidden&quot; name=&quot;action&quot; value=&quot;merge_selected&quot;&gt;
+&lt;input type=&quot;hidden&quot; name=&quot;return_url&quot; value=&quot;{{ return_url }}&quot;&gt;
+
+</pre>

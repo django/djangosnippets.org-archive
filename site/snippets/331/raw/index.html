@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 331</title>
+<pre># based on the implementation by Sean Patrick Hogan: http://code.djangoproject.net/ticket/4604 
+
+class Flash(dict):
+    # make two commonly used flashes available as attributes
+    error = property(lambda s: s.get(&#x27;error&#x27;, &quot;&quot;), lambda s, v: s.update({&#x27;error&#x27;: v}))
+    notice = property(lambda s: s.get(&#x27;notice&#x27;, &quot;&quot;), lambda s, v: s.update({&#x27;notice&#x27;: v}))
+    
+    # if used as a string, return the first message found
+    def __str__(self):        
+        if len(self) &gt; 0:
+            return self.values()[0]
+        return &quot;&quot;
+    
+    # allow {% for msg in flash %}{{ msg.type }}: {{ msg.msg }}{% endfor %}
+    # this may not be necessary in newer versions of django where you should be
+    # able to do: {% for key, value in flash %}{{ key }}: {{ value }}{% endfor %}
+    def __iter__(self):
+        for item in self.keys():
+            yield {&#x27;type&#x27;: item, &#x27;msg&#x27;: self[item]}
+    
+    # evaluate to True if there is at least one non-empty message
+    def __nonzero__(self):
+        return len(str(self)) &gt; 0
+
+# Add to MIDDLEWARE_CLASSES
+class Middleware:
+    def process_response(self, request, response):        
+        try:
+            # make sure we never override an existing flash with an empty one.
+            # otherwise non-pageview requests (like views.static.serve) will
+            # override a previously set flash with the empty object created in
+            # process_request(). Note that we use len(), so it is still possible
+            # to clear a flash by setting the dict-item to &quot;&quot;
+            if len(request.flash):
+                request.session[&#x27;flash&#x27;] = request.flash            
+        except:
+            pass
+        return response
+    
+    def process_request(self, request): 
+        # Initialize a Flash dict that can be used in views      
+        request.flash = Flash()
+
+# Add to TEMPLATE_CONTEXT_PROCESSORS
+def context_processor(request):
+    if &#x27;flash&#x27; in request.session:        
+        flash = request.session[&#x27;flash&#x27;]
+        del request.session[&#x27;flash&#x27;]
+        return {&#x27;flash&#x27;: flash}
+    return {&#x27;flash&#x27;: None}</pre>

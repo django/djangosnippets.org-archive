@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1644</title>
+<pre>&quot;&quot;&quot;
+An easy-to-use Django forms integration of the reCaptcha service.
+v1.0.1
+
+To use, simply base your form off the ``RecaptchaForm`` class. This class adds
+a new argument that must be provided to the form, ``remote_ip``.
+
+Two settings which must be set in your project&#x27;s ``settings`` module are 
+``RECAPTCHA_PUBLIC_KEY`` and ``RECAPTCHA_SECRET_KEY``, the public and private
+keys for your domain, respectively. 
+
+Following is an example of creating a basic comment form class and then
+using an instance of the form in a view::
+
+    from django import forms
+    from mysite.utils import recaptcha
+
+    class CommentForm(recaptcha.RecaptchaForm):
+        name = forms.CharField()
+        comment = forms.CharField(widget=Textarea())
+        captcha = recaptcha.RecaptchaField()
+
+    def comment(request):
+        comment_form = CommentForm(remote_ip=request.META[&#x27;REMOTE_ADDR&#x27;])
+        ...
+
+If you need to use a different base form (such as ``ModelForm``), use multiple
+inheritance like so::
+
+    class MyModelForm(BaseRecaptchaForm, ModelForm):
+        ...
+&quot;&quot;&quot;
+
+import httplib
+from django import forms
+from django.conf import settings
+from django.utils.safestring import mark_safe
+from django.utils.http import urlencode
+
+OPTIONS_SCRIPT_HTML = u&#x27;&#x27;&#x27;&lt;script type=&quot;text/javascript&quot;&gt;
+   var RecaptchaOptions = %r;
+&lt;/script&gt;
+&#x27;&#x27;&#x27;
+RECAPTCHA_HTML = u&#x27;&#x27;&#x27;%(options)s&lt;script type=&quot;text/javascript&quot; src=&quot;http://api.recaptcha.net/challenge?k=%(public_key)s&quot;&gt;&lt;/script&gt;
+&lt;noscript&gt;
+   &lt;iframe src=&quot;http://api.recaptcha.net/noscript?k=%(public_key)s&quot;
+       height=&quot;300&quot; width=&quot;500&quot; frameborder=&quot;0&quot;&gt;&lt;/iframe&gt;&lt;br /&gt;
+   &lt;textarea name=&quot;recaptcha_challenge_field&quot; rows=&quot;3&quot; cols=&quot;40&quot;&gt;
+   &lt;/textarea&gt;
+   &lt;input type=&quot;hidden&quot; name=&quot;recaptcha_response_field&quot; value=&quot;manual_challenge&quot; /&gt;
+&lt;/noscript&gt;&#x27;&#x27;&#x27;
+
+
+class RecaptchaWidget(forms.Widget):
+    def __init__(self, theme=None, tabindex=None, public_key=None):
+        &#x27;&#x27;&#x27;
+        From http://recaptcha.net/apidocs/captcha/client.html#look-n-feel::
+
+            theme:      &#x27;red&#x27; | &#x27;white&#x27; | &#x27;blackglass&#x27; | &#x27;clean&#x27;
+    
+                Defines which theme to use for reCAPTCHA.
+    
+            tabindex:   any integer
+    
+                Sets a tabindex for the reCAPTCHA text box. If other elements
+                in the form use a tabindex, this should be set so that
+                navigation is easier for the user.
+            
+        The optional ``public_key`` argument can be used to override the
+        default use of the project-wide ``RECAPTCHA_PUBLIC_KEY`` setting.
+        &#x27;&#x27;&#x27;
+        options = {}
+        if theme:
+            options[&#x27;theme&#x27;] = theme
+        if tabindex:
+            options[&#x27;tabindex&#x27;] = tabindex
+        self.options = options
+        self.public_key = public_key or settings.RECAPTCHA_PUBLIC_KEY
+        super(RecaptchaWidget, self).__init__()
+
+    def render(self, name, value, attrs=None):
+        args = dict(public_key=self.public_key, options=&#x27;&#x27;)
+        if self.options:
+            args[&#x27;options&#x27;] = OPTIONS_SCRIPT_HTML % self.options
+        return mark_safe(RECAPTCHA_HTML % args)
+
+    def value_from_datadict(self, data, files, name):
+        challenge = data.get(&#x27;recaptcha_challenge_field&#x27;)
+        response = data.get(&#x27;recaptcha_response_field&#x27;)
+        return (challenge, response)
+
+    def id_for_label(self, id_):
+        return None
+
+
+class RecaptchaField(forms.Field):
+    widget = RecaptchaWidget
+    default_error_messages = {
+        &#x27;required&#x27;: u&#x27;Please enter the CAPTCHA solution.&#x27;,
+        &#x27;invalid&#x27;: u&#x27;An incorrect CAPTCHA solution was entered.&#x27;,
+        &#x27;no-remote-ip&#x27;: u&#x27;CAPTCHA failed due to no visible IP address.&#x27;,
+        &#x27;challenge-error&#x27;: u&#x27;An error occurred with the CAPTCHA service - try &#x27;
+            &#x27;refreshing.&#x27;,
+        &#x27;unknown-error&#x27;: u&#x27;The CAPTCHA service returned the following error: &#x27;
+            &#x27;%(code)s.&#x27;,
+    }
+
+    def __init__(self, private_key=None, *args, **kwargs):
+        &quot;&quot;&quot;
+        The optional ``private_key`` argument can be used to override the
+        default use of the project-wide ``RECAPTCHA_SECRET_KEY`` setting.
+        &quot;&quot;&quot;
+        self.remote_ip = None
+        self.private_key = private_key or settings.RECAPTCHA_SECRET_KEY
+        super(RecaptchaField, self).__init__(*args, **kwargs)
+
+    def clean(self, value):
+        if not self.remote_ip:
+            raise forms.ValidationError(self.error_messages[&#x27;no-remote-ip&#x27;])
+        value = super(RecaptchaField, self).clean(value)
+        challenge, response = value
+        if not challenge:
+            raise forms.ValidationError(self.error_messages[&#x27;challenge-error&#x27;])
+        if not response:
+            raise forms.ValidationError(self.error_messages[&#x27;required&#x27;])
+        try:
+            value = validate_recaptcha(self.remote_ip, challenge, response,
+                                       self.private_key)
+        except RecaptchaError, e:
+            if e.code == &#x27;incorrect-captcha-sol&#x27;:
+                raise forms.ValidationError(self.error_messages[&#x27;invalid&#x27;])
+            raise forms.ValidationError(self.error_messages[&#x27;unknown-error&#x27;] %
+                                        {&#x27;code&#x27;: e.code})
+        return value
+
+
+class BaseRecaptchaForm(forms.BaseForm):
+    def __init__(self, remote_ip, *args, **kwargs):
+        super(BaseRecaptchaForm, self).__init__(*args, **kwargs)
+        for field in self.fields.values():
+            if isinstance(field, RecaptchaField):
+                field.remote_ip = remote_ip
+
+
+class RecaptchaForm(BaseRecaptchaForm, forms.Form):
+    pass
+
+
+class RecaptchaError(Exception):
+    def __init__(self, code):
+        self.code = code
+
+    def __str__(self):
+        return self.code
+
+
+def validate_recaptcha(remote_ip, challenge, response, private_key):
+    assert challenge, &#x27;No challenge was provided for reCaptcha validation&#x27;
+    # Request validation from recaptcha.net
+    params = dict(privatekey=private_key, remoteip=remote_ip,
+                  challenge=challenge, response=response)
+    params = urlencode(params)
+    headers = {&quot;Content-type&quot;: &quot;application/x-www-form-urlencoded&quot;,
+               &quot;Accept&quot;: &quot;text/plain&quot;}
+    conn = httplib.HTTPConnection(&quot;api-verify.recaptcha.net&quot;)
+    conn.request(&quot;POST&quot;, &quot;/verify&quot;, params, headers)
+    response = conn.getresponse()
+    if response.status == 200:
+        data = response.read()
+    else:
+        data = &#x27;&#x27;
+    conn.close()
+    # Validate based on response data
+    result = data.startswith(&#x27;true&#x27;)
+    if not result:
+        bits = data.split(&#x27;\n&#x27;, 2)
+        error_code = &#x27;&#x27;
+        if len(bits) &gt; 1:
+            error_code = bits[1]
+        raise RecaptchaError(error_code)
+    # Return dictionary
+    return result
+</pre>

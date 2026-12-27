@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Fake SSL Middleware for Tests and Local Development</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Fake SSL Middleware for Tests and Local Development</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Fake SSL Middleware for Tests and Local Development</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/DrMeers/">DrMeers</a></dd>
+    <dt>Posted:</dt>
+    <dd>May 5, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/ssl/">ssl</a> <a href="/tags/testing/">testing</a> <a href="/tags/test/">test</a> <a href="/tags/https/">https</a> <a href="/tags/local/">local</a> <a href="/tags/fake/">fake</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2009/download.txt" download="2009.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2009/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Add <code>FakeSSLMiddleware</code> to the top of your <code>MIDDLEWARE_CLASSES</code> stack when running tests or developing locally to allow https:// links to operate correctly. Can be used in conjunction with other SSL middleware to allow critical tests to be performed.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">import</span> <span class="nn">re</span>
+
+<span class="n">SECURE_GET_VARIABLE</span> <span class="o">=</span> <span class="s">&#39;FAKE_HTTPS&#39;</span>
+<span class="n">HTTPS_PATTERN</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">r&#39;https://([\w./\-:\?=%_]+)&#39;</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+<span class="n">FAKE_HTTPS_PATTERN</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="s">r&#39;http://([\w./\-:\?=</span><span class="si">%%</span><span class="s">]+)[\?&amp;]</span><span class="si">%s</span><span class="s">=1&#39;</span> <span class="o">%</span> <span class="n">SECURE_GET_VARIABLE</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+<span class="n">ATTRIBUTE_NAMES</span> <span class="o">=</span> <span class="p">(</span><span class="s">&#39;href&#39;</span><span class="p">,</span> <span class="s">&#39;action&#39;</span><span class="p">)</span>
+<span class="n">ATTRIBUTE_PATTERN</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sd">r&quot;&quot;&quot;(?P&lt;attribute_name&gt;%s)\s*=&quot;&quot;&quot;</span>
+    <span class="sd">r&quot;&quot;&quot;\s*(?P&lt;quote_delimiter&gt;[&quot;&#39;])(?P&lt;attribute_value&gt;.*?[^\\])\2&quot;&quot;&quot;</span> <span class="o">%</span>
+    <span class="s">&#39;|&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ATTRIBUTE_NAMES</span><span class="p">),</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+<span class="n">ATTRIBUTE_FORMAT</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s">&quot;</span><span class="si">%(attribute_name)s</span><span class="s">=&quot;</span>
+    <span class="s">&quot;</span><span class="si">%(quote_delimiter)c%(attribute_value)s%(quote_delimiter)c</span><span class="s">&quot;</span><span class="p">)</span>
+
+<span class="c"># note that SECURE_GET_VARIABLE is currently assume to be at the end of</span>
+<span class="c"># the query string. I have not been bitten by this assumption yet...</span>
+
+<span class="k">def</span> <span class="nf">secure_url</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Adds SECURE_GET_VARIABLE to query string within url if absent.</span>
+
+<span class="sd">    &gt;&gt;&gt; secure_url(&#39;http://localhost:8000&#39;)</span>
+<span class="sd">    &#39;http://localhost:8000?FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; secure_url(&#39;http://localhost:8000?test=true&#39;)</span>
+<span class="sd">    &#39;http://localhost:8000?test=true&amp;FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; secure_url(&#39;http://localhost:8000?test=true&amp;FAKE_HTTPS=1&#39;)</span>
+<span class="sd">    &#39;http://localhost:8000?test=true&amp;FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; secure_url(&#39;http://localhost:8000?FAKE_HTTPS=1&#39;)</span>
+<span class="sd">    &#39;http://localhost:8000?FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; url = &#39;http://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; secure_url(url)</span>
+<span class="sd">    &#39;http://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&amp;FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">FAKE_HTTPS_PATTERN</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">url</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">url</span> <span class="c"># unnecessary</span>
+    <span class="k">if</span> <span class="s">&#39;?&#39;</span> <span class="ow">in</span> <span class="n">url</span><span class="p">:</span>
+        <span class="n">joiner</span> <span class="o">=</span> <span class="s">&#39;&amp;&#39;</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">joiner</span> <span class="o">=</span> <span class="s">&#39;?&#39;</span>
+    <span class="k">return</span> <span class="s">&#39;</span><span class="si">%s%c%s</span><span class="s">=1&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">joiner</span><span class="p">,</span> <span class="n">SECURE_GET_VARIABLE</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">https_to_fake</span><span class="p">(</span><span class="n">string</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Convert https:// URL to http:// with SECURE_GET_VARIABLE.</span>
+
+<span class="sd">    &gt;&gt;&gt; https_to_fake(&#39;https://localhost:8000&#39;)</span>
+<span class="sd">    &#39;http://localhost:8000?FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; https_to_fake(&#39;https://localhost:8000?existing_variable=1&#39;)</span>
+<span class="sd">    &#39;http://localhost:8000?existing_variable=1&amp;FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; url = &#39;https://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; https_to_fake(url)</span>
+<span class="sd">    &#39;http://localhost:8000/login/?next=/profile/%3FFAKE_HTTPS%3D1&amp;FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">_secure_url</span><span class="p">(</span><span class="n">match</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">secure_url</span><span class="p">(</span><span class="s">&#39;http://</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">HTTPS_PATTERN</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">_secure_url</span><span class="p">,</span> <span class="n">string</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">fake_to_https</span><span class="p">(</span><span class="n">string</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Convert http:// URL to https:// if contains SECURE_GET_VARIABLE.</span>
+
+<span class="sd">    &gt;&gt;&gt; fake_to_https(&#39;http://localhost:8000?FAKE_HTTPS=1&#39;)</span>
+<span class="sd">    &#39;https://localhost:8000&#39;</span>
+<span class="sd">    &gt;&gt;&gt; fake_to_https(&#39;http://localhost:8000?existing_variable=1&amp;FAKE_HTTPS=1&#39;)</span>
+<span class="sd">    &#39;https://localhost:8000?existing_variable=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; url = &#39;http://localhost:8000/go/?next=/%3FFAKE_HTTPS%3D1&amp;FAKE_HTTPS=1&#39;</span>
+<span class="sd">    &gt;&gt;&gt; fake_to_https(url)</span>
+<span class="sd">    &#39;https://localhost:8000/go/?next=/%3FFAKE_HTTPS%3D1&#39;</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="n">FAKE_HTTPS_PATTERN</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s">r&#39;https://\1&#39;</span><span class="p">,</span> <span class="n">string</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">secure_relative_urls</span><span class="p">(</span><span class="n">string</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Convert add SECURE_GET_VARIABLE to relative URLs in href attributes.</span>
+
+<span class="sd">    &gt;&gt;&gt; secure_relative_urls(&#39;... href=&quot;/test&quot; ...&#39;)</span>
+<span class="sd">    &#39;... href=&quot;/test?FAKE_HTTPS=1&quot; ...&#39;</span>
+<span class="sd">    &gt;&gt;&gt; secure_relative_urls(&#39;... href=&quot;http://example.com&quot; ...&#39;)</span>
+<span class="sd">    &#39;... href=&quot;http://example.com&quot; ...&#39;</span>
+<span class="sd">    &gt;&gt;&gt; secure_relative_urls(&#39;... href=&quot;/test&quot; ...&#39;)</span>
+<span class="sd">    &#39;... href=&quot;/test?FAKE_HTTPS=1&quot; ...&#39;</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">_secure_relative_url</span><span class="p">(</span><span class="n">match</span><span class="p">):</span>
+        <span class="n">params</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">groupdict</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">params</span><span class="p">[</span><span class="s">&#39;attribute_value&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s">&#39;://&#39;</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">pass</span> <span class="c"># ignore absolute URLs</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">params</span><span class="p">[</span><span class="s">&#39;attribute_value&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">secure_url</span><span class="p">(</span><span class="n">params</span><span class="p">[</span><span class="s">&#39;attribute_value&#39;</span><span class="p">])</span>
+        <span class="k">return</span> <span class="n">ATTRIBUTE_FORMAT</span> <span class="o">%</span> <span class="n">params</span>
+    <span class="k">return</span> <span class="n">ATTRIBUTE_PATTERN</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">_secure_relative_url</span><span class="p">,</span> <span class="n">string</span><span class="p">)</span>
+
+<span class="k">class</span> <span class="nc">FakeSSLMiddleware</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Fake SSL For local/testing environments. &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="s">&#39;TESTING&#39;</span><span class="p">,</span> <span class="bp">False</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">,</span> <span class="s">&quot;Disable on production site!&quot;</span>
+
+    <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Hack request object to fake security.</span>
+
+<span class="sd">        - replace is_secure method with test for SECURE_GET_VARIABLE in GET</span>
+<span class="sd">        - remove SECURE_GET_VARIABLE from query string</span>
+<span class="sd">        - undo build_absolute_uri method&#39;s work of adding https:// to</span>
+<span class="sd">          relative URIs where request.is_secure...</span>
+<span class="sd">          (see django.http.utils.fix_location_header)</span>
+<span class="sd">        - make HTTP_REFERER look secure if contained SECURE_GET_VARIABLE,</span>
+<span class="sd">          so that CSRF doesn&#39;t catch us out.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+
+        <span class="n">GET</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="c"># immutable QueryDict</span>
+        <span class="n">secure</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">GET</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">SECURE_GET_VARIABLE</span><span class="p">,</span> <span class="bp">False</span><span class="p">))</span>
+        <span class="n">request</span><span class="o">.</span><span class="n">GET</span> <span class="o">=</span> <span class="n">GET</span>
+        <span class="n">request</span><span class="o">.</span><span class="n">is_secure</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">secure</span>
+
+        <span class="n">request</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s">&#39;QUERY_STRING&#39;</span><span class="p">]</span> <span class="o">=</span> \
+            <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s">r&#39;&amp;?</span><span class="si">%s</span><span class="s">=1&#39;</span> <span class="o">%</span> <span class="n">SECURE_GET_VARIABLE</span><span class="p">,</span><span class="s">&#39;&#39;</span><span class="p">,</span>
+                   <span class="n">request</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s">&#39;QUERY_STRING&#39;</span><span class="p">])</span>
+
+        <span class="nb">setattr</span><span class="p">(</span><span class="n">request</span><span class="p">,</span><span class="s">&#39;_build_absolute_uri&#39;</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">build_absolute_uri</span><span class="p">)</span>
+        <span class="k">def</span> <span class="nf">build_http_only_uri</span><span class="p">(</span><span class="n">location</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+            <span class="n">uri</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">_build_absolute_uri</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">https_to_fake</span><span class="p">(</span><span class="n">uri</span><span class="p">)</span>
+        <span class="n">request</span><span class="o">.</span><span class="n">build_absolute_uri</span> <span class="o">=</span> <span class="n">build_http_only_uri</span>
+
+        <span class="k">if</span> <span class="s">&#39;HTTP_REFERER&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">:</span>
+            <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;HTTP_REFERER&#39;</span><span class="p">]</span> <span class="o">=</span> \
+                <span class="n">fake_to_https</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;HTTP_REFERER&#39;</span><span class="p">])</span>
+
+    <span class="k">def</span> <span class="nf">process_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Replace https:// with http:// within HTML responses + redirects &quot;&quot;&quot;</span>
+
+        <span class="k">if</span> <span class="n">response</span><span class="o">.</span><span class="n">status_code</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">301</span><span class="p">,</span> <span class="mi">302</span><span class="p">):</span>
+            <span class="n">headers</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">_headers</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="c"># immutable QueryDict</span>
+            <span class="n">headers</span><span class="p">[</span><span class="s">&#39;location&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s">&#39;Location&#39;</span><span class="p">,</span> <span class="n">https_to_fake</span><span class="p">(</span><span class="n">response</span><span class="p">[</span><span class="s">&#39;Location&#39;</span><span class="p">]))</span>
+            <span class="n">response</span><span class="o">.</span><span class="n">_headers</span> <span class="o">=</span> <span class="n">headers</span>
+        <span class="k">elif</span> <span class="n">response</span><span class="o">.</span><span class="n">status_code</span> <span class="o">==</span> <span class="mi">200</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">response</span><span class="p">[</span><span class="s">&#39;Content-Type&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s">&#39;html&#39;</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">decoded_content</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s">&#39;utf-8&#39;</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">UnicodeDecodeError</span><span class="p">:</span>
+                    <span class="n">decoded_content</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span>
+                <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> \
+                    <span class="n">https_to_fake</span><span class="p">(</span><span class="n">decoded_content</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s">&#39;utf-8&#39;</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">is_secure</span><span class="p">():</span>
+                    <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="n">secure_relative_urls</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">response</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4299" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/dmalinovsky/">dmalinovsky</a> (on March 21, 2012):</dt>
+          <dd class="px-2 pt-2"><p>You forgot to add <code>from django.conf import settings</code> at the top of the snippet.</p>
+<p>Otherwise, it's working great, thanks!</p>
+          <p class="px-2"><a href="#c4299">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

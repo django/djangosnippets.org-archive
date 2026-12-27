@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 173</title>
+<pre>#!/usr/bin/env python
+&quot;&quot;&quot;
+This code presumes this model:
+
+class Message(models.Model):
+    subject = models.CharField(maxlength=250)
+    date = models.DateField()
+    body = models.TextField()
+    raw = models.TextField()
+&quot;&quot;&quot;
+
+import os, mailbox, email, datetime, shutil, sys
+from email.Utils import parsedate  # change to email.utils for Python 2.5
+set os.environ[&quot;DJANGO_SETTINGS_MODULE&quot;] = &quot;YOURPROJECT.settings&quot; 
+# set sys.path as needed
+
+from models import Message
+from MySQLdb import OperationalError
+
+MAILBOX = &#x27;/path/to/mbox&#x27;
+
+mbox = file(MAILBOX, &#x27;rb&#x27;)
+for message in mailbox.PortableUnixMailbox(mbox, email.message_from_file):
+    try:
+        date = datetime.datetime(*parsedate(message[&#x27;date&#x27;])[:6])
+    except TypeError:  # silently ignore badly-formed dates
+        date = datetime.datetime.now()
+    try:
+        msg = Message(
+            subject=message[&#x27;subject&#x27;],
+            date=date,
+            body=message.get_payload(decode=False),
+            raw=message.as_string(),
+            )
+        print &quot;Adding: %s...&quot; % msg.subject[:40]
+        msg.save()
+    except OperationalError:
+        print &quot;Trouble parsing message (%s...)&quot; % msg.subject[:40]
+
+print &quot;Archive now contains %s messages&quot; % Message.objects.count()
+# Depending on your application, you might clear the mbox now: open(MAILBOX, &quot;w&quot;).write(&quot;&quot;)
+</pre>

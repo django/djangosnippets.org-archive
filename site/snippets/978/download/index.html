@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 978</title>
+<pre>from django.db.models.fields.files import ImageField, ImageFieldFile
+from django.core.files.base import File, ContentFile
+
+class ImageVariation(File):
+
+    variation_suffix = &#x27;variation&#x27;
+
+    def __init__(self, instance):
+        self.field = instance.field
+        self.instance = instance.instance
+        self.storage = getattr(self, &#x27;storage&#x27;, instance.storage)
+        name = getattr(self.instance, self.field.name) or u&#x27;&#x27;
+        self._name = self.get_variation_name(unicode(name))
+        self._closed = False
+
+    def get_variation_name(self, name):
+        try:
+            dot_index = name.rindex(&#x27;.&#x27;)
+        except:
+            name = &#x27;%s%s&#x27; % (name, self.variation_suffix)
+        else:
+            name = &#x27;%s%s%s&#x27; % (name[:dot_index], self.variation_suffix, name[dot_index:])
+        return name
+
+    def save(self, name, content):
+        self.storage.save(self.name, content)
+
+    def delete(self):
+        self.close()
+        self.storage.delete(self.name)
+    def _require_file(self):
+        if not self:
+            raise ValueError(&quot;The &#x27;%s&#x27; attribute has no file associated with it.&quot; % self.field.name)
+
+    def _get_file(self):
+        self._require_file()
+        if not hasattr(self, &#x27;_file&#x27;):
+            self._file = self.storage.open(self.name, &#x27;rb&#x27;)
+        return self._file
+    file = property(_get_file)
+
+    def _get_path(self):
+        self._require_file()
+        return self.storage.path(self.name)
+    path = property(_get_path)
+
+    def _get_url(self):
+        self._require_file()
+        return self.storage.url(self.name)
+    url = property(_get_url)
+
+    def open(self, mode=&#x27;rb&#x27;):
+        self._require_file()
+        return super(ImageVariation, self).open(mode)
+    # open() doesn&#x27;t alter the file&#x27;s contents, but it does reset the pointer
+    open.alters_data = True
+
+from StringIO import StringIO
+def get_file(data):
+    if hasattr(data, &#x27;temporary_file_path&#x27;):
+         file = data.temporary_file_path()
+    else:
+        if hasattr(data, &#x27;read&#x27;):
+            file = StringIO(data.read())
+        else:
+            file = StringIO(data[&#x27;content&#x27;])
+    return file
+
+WIDTH, HEIGHT = 0, 1
+def resize_image(content, size):
+    from PIL import Image
+    img = Image.open(get_file(content))
+    if img.size[0] &gt; size[&#x27;width&#x27;] or img.size[1] &gt; size[&#x27;height&#x27;]:
+        if size[&#x27;force&#x27;]:
+            target_height = float(size[&#x27;height&#x27;] * img.size[WIDTH]) / size[&#x27;width&#x27;]
+            if target_height &lt; img.size[HEIGHT]: # Crop height
+                crop_side_size = int((img.size[HEIGHT] - target_height) / 2)
+                img = img.crop((0, crop_side_size, img.size[WIDTH], img.size[HEIGHT] - crop_side_size))
+            elif target_height &gt; img.size[HEIGHT]: # Crop width
+                target_width = float(size[&#x27;width&#x27;] * img.size[HEIGHT]) / size[&#x27;height&#x27;]
+                crop_side_size = int((img.size[WIDTH] - target_width) / 2)
+                img = img.crop((crop_side_size, 0, img.size[WIDTH] - crop_side_size, img.size[HEIGHT]))
+        img.thumbnail((size[&#x27;width&#x27;], size[&#x27;height&#x27;]), Image.ANTIALIAS)
+        out = StringIO()
+        try:
+            img.save(out, optimize=1)
+        except IOError:
+            img.save(out)
+        return out
+    else:
+        return content
+
+class Thumbnail(ImageVariation):
+    variation_suffix = &#x27;thumbnail&#x27;
+
+    def save(self, name, content):
+        self.storage.save(self.name, resize_image(content, {&#x27;height&#x27;: 200, &#x27;width&#x27;: 200, &#x27;force&#x27;: True} ) )
+
+class ImageVariationsDescriptor(object):
+
+    def __get__(self, instance=None, owner=None):
+        self.variations = [ (v(instance))
+            for v in instance.field.variations ]
+        for v in self.variations:
+            setattr(self, v.__class__.__name__.lower(), v)
+        return self
+
+    def save(self, name, content):
+        for v in self.variations:
+            content.seek(0)
+            v.save(name, content)
+
+    def delete(self):
+        for v in self.variations:
+            v.delete()
+
+
+class ImageVariationsFieldFile(ImageFieldFile):
+
+    variations = ImageVariationsDescriptor()
+
+    def save(self, name, content, save=True):
+        super(ImageVariationsFieldFile, self).save(name, content, save=save)
+        self.variations.save(name, content)
+
+    def delete(self, save=True):
+        self.variations.delete()
+        super(ImageVariationsFieldFile, self).delete(save)
+
+class ImageVariationsField(ImageField):
+    attr_class = ImageVariationsFieldFile
+
+    def __init__(self, variations=[], *args, **kwargs):
+        self.variations = variations
+        super(ImageVariationsField, self).__init__(*args, **kwargs)
+</pre>

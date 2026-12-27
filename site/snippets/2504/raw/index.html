@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2504</title>
+<pre>&quot;&quot;&quot; 
+Author: Daniel Sokolowski (danols@danols.com)
+
+Generic Views used by the project
+&quot;&quot;&quot;
+from django.http import HttpResponse
+from django.core import serializers
+from django.views.generic.base import TemplateResponseMixin
+from django.http import Http404
+from django.core.exceptions import ImproperlyConfigured
+
+
+class MultiFormatResponseMixin(TemplateResponseMixin):
+    &quot;&quot;&quot;
+    Render http response in in either in HTML (default), HTML snippet or any serializer that is supported format. 
+    The rendering output is determined by ``output`` request GET variable  as follows:
+    
+    ``?output=serialzier_&lt;serializer_name&gt; OR &lt;html&gt; OR &lt;inc.html&gt;`` - OPTIONAL: defaults to html 
+    
+    &lt;serializer_name&gt; part of the GET variable is passed to the Django serialzier frame with additional ``serializer_options``
+    defined on your custom class views. Hence if one has added additional serialziers they are fully supported.
+    
+    If &lt;serializer_name&gt; dosen&#x27;t exist or output serializer format is not supported or serializer_options are missing
+     a 404 response is generated.
+     
+    To use simple define your class based view as follows and based on ?output=&lt;value&gt; different format is returned:
+    
+    ```
+    class AdCategoryListView(MultiFormatResponseMixin, ListView):
+    
+    context_object_name=&quot;adcategories_list&quot;
+    serializer_options = {
+                    &#x27;json&#x27;: {
+                            &#x27;fields&#x27;: [&#x27;locations&#x27;],
+                            &#x27;extras&#x27;: [&#x27;get_firstmedia_url&#x27;]
+                            },
+                    &#x27;geojson&#x27;: {
+                            &#x27;fields&#x27;: [&#x27;locations&#x27;],   
+                            }
+                    }
+    
+    def get_queryset(self):
+        return AdCategory.objects.filter(parent_category__isnull = True) 
+    
+    ...
+    ...
+    
+    ```
+    
+    Template naming convention for different outputs:
+    
+    ```?output=serialzier_json``` = NO TEMPLATE - response is output of calling json serialzier on the query
+    ```?output=serialzier_foobar``` = NO TEMPLATE - response is output of calling foobar serialzier on the query
+                            
+                            
+    ```?output=html``` = &lt;templates&gt;/&lt;app_label&gt;/&lt;model name&gt;&lt;template_name_suffix&gt;.html
+    ```?output=inc.html``` = &lt;templates&gt;/&lt;app_label&gt;/&lt;model name&gt;&lt;template_name_suffix&gt;.inc.html
+    
+    Suggested aditional serialziers: 
+        GEOJSON - http://djangosnippets.org/snippets/2434/)
+        DjangoFullSerializers http://code.google.com/p/wadofstuff/wiki/DjangoFullSerializers 
+    
+    &quot;&quot;&quot;
+    def render_to_response(self, context):
+        # Look for a &#x27;format=&lt;foo&gt;&#x27; GET argument if dosen&#x27;t exist then do normal html Template Response mixin response
+        if self.request.GET.get(&#x27;output&#x27;,&#x27;html&#x27;) == &#x27;html&#x27;:
+            return super(MultiFormatResponseMixin, self).render_to_response(context) # call original ListView.render_to_response()
+        elif self.request.GET.get(&#x27;output&#x27;,&#x27;&#x27;) == &#x27;inc.html&#x27;:
+            opts = self.get_queryset().model._meta
+            self.template_name = &quot;%s/%s%s.inc.html&quot; % (opts.app_label, opts.object_name.lower(), self.template_name_suffix)
+            return super(MultiFormatResponseMixin, self).render_to_response(context) # call original ListView.render_to_response()
+        
+        output = self.request.GET.get(&#x27;output&#x27;)
+        if not &#x27;serializer_&#x27; in output:
+            raise Http404
+        
+        &quot;&quot;&quot;
+        Check we are configured properly first - we do the check here so that adding this mixin
+        dosen&#x27;t prevent original view logic from executing 
+        &quot;&quot;&quot;
+        if not hasattr(self, &#x27;serializer_options&#x27;):
+            raise ImproperlyConfigured(u&quot;&#x27;%s&#x27; must define &#x27;serializer_options&#x27;&quot; % self.__class__.__name__)
+
+        serializer = output.split(&#x27;_&#x27;)[1] # grap serialzier name
+
+        &quot;&quot;&quot; if serialzier is not supported or it&#x27;s options not specified in view&#x27;s serializer_options raise 404&quot;&quot;&quot;
+        if not serializer in serializers.get_serializer_formats() or serializer not in self.serializer_options:
+            raise Http404
+            
+        output = self.request.GET.get(&#x27;output&#x27;,&#x27;&#x27;)
+        query = self.get_queryset()
+        if hasattr(self, &#x27;get_object&#x27;): # if get_object attribute exists than we should filter to that object only
+            query = query.filter(pk=self.get_object().pk)
+        
+        content = serializers.serialize(serializer, query, **self.serializer_options[serializer])
+        #return HttpResponse(content, content_type=&#x27;application/%s&#x27; % serializer)
+        return HttpResponse(content)
+       </pre>

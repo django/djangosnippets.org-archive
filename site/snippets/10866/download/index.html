@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10866</title>
+<pre>def put_Q_negations_to_leaves(
+    query_filter: Q,
+    negate: bool = False,
+    debug: bool = False,
+):
+    negate_below = (negate != query_filter.negated)  # XOR
+    if debug:
+        logger.info(
+            f&quot;put_Q_negations_to_leaves() query_filter:{query_filter}&quot;
+            f&quot; negate:{negate} negate_below:{negate_below}&quot;
+        )
+    true_kwargs = {
+        &quot;_connector&quot;: query_filter.connector,
+        &quot;_negated&quot;: False,
+    }
+    new_children = []
+    for child in query_filter.children:
+        if debug:
+            logger.info(child.__repr__())
+        if not isinstance(child, Q):
+            if negate_below:
+                new_child = ~Q(child)
+            else:
+                new_child = child
+        else:
+            new_child = put_Q_negations_to_leaves(child, negate=negate_below)
+        if debug:
+            logger.info(new_child.__repr__())
+        new_children.append(new_child)
+    if len(new_children) == 1:
+        # One child
+        if isinstance(new_children[0], Q):
+            return new_children[0]
+        else:
+            true_kwargs[&quot;_negated&quot;] = negate_below
+    if negate_below:
+        if true_kwargs[&quot;_connector&quot;] == Q.AND:
+            true_kwargs[&quot;_connector&quot;] = Q.OR
+        else:
+            true_kwargs[&quot;_connector&quot;] = Q.AND
+    return Q(*new_children, **true_kwargs)</pre>

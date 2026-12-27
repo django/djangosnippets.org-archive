@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 461</title>
+<pre>#!/usr/bin/env python
+# -*- coding:utf-8 -*-
+# Copyright (c) 2007, Dima Dogadaylo (www.mysoftparade.com)
+# See also: http://www.mysoftparade.com/blog/django-profile-sql-performance/
+
+import os
+from os import path
+import sys
+from datetime import datetime
+import re
+import urlparse
+
+
+_PATH_COLUMN = &#x27;Path&#x27;
+
+def profile(operations):
+    &quot;&quot;&quot;Do requested profile operations on each from requested apps.&quot;&quot;&quot;
+    debug(&#x27;profile&#x27;, options)
+    import operator
+    urls = get_urls(options.depth)
+    print(&#x27;Found %d urls.&#x27; % len(urls))
+    info(&#x27;urls&#x27;, urls)
+    
+    for op in operations:
+        results = []
+        for url in urls:
+            res = op(url)
+            res[_PATH_COLUMN] = url
+            results += [res]
+        results.sort(key=operator.itemgetter(op.sort_key),\
+                    reverse=getattr(op, &#x27;reverse&#x27;, False))
+        keys = results[0].keys()
+        keys.remove(_PATH_COLUMN)
+        keys.insert(0, _PATH_COLUMN)    # ensure that path column is first
+        # build report table
+        report = [keys] + [[line[key] for key in keys] for line in results]
+        print_report(op.name, report)
+
+def check_status_codes(depth=3, ignore_codes=(200,)):
+    &quot;&quot;&quot;Try to load all known pages and return dictionary of failed pages.&quot;&quot;&quot;
+    failed_urls = {}
+    urls = get_urls(depth)
+    for url in urls:
+        resp = _internal_request(url)
+        if resp.status_code not in ignore_codes:
+           failed_urls[url] = {&#x27;code&#x27;: resp.status_code}
+           if resp.status_code == 0:
+               failed_urls[url][&#x27;error&#x27;] = resp.content
+    return failed_urls
+               
+def props(**kwargs):
+    def wrapper(func):
+        def executor(*args, **kwargs):
+            output = func(*args, **kwargs)
+            return output
+        for key, value in kwargs.items():
+            setattr(executor, key, value)
+        return executor
+    return wrapper
+        
+@props(name=&#x27;SQL queries usage&#x27;, sort_key=&#x27;SQL&#x27;, reverse=True)
+def profile_sql(url):
+    &quot;&quot;&quot;Find SQL queriers usage for each page&quot;&quot;&quot;
+    if options.verbosity:
+        print &quot;profile_sql&quot;, url,
+    from django.conf import settings
+    old_debug = settings.DEBUG
+    settings.DEBUG = True
+    from django.db import connection
+    connection.queries = []
+    responce =_internal_request(url)
+    if options.verbosity:
+        print &quot;%d SQL queries, status code: %s &quot; %\
+              (len(connection.queries), responce.status_code)
+    if options.verbosity &gt; 1:
+        for query in connection.queries:
+            print query[&#x27;sql&#x27;], query[&#x27;time&#x27;]
+    settings.DEBUG = old_debug
+    return {&#x27;SQL&#x27;: len(connection.queries), &#x27;Status&#x27;: responce.status_code}
+
+@props(name=&#x27;Page size&#x27;, sort_key=&#x27;Size, b&#x27;, reverse=True)
+def profile_size(url):
+    &quot;&quot;&quot;Find size of each page.&quot;&quot;&quot;
+    if options.verbosity:
+        print &quot;profile_size&quot;, url,
+    responce =_internal_request(url)
+    size = len(responce.content)
+    img = link = 0
+    if responce.status_code == 200:
+        img = len(re.findall(r&#x27;&lt;img.*?&gt;&#x27;, responce.content))
+        link = len(re.findall(r&#x27;&lt;link.*?&gt;&#x27;, responce.content))
+    if options.verbosity:
+        print &quot;, size: %sKb, status code: %s &quot; %\
+              (size, responce.status_code)
+    return {&#x27;Size, b&#x27;: size, &#x27;Status&#x27;: responce.status_code,
+            &#x27;&lt;img&gt;&#x27;: img, &#x27;&lt;link&gt;&#x27;: link}
+
+def print_report(name, report):
+    &quot;&quot;&quot;Print report&quot;&quot;&quot;
+    row_total = len(report)    
+    col_total = len(report[0])
+    #calculate max length of each column
+    format = [reduce(max, [len(str(report[row][col])) for row in xrange(row_total)])\
+              for col in xrange(col_total)]
+    total_width = reduce(lambda x,y: x+y, format) + col_total - 1
+    format = &quot; &quot;.join([&quot;%%%ds&quot; % width for width in format])
+    print &quot;*&quot;*total_width
+    print name
+    print &quot;*&quot;*total_width
+    for row in report:
+        print format % tuple(row)
+    print
+       
+def get_urls(depth=3, apps=None):
+    urls = set([&#x27;/&#x27;])
+    if options.read_urls:
+        urls.update(get_predefined_pages(options.read_urls))
+        info(&quot;%s: current len of urls=%s&quot; % (options.read_urls, len(urls)))
+        debug(&quot;\n---predefined urls&quot;, urls)
+    if depth &gt; 0:
+        debug(&quot;\n---urls before get_model_urls()&quot;, urls)
+        urls.update(get_model_urls())
+    if depth &gt; 1:
+        urls.update(get_base_urls(urls))
+    new_urls = urls
+    while depth &gt; 2 and new_urls:
+        new_urls = get_urls_from_content(new_urls) - urls
+        urls.update(new_urls)
+        depth -= 1
+        info(&quot;depth&quot;, depth, &quot;new_urls&quot;, len(new_urls))
+    if not options.all_urls:
+        urls = remove_dublicated_views(urls)
+    return list(urls)
+
+def get_model_urls(apps = []):
+    import operator
+    from django.db.models import get_app, get_apps, get_models
+    debug(&quot;get_model_urls&quot;, apps)
+    # convert app labels to app modules
+    apps = [get_app(app_label) for app_label in apps] or get_apps()
+    # all models of all profiled apps
+    classes = reduce(operator.add, [get_models(app) for app in apps])
+    debug(&quot;all models:\n&quot;, classes)
+    # remove classes without get_absolute_url()
+    classes = [cls for cls in classes\
+               if hasattr(cls, &#x27;get_absolute_url&#x27;) and\
+               hasattr(cls.get_absolute_url, &#x27;__call__&#x27;)]
+    debug(&quot;models with get_absolute_url():\n&quot;, classes)
+    urls = []
+    for cls in classes:
+        try:
+            if cls._default_manager.count():
+                url = cls._default_manager.filter()[0].get_absolute_url()
+                debug(cls, &quot; -&gt; &quot;, url)
+                if url:
+                    urls += [url]
+        except Exception, e:
+            error(&quot;Can&#x27;t obtain url for %s: %s&quot; % (cls, e))
+    debug(&quot;get_model_urls(): &quot;, urls)
+    return urls
+
+def is_valid_url(url):
+    from django.core.urlresolvers import resolve
+    try:
+        resolve(url)
+        return True
+    except:
+        return False
+    
+def get_base_urls(urls):
+    &quot;&quot;&quot;Returns also all valid parent urls for each url from urls&quot;&quot;&quot;
+    import re
+    debug(&quot;get_base_urls(): &quot;, urls)    
+    base_urls = set([re.sub(r&quot;/[-\w\?=&amp;%]+/?$&quot;, r&quot;/&quot;, url) for url in urls])
+    debug(&#x27;base_urls&#x27;, base_urls)
+    base_urls = [url for url in base_urls if is_valid_url(url)]
+    debug(&#x27;valid base_urls&#x27;, base_urls)
+    return base_urls
+
+def iter_page_urls(page, url):
+    &quot;&quot;&quot; Parse page and generate embedded urls.
+    &gt;&gt;&gt; lines = (&#x27;&lt;a href=&quot;/abs/url/&quot;&gt; &lt;a name=&quot;name&quot;&gt;&#x27;,
+    ... &#x27;&lt;A class=&quot;klass&quot; href=&quot;href&quot;&gt; &lt;a\\nhref=&quot;new_line&quot;&gt; &lt;a hRef=&quot;caSe&quot;&gt;&#x27;,
+    ... &#x27;&lt;a href=&quot;http://ext&quot;&gt; &lt;a href=&quot;#anchor&quot;&gt;  &lt;a href=&quot;&quot;&gt;&lt;/a&gt;&#x27;)
+    &gt;&gt;&gt; page = &quot;\\n&quot;.join(lines)
+    &gt;&gt;&gt; [u for u in iter_page_urls(page, &#x27;/dir/&#x27;)]
+    [&#x27;/abs/url/&#x27;, &#x27;/dir/href&#x27;, &#x27;/dir/new_line&#x27;, &#x27;/dir/caSe&#x27;]
+    &quot;&quot;&quot;
+    for i in re.finditer(r&#x27;&lt;a[^&gt;]*?href=&quot;(?P&lt;href&gt;[^&quot;]*?)&quot;.*?&gt;&#x27;, page, re.I):
+        href = i.group(&#x27;href&#x27;)
+        # bypass external urls, anchors and empty string
+        if not href or re.match(&#x27;^(ftp|http[s]?)://.+|^#.*&#x27;, href):
+            continue
+        if href and not href[0] == &#x27;/&#x27;:
+            from urlparse import urljoin
+            href = urljoin(url, href)
+        yield href
+    
+def get_urls_from_content(urls):
+    &quot;&quot;&quot;Returns link to resources contained inside pages.&quot;&quot;&quot;
+    debug(&#x27;\nget_urls_from_content&#x27;, urls)
+    hrefs = set([])
+    for url in urls:
+        responce = _internal_request(url)
+        if responce.status_code == 200:
+            for path in iter_page_urls(responce.content, url):
+                hrefs.add(path)
+    debug(&#x27;hrefs&#x27;, hrefs)
+    return hrefs
+
+def remove_dublicated_views(hrefs):
+    &quot;&quot;&quot;Remove pages mapped to same view.&quot;&quot;&quot;
+    from django.core.urlresolvers import resolve, Resolver404
+    
+    resolvers = []
+    unique_urls = []
+    for href in hrefs:
+        try:
+            r = resolve(href)
+            if not r:
+                continue
+        except Resolver404:
+            continue
+        view, args, kwargs = r[0], list(r[1]), r[2]        
+        # resolve() don&#x27;t return url mapping name, and when generic views are used
+        # it&#x27;s a problem, so we do this trick to find
+        # &quot;really&quot; different generic views
+        args = [arg for arg in args if arg not in href]
+        kwargs = dict([k, v] for k, v in kwargs.items()\
+                      if not isinstance(v, basestring) or v not in href)
+        r = (view, args, kwargs)
+        if r not in resolvers:
+            resolvers += [r]
+            unique_urls += [href]
+    return unique_urls
+
+def get_predefined_pages(fname):
+    if os.path.exists(fname) and os.path.isfile(fname):
+        f = None
+        try:
+            try:
+                f = open(fname, &#x27;rb&#x27;)
+                return [line.strip() for line in f]
+            except Exception, e:
+                sys.stderr.write(&quot;get_predefined_pages %s: %s&quot; % (path, e))
+        finally:
+            close_file(f)
+    return []
+    
+def _internal_request(url):
+    &quot;&quot;&quot;Request page with internal Django client.&quot;&quot;&quot;
+    from django.test.client import Client
+    # many code assume request.META[&#x27;REMOTE_ADDR&#x27;] and etc
+    client = Client(REMOTE_ADDR=&quot;127.0.0.1&quot;, HTTP_HOST=&quot;localhost&quot;)
+    try:
+        resp = client.get(url)
+    except Exception, e:
+        error(&#x27;url=%s error=%s&#x27; % (url, e))
+        resp = type(&#x27;object&#x27;, (), {&#x27;status_code&#x27;:0, &#x27;content&#x27;: str(e)})
+
+    if resp.status_code in (500,) and options.save_errors:
+        save_page(resp.content, url, options.save_errors)
+    return resp
+
+
+def save_page(page, url, dir):
+    fname = url2path(url, dir)
+    if not os.path.exists(os.path.dirname(fname)):
+        os.makedirs(os.path.dirname(fname))
+    write_file(fname, page)
+
+def url2path(url, dir):
+    scheme, location, path, query, fragment = urlparse.urlsplit(url)
+    if not path or path.endswith(&#x27;/&#x27;):
+        path += &#x27;index.html&#x27;
+    return os.path.join(dir, &quot;_&quot;.join(path.split(&#x27;/&#x27;)))
+
+def error(*args):
+    for arg in args:
+        print &gt;&gt;sys.stderr,  arg,
+    print &gt;&gt;sys.stderr
+
+def info(*args):
+    if options.verbosity &gt; 0:
+        for arg in args:
+            print arg,
+        print
+        
+def debug(*args):
+    if options.verbosity &gt; 1:
+        for arg in args:
+            print arg,
+        print
+
+def write_file(path, content, mode = &quot;wb&quot;):
+    &quot;&quot;&quot;Write content to file and retunr True is writing was sucessfull.&quot;&quot;&quot;
+    f = None
+    try:
+        try:
+            f = open(path, mode)
+            f.write(content)
+        except Exception, e:
+            sys.stderr.write(&quot;write_file %s: %s&quot; % (path, e))
+            return False
+    finally:
+        close_file(f)
+    return True
+            
+def close_file(f):
+    &quot;&quot;&quot;Close file and retunr True is file was closed.&quot;&quot;&quot;
+    try:
+        if f:
+            f.close()
+        return True
+    except Exception, e:
+        sys.stderr.write(&quot;close_file %s: %s&quot; % (f, e))
+        return False
+
+PROFILERS = {
+    &#x27;sql&#x27;: profile_sql,
+    &#x27;size&#x27;: profile_size,
+}
+
+_default_options = {&#x27;verbosity&#x27;: 0, 
+                    &#x27;read_urls&#x27;: &#x27;./profile-pages.txt&#x27;,
+                    &#x27;depth&#x27;: 4, &#x27;all_urls&#x27;: False,
+                    &#x27;test&#x27;: False, &#x27;save_errors&#x27;: None}
+# will be redefined if run from command line
+options = type(&#x27;DefaultOptions&#x27;, (), _default_options)
+
+_usage  =  &quot;&quot;&quot;%prog [options] [app_name ...]&quot;&quot;&quot;
+
+def execute_from_command_line(argv):
+    from optparse import OptionParser
+    parser = OptionParser(version=&#x27;0.1&#x27;, usage = _usage)
+    parser.set_defaults(**_default_options)
+    parser.add_option(&#x27;--settings&#x27;,
+        help=&#x27;Python path to settings module, e.g. &quot;myproject.settings.main&quot;. If this isn\&#x27;t provided, the DJANGO_SETTINGS_MODULE environment variable will be used.&#x27;)
+    parser.add_option(&#x27;--pythonpath&#x27;,
+        help=&#x27;Lets you manually add a directory the Python path, e.g. &quot;/home/djangoprojects/myproject&quot;.&#x27;)
+    parser.add_option(&#x27;--verbosity&#x27;, action=&#x27;store&#x27;, dest=&#x27;verbosity&#x27;,
+        type=&#x27;choice&#x27;, choices=[&#x27;0&#x27;, &#x27;1&#x27;, &#x27;2&#x27;],
+        help=&#x27;Verbosity level; 0=minimal output, 1=normal output, 2=all output&#x27;)
+    parser.add_option(&#x27;-a&#x27;, &#x27;--all&#x27;, action=&#x27;store_true&#x27;,\
+                      dest=&#x27;all_urls&#x27;,
+                      help=&#x27;Profile all found urls without view checking.&#x27;)
+    parser.add_option(&#x27;--test&#x27;, action=&#x27;store_true&#x27;,\
+                      dest=&#x27;test&#x27;, help=&#x27;Run django-profile doctests.&#x27;)
+    parser.add_option(&#x27;--check&#x27;, action=&#x27;store_true&#x27;,\
+                      dest=&#x27;check&#x27;, help=&#x27;Check status codes and report broken pages.&#x27;)
+    parser.add_option(&#x27;--depth&#x27;, action=&#x27;store&#x27;, dest=&#x27;depth&#x27;,\
+                      help=&#x27;Logical url searching depth; 0,1,2,3&#x27;)
+    parser.add_option(&#x27;--read_urls&#x27;,
+                      help=&#x27;Optional file with paths of pages to profile. Default ./profile-pages.txt&#x27;)
+    parser.add_option(&#x27;--save_errors&#x27;,
+                      help=&#x27;Directory to save pages with 500 status code and other errors. No default.&#x27;)
+    global options
+    options, args = parser.parse_args(argv[1:])
+
+    if options.test:
+        import doctest
+        doctest.testmod()
+        return
+    
+    try:
+        profilers = args and [PROFILERS[ind] for ind in args] or PROFILERS.values()
+    except Exception, e:
+        parser.error(&quot;Invalid indicators==%s:%s&quot; % (args, e))
+    options.verbosity = int(options.verbosity)
+    options.depth = int(options.depth)
+    if options.settings:
+        os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = options.settings
+    if options.pythonpath:
+        sys.path.insert(0, options.pythonpath)
+    if not options.settings and not options.pythonpath:
+        # behave like a manage.py
+        try:
+            import settings # Assumed to be in the same directory.
+        except ImportError:
+            import sys
+            sys.stderr.write(&quot;Error: Can&#x27;t find the file &#x27;settings.py&#x27; in the directory containing %r.\nYou&#x27;ll have to run django-profile.py, passing it your settings module.\n(If the file settings.py does indeed exist, it&#x27;s causing an ImportError somehow.)\n&quot; % __file__)
+            sys.exit(1)
+        from django.core.management import setup_environ
+        setup_environ(settings)
+        
+    if options.check:
+        failed = check_status_codes()
+        for url, reason in failed.items():
+            print url, &#x27;-&gt;&#x27;, reason
+        return
+    profile(profilers)
+        
+if __name__ == &#x27;__main__&#x27;:
+    execute_from_command_line(sys.argv)
+</pre>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 149</title>
+<pre>search_cache = get_cache(&#x27;locmem:///&#x27;)
+_CACHE_TIMEOUT = 60*60*5 # 5 min
+
+def search_cacheable(lang, query):
+    key = urllib.quote(lang + query)
+    if not search_cache.get(key):
+        results4blogs = Entry.objects.all()
+        results4pages = Page.objects.filter(language__exact=lang)
+        results4photos = Photo.objects.all()
+        results4comments = Comment.objects.all()
+        for term in query.split():
+            results4blogs = results4blogs.filter(Q(headline__icontains=term) | Q(body__icontains=term))
+            results4pages = results4pages.filter(Q(title__icontains=term) | Q(content__icontains=term))
+            results4photos = results4photos.filter(Q(title__icontains=term))
+            results4comments = results4comments.filter(Q(headline__icontains=term) | Q(comment__icontains=term))
+
+        rslt = list(set(results4blogs) | set(results4pages) | set(results4photos) | set(results4comments))
+        search_cache.set(key, rslt, _CACHE_TIMEOUT)
+        print &#x27;cache created for &quot;%s&quot; in %s&#x27; % (query, lang.upper())
+    else:
+        rslt = search_cache.get(key)
+        print &#x27;cache hit for &quot;%s&quot; in %s&#x27; % (query, lang.upper())
+    return rslt
+
+def paginate_results(request):
+    paginate_by = 5
+    orphans = 1
+
+    lang = request.LANGUAGE_CODE
+    page = int(request.GET.get(&#x27;page&#x27;, &#x27;1&#x27;))
+    query = urllib.unquote(request.GET.get(&#x27;search_query&#x27;, &#x27;&#x27;)).lower()
+    
+    results = search_cacheable(lang, query)
+    paginator = ObjectPaginator(results, paginate_by, orphans)
+    
+    try:
+        collection = paginator.get_page(page - 1)
+    except InvalidPage:
+        raise Http404
+    
+    return render_to_response(&#x27;results.html&#x27;, 
+                              {&#x27;results&#x27;: collection,
+                               &#x27;query&#x27;:query,
+                               &#x27;is_paginated&#x27;: paginator.pages &gt; 1,
+                               &#x27;results_per_page&#x27;: paginate_by,
+                               &#x27;has_next&#x27;: paginator.has_next_page(page - 1),
+                               &#x27;has_previous&#x27;: paginator.has_previous_page(page - 1),
+                               &#x27;page&#x27;: page,
+                               &#x27;next&#x27;: page + 1,
+                               &#x27;previous&#x27;: page - 1,
+                               &#x27;pages&#x27;: paginator.pages,
+                               &#x27;hits&#x27; : paginator.hits,}, 
+                               context_instance=RequestContext(request),)</pre>

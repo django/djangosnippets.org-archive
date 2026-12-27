@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 279</title>
+<pre>from django.template import Library, Node, TemplateSyntaxError, \
+    resolve_variable, VariableDoesNotExist
+from django.newforms.util import flatatt
+from django.conf import settings
+import Image, md5
+from mx.Misc.OrderedMapping import OrderedMapping 
+
+register = Library()
+
+# img tag # {{{
+class ImgNode(Node):
+    def __init__(self, parts):
+        self.params = self.clean(parts)
+
+    def clean(self, parts):
+        &quot;&quot;&quot; validates the content, and returns a dict &quot;&quot;&quot;
+        d = {}
+        for part in parts:
+            try:
+                name, value = part.split(&quot;=&quot;, 1)
+            except ValueError:
+                raise TemplateSyntaxError, &quot;Syntax Error, part: %s&quot; % part
+            d[name] = value
+        if &quot;src&quot; not in d:
+            raise TemplateSyntaxError, &quot;SRC attribute is mandatory&quot;
+        return d
+
+    def get(self, key, context, default=&quot;&quot;):
+        if not key in self.params: return default
+        try:
+            return resolve_variable(str(self.params[key]), context)
+        except VariableDoesNotExist:
+            return str(self.params[key]) 
+        except Exception, e: print &quot;big problem&quot;, e, &quot;while key=&quot;, key
+
+    def digest(self, context):
+        &quot;&quot;&quot; returns a dict with varaibles resolved &quot;&quot;&quot;
+        d = {}
+        for key, value in self.params.iteritems():
+            d[key] = self.get(key, context)
+        return d
+
+    def render(self, context):
+        d = dict(self.digest(context))
+        return &quot;&quot;&quot;&lt;img src=&quot;/static2/clear.gif&quot; style=&quot;background-image:url(%(src)s); background-position:%(pos-x)s %(pos-y)s; width:%(width)s; height:%(height)s&quot;&gt;&quot;&quot;&quot; % d
+    
+#@register.tag()
+def img(parser, token):
+    return ImgNode(token.split_contents()[1:])
+img = register.tag(img) 
+# }}}
+
+# imgbundle tag # {{{
+class ImgBundleNode(Node):
+    def __init__(self, nodelist):
+        self.nodelist = nodelist
+    def render(self, context):
+        # the main magic happens here
+        imgs = {}
+        names = []
+        for imgnode in self.nodelist.get_nodes_by_type(ImgNode):
+            src = imgnode.get(&quot;src&quot;, context)
+            imgs.setdefault(src, [])
+            imgs[src].append(imgnode)
+            names.append(&quot;%s:%s:%s&quot; % (src, imgnode.params.get(&quot;width&quot;,&quot;&quot;), imgnode.params.get(&quot;height&quot;,&quot;&quot;)))
+        names = &quot;&quot;.join(names)
+        img_name = &quot;/static2/%s.jpg&quot; % md5.new(names).hexdigest()
+        current_x = 0
+        max_y = 0
+        final_images = OrderedMapping()
+        for src, nodelist in imgs.iteritems():
+            # as of now we only support images that are in /static/
+            m = Image.open(settings.SETTINGS_FILE_FOLDER.joinpath(&#x27;static&#x27;).joinpath(src.split(&quot;/&quot;)[-1])).convert(&quot;RGB&quot;)
+            for n in nodelist:
+                n.params[&quot;src&quot;], n.params[&quot;pos-y&quot;] = img_name, 0
+                # there are 4 cases: 
+                if not n.params.get(&quot;width&quot;) and not n.params.get(&quot;height&quot;):
+                    # neither width nor height is set
+                    w, h = m.size
+                elif not n.params.get(&quot;width&quot;) and n.params.get(&quot;height&quot;):
+                    # width not given, but height given
+                    w, h = ((m.size[0] * 1.0) / m.size[1]) * int(n.params[&quot;height&quot;][1:-3]), int(n.params[&quot;height&quot;][1:-3])
+                elif n.params.get(&quot;width&quot;) and not n.params.get(&quot;height&quot;):
+                    w, h = int(n.params[&quot;width&quot;][1:-3]), ((m.size[1] * 1.0) / m.size[0]) * int(n.params[&quot;width&quot;][1:-3])
+                else:
+                    w, h = int(n.params[&quot;width&quot;][1:-3]), int(n.params[&quot;height&quot;][1:-3])
+                if final_images.has_key(&quot;%s:%s:%s&quot; % (src, w, h)):
+                    i, pos_x = final_images[&quot;%s:%s:%s&quot; % (src, w, h)]
+                else:
+                    new_image = m.resize((w, h), Image.ANTIALIAS)
+                    final_images[&quot;%s:%s:%s&quot; % (src, w, h)] = (new_image, current_x)
+                    pos_x = current_x
+                    current_x += new_image.size[0]
+                    if max_y &lt; new_image.size[1]: max_y = new_image.size[1]
+                n.params[&quot;width&quot;], n.params[&quot;height&quot;], n.params[&quot;pos-x&quot;] = (w, h, -pos_x)
+        if not settings.SETTINGS_FILE_FOLDER.joinpath(&#x27;static&#x27;).joinpath(img_name.split(&quot;/&quot;)[-1]).exists():
+            n = Image.new(&quot;RGB&quot;, (current_x, max_y))
+            print final_images, current_x
+            for k in final_images.keys():
+                i, p = final_images[k]
+                n.paste(i, (p, 0, p + i.size[0], i.size[1])) 
+            n.save(settings.SETTINGS_FILE_FOLDER.joinpath(&#x27;static&#x27;).joinpath(img_name.split(&quot;/&quot;)[-1]))
+        return self.nodelist.render(context)
+
+#@register.tag()
+def imgbundle(parser, token):
+    &quot;&quot;&quot;
+        For optimizing page load in browser, the number of http requests to 
+        server should be minimized. Javascripts can be bundled, or inlined in
+        the html page, and so can be CSS, but there is no way to include images.
+        Further, in a typical page, there are a lot of small images, icons for
+        example, that lead to a lot of http request by browser. 
+
+        It is a well known optimization to bundle all the images into one, in 
+        this case, we join the images end to end horizontally, and create a 
+        single image, that will be fetched by the browser, and we will use CSS
+        to make sure they line up.
+
+        Put 
+            {% imgbundle %}
+        at the beginning of the page, and 
+            {% endimgbundle %}
+        near the bottom. 
+        
+        Instead of using &lt;img&gt;, use, {% img %} tag, which takes the same 
+        parameters as &lt;img&gt; html tag. 
+
+        Also in CSS, instead of using url(), use {% cssimg %}.
+    &quot;&quot;&quot;
+    nodelist = parser.parse((&#x27;endimgbundle&#x27;, ))
+    parser.delete_first_token()
+    return ImgBundleNode(nodelist)
+
+imgbundle = register.tag(imgbundle) 
+# }}}</pre>

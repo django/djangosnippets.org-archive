@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10953</title>
+<pre># 1. settings.py
+# to mask sensitive data in the log messages
+SENSITIVE_PARAMS = [
+    &quot;token&quot;,
+    &quot;sessionid&quot;,
+    &quot;authorization&quot;,
+    &quot;cookie&quot;,
+    &quot;load_test_token&quot;,
+    &quot;access_token&quot;,
+    &quot;refresh_token&quot;,
+    &quot;api_key&quot;,
+    &quot;api-key&quot;,
+    &quot;password&quot;,
+    &quot;sec-websocket-key&quot;,
+    &quot;key&quot;,
+    &quot;secret&quot;,
+    &quot;csrftoken&quot;,
+    &quot;csrfmiddlewaretoken&quot;,
+]
+
+LOGGING = {
+    &quot;version&quot;: 1,
+    &quot;disable_existing_loggers&quot;: False,
+    &quot;formatters&quot;: {
+        &quot;verbose&quot;: {
+            &quot;format&quot;: &quot;%(levelname)s %(asctime)s %(module)s &quot;
+            &quot;%(process)d %(thread)d [%(filename)s:%(lineno)d] %(message)s&quot;,
+        },
+        &quot;masking&quot;: {
+            &quot;()&quot;: &quot;path.to.log_formatter.MaskingSensitiveDataFormatter&quot;,
+            &quot;format&quot;: &quot;%(levelname)s %(asctime)s %(module)s &quot;
+            &quot;%(process)d %(thread)d [%(filename)s:%(lineno)d] %(message)s&quot;,
+        },
+    },
+    &quot;handlers&quot;: {
+        &quot;console&quot;: {
+            &quot;level&quot;: &quot;DEBUG&quot;,
+            &quot;class&quot;: &quot;logging.StreamHandler&quot;,
+            &quot;formatter&quot;: &quot;masking&quot;,
+        },
+    },
+    &quot;root&quot;: {
+        &quot;level&quot;: &quot;INFO&quot;,
+        &quot;handlers&quot;: [&quot;console&quot;],
+    },
+    &quot;loggers&quot;: {
+        &quot;uvicorn.access&quot;: {
+            &quot;handlers&quot;: [&quot;console&quot;],
+            &quot;level&quot;: &quot;INFO&quot;,
+            &quot;propagate&quot;: False,
+        },
+        &quot;uvicorn.error&quot;: {
+            &quot;handlers&quot;: [&quot;console&quot;],
+            &quot;level&quot;: &quot;INFO&quot;,
+            &quot;propagate&quot;: False,
+        },
+    },
+}
+
+
+# 2. log_formatter.py
+import re
+from contextlib import suppress
+from logging import Formatter
+from typing import Any
+
+from django.conf import settings
+
+
+class MaskingSensitiveDataFormatter(Formatter):
+    &quot;&quot;&quot;Custom formatter that masks sensitive data in log messages.
+
+    This formatter extends the standard logging Formatter to automatically mask
+    sensitive information like tokens, passwords, and API keys in log messages.
+    It handles both URL parameters and general text content.
+
+    Attributes:
+        SENSITIVE_PARAMS (list[str]): List of parameter names that contain sensitive data.
+        URL_PATTERN (re.Pattern): Compiled regex pattern for matching sensitive URL parameters.
+    &quot;&quot;&quot;  # noqa: E501
+
+    URL_PATTERN = re.compile(
+        r&quot;([?&amp;])([^=]+)=[^&amp;\s]+&quot;,
+        re.IGNORECASE,
+    )
+
+    def __init__(
+        self,
+        fmt: str | None = None,
+        datefmt: str | None = None,
+    ) -&gt; None:
+        &quot;&quot;&quot;Initialize the formatter.
+
+        Args:
+            fmt (str | None): The format string for the log message.
+            datefmt (str | None): The format string for the date/time portion.
+        &quot;&quot;&quot;
+        super().__init__(fmt, datefmt)
+
+    def format(self, record: Any) -&gt; str:
+        &quot;&quot;&quot;Format the log record with masked sensitive data.
+
+        This method processes the log record and masks any sensitive information
+        found in the record&#x27;s arguments. It handles both tuple and dictionary
+        arguments, and preserves the original record by working on a copy.
+
+        Args:
+            record (Any): The log record to format.
+
+        Returns:
+            str: The formatted log message with sensitive data masked.
+                If an error occurs during formatting, returns an error message.
+        &quot;&quot;&quot;
+        try:
+            # Make a copy of the record to avoid modifying the original
+            if hasattr(record, &quot;args&quot;) and isinstance(record.args, tuple | dict):
+                record_copy = self._copy_record(record)
+
+                if isinstance(record_copy.args, tuple) and len(record_copy.args) &gt; 0:
+                    args_list = list(record_copy.args)
+                    for i, arg in enumerate(args_list):
+                        if isinstance(arg, str):
+                            args_list[i] = self._mask_sensitive_data(arg)
+                    record_copy.args = tuple(args_list)
+                elif isinstance(record_copy.args, dict):
+                    for key, value in record_copy.args.items():
+                        if isinstance(value, str):
+                            record_copy.args[key] = self._mask_sensitive_data(value)
+
+                return super().format(record_copy)
+            return super().format(record)
+        except Exception as e:  # noqa: BLE001
+            # If any error occurs during formatting,
+            # return a basic formatted message
+            return f&quot;Error in log formatting: {e!s}&quot;
+
+    def _copy_record(self, record: Any) -&gt; Any:
+        &quot;&quot;&quot;Create a copy of the log record.
+
+        This method safely creates a copy of the log record to avoid modifying
+        the original. If copying fails, it returns the original record.
+
+        Args:
+            record (Any): The log record to copy.
+
+        Returns:
+            Any: A copy of the log record, or the original record if copying fails.
+        &quot;&quot;&quot;
+        with suppress(Exception):
+            import copy
+
+            return copy.copy(record)
+        return record
+
+    def _mask_sensitive_data(self, text: str) -&gt; str:
+        &quot;&quot;&quot;Mask sensitive data in the given text.
+
+        This method processes the input text and masks any sensitive information
+        found in URL parameters. It uses the URL_PATTERN to identify and mask
+        sensitive parameters.
+
+        Args:
+            text (str): The text containing potentially sensitive data.
+
+        Returns:
+            str: The text with sensitive data masked, or the original text if
+                masking fails or no sensitive data is found.
+        &quot;&quot;&quot;
+
+        def mask_match(match: re.Match) -&gt; str:
+            param_prefix = match.group(1)  # ? or &amp;
+            param_name = match.group(2).lower()  # parameter name
+            if any(
+                param_name.endswith(param.lower())
+                for param in settings.SENSITIVE_PARAMS
+            ):
+                return f&quot;{param_prefix}{param_name}=********&quot;
+            return match.group(0)
+
+        with suppress(Exception):
+            return self.URL_PATTERN.sub(mask_match, text)
+        return text</pre>

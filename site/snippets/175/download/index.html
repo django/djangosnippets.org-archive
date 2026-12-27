@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 175</title>
+<pre>#!/usr/bin/python
+
+&quot;&quot;&quot;
+This utility saves disk space if you have multiple Django installations on
+your disk.  It will hard link identical files between them.
+
+Note that:
+
+ - you shouldn&#x27;t edit any hard-linked files, or at least do it with a
+   copy-on-write capable editor
+
+ - you need Perl, Python &gt;=2.4 and slocate installed and updatedb run recently
+   (usually run regularly from cron)
+
+ - you need the freedups.pl script available from
+   http://www.stearns.org/freedups/freedups.pl (this is my chosen duplicate
+   file hard linking utility after testing every one out there I could find)
+
+ - freedups.pl will create a md5sum-v1.cache file in your home directory
+
+ - ensure that you have write access to all Django installations
+
+The script was tested on Ubuntu 6.10 Edgy. Modifications may be needed for
+other operating systems -- please contribute improvements to the author.
+
+Author: Antti Kaihola &lt;akaihola@ambitone.com&gt;
+&quot;&quot;&quot;
+
+## Configuration ##############################################################
+##
+## replace this with the path of freedups.pl on your system
+##
+FREEDUPS = &#x27;/usr/local/bin/freedups.pl&#x27;
+##
+###############################################################################
+
+
+from subprocess import Popen, PIPE, call
+from os.path import basename, exists
+from sys import argv, exit, stdout
+def out(s): stdout.write(s) ; stdout.flush()
+
+selfpath = argv[0]
+selfname = basename(selfpath)
+
+out(&#x27;%(selfname)s by Antti Kaihola 2007\n\n&#x27; % locals())
+out(&#x27;Searching all Django installations on the hard disk...&#x27;)
+
+try:
+    locate = Popen(&#x27;locate -r /django/core/__init__.py$&#x27;.split(), stdout=PIPE)
+    django_dirs = [s[:-13] for s in locate.stdout]
+except OSError, e:
+    exit(&#x27;\nERROR: locate not found. Please install slocate and run updatedb.&#x27;
+         &#x27;\n       (%s)&#x27; % e)
+
+out(&#x27; Found %d.\n&#x27; % len(django_dirs))
+out(&#x27;Hard linking all identical files between Django installations...\n&#x27;)
+
+try:
+    if call([&#x27;perl&#x27;, FREEDUPS, &#x27;-a&#x27;] + django_dirs) != 0:
+        exit(&quot;&quot;&quot;
+ERROR: freedups.pl couldn&#x27;t be run. Please download\n
+  http://www.stearns.org/freedups/freedups.pl\n
+and save it as\n
+  %(FREEDUPS)s\n
+or indicate a different location by modifying the FREEDUPS variable in\n
+  %(selfpath)s&quot;&quot;&quot; % locals())
+except OSError, e:
+    exit(&#x27;ERROR: perl not found.\n&#x27;
+         &#x27;       (%s)&#x27; % e)
+
+out(&#x27;Done. Have a good day!\n&#x27;)
+</pre>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 649</title>
+<pre>from django import newforms as forms
+
+class CleanUniqueField:
+    &quot;&quot;&quot;Wrap the clean_XXX method.&quot;&quot;&quot;
+
+    def __init__(self, form, name):
+        try:
+            self.clean = getattr(form, &#x27;clean_&#x27; + name)
+        except AttributeError:
+            self.clean = None
+
+        self.form = form
+        self.name = name
+
+    def __call__(self):
+        if self.clean:
+            result = self.clean()
+        else:
+            result = self.form.cleaned_data[self.name]
+
+        queryset = self.form._meta.model.objects
+        if self.form.instance.pk:
+            queryset = queryset.exclude(pk=self.form.instance.pk)
+
+        try:
+            queryset.get(**{self.name: result})
+        except self.form._meta.model.DoesNotExist:
+            return result
+        else:
+            raise forms.ValidationError(
+                u&#x27;The %s is already in use.&#x27; % self.name)
+
+class ModelForm(forms.ModelForm):
+    &quot;&quot;&quot;A hack around the Django ticket #4895.&quot;&quot;&quot;
+
+    def __init__(self, *args, **kwargs):
+        super(ModelForm, self).__init__(*args, **kwargs)
+
+        for field in self._meta.model._meta.fields:
+            if field.unique and field.name in self.base_fields:
+                setattr(self,
+                    &#x27;clean_&#x27; + field.name,
+                    CleanUniqueField(self, field.name))
+</pre>

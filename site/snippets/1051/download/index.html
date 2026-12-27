@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1051</title>
+<pre># Authors: Marinho Brandao &lt;marinho at gmail.com&gt;
+#          Guilherme M. Gondim (semente) &lt;semente at taurinus.org&gt;
+# File: &lt;your project&gt;/admin/filterspecs.py
+
+from django.db import models
+from django.contrib.admin.filterspecs import FilterSpec, ChoicesFilterSpec
+from django.utils.encoding import smart_unicode
+from django.utils.translation import ugettext as _
+
+class AlphabeticFilterSpec(ChoicesFilterSpec):
+    &quot;&quot;&quot;
+    Adds filtering by first char (alphabetic style) of values in the admin
+    filter sidebar. Set the alphabetic filter in the model field attribute
+    &#x27;alphabetic_filter&#x27;.
+
+    my_model_field.alphabetic_filter = True
+    &quot;&quot;&quot;
+
+    def __init__(self, f, request, params, model, model_admin):
+        super(AlphabeticFilterSpec, self).__init__(f, request, params, model,
+                                                   model_admin)
+        self.lookup_kwarg = &#x27;%s__istartswith&#x27; % f.name
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+        values_list = model.objects.values_list(f.name, flat=True)
+        # getting the first char of values
+        self.lookup_choices = list(set(val[0] for val in values_list if val))
+        self.lookup_choices.sort()
+
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val is None,
+                &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg]),
+                &#x27;display&#x27;: _(&#x27;All&#x27;)}
+        for val in self.lookup_choices:
+            yield {&#x27;selected&#x27;: smart_unicode(val) == self.lookup_val,
+                    &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: val}),
+                    &#x27;display&#x27;: val.upper()}
+    def title(self):
+        return _(&#x27;%(field_name)s that starts with&#x27;) % \
+            {&#x27;field_name&#x27;: self.field.verbose_name}
+
+# registering the filter
+FilterSpec.filter_specs.insert(0, (lambda f: getattr(f, &#x27;alphabetic_filter&#x27;, False),
+                                   AlphabeticFilterSpec))</pre>

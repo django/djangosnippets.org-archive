@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1828</title>
+<pre>from django.forms.fields import MultiValueField, EMPTY_VALUES
+from django.forms.util import ErrorList
+
+class PartialRequiredMultiValueField(MultiValueField):
+    &quot;&quot;&quot;
+        Overwrites the default django multivalue field.
+        Instead of checking the required for ALL fields we don&#x27;t throw errors
+    &quot;&quot;&quot;
+    
+    fields_required = []
+    
+    def __init__(self, fields=(), *args, **kwargs):
+        for f in fields:
+            self.fields_required.append(bool(f.required))
+        self.fields = fields
+        super(MultiValueField, self).__init__(fields, *args, **kwargs)
+        
+    def clean(self, value):
+        &quot;&quot;&quot;
+        Validates every value in the given list. A value is validated against
+        the corresponding Field in self.fields.
+
+        For example, if this MultiValueField was instantiated with
+        fields=(DateField(), TimeField()), clean() would call
+        DateField.clean(value[0]) and TimeField.clean(value[1]).
+        
+        Added the field specific required check
+        &quot;&quot;&quot;
+        clean_data = []
+        errors = ErrorList()
+        if not value or isinstance(value, (list, tuple)):
+            if not value or not [v for v in value if v not in EMPTY_VALUES]:
+                if self.required:
+                    raise ValidationError(self.error_messages[&#x27;required&#x27;])
+                else:
+                    return self.compress([])
+        else:
+            raise ValidationError(self.error_messages[&#x27;invalid&#x27;])
+        for i, field in enumerate(self.fields):
+            try:
+                field_value = value[i]
+            except IndexError:
+                field_value = None
+            if self.required and field_value in EMPTY_VALUES and self.fields_required[i]:
+                raise ValidationError(self.error_messages[&#x27;required&#x27;])
+            try:
+                clean_data.append(field.clean(field_value))
+            except ValidationError, e:
+                # Collect all validation errors in a single list, which we&#x27;ll
+                # raise at the end of clean(), rather than raising a single
+                # exception for the first error we encounter.
+                errors.extend(e.messages)
+        if errors:
+            raise ValidationError(errors)
+        return self.compress(clean_data)</pre>

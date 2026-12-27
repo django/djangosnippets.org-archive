@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1936</title>
+<pre>class ButtonableModelAdmin(admin.ModelAdmin):
+   &quot;&quot;&quot;
+   Django snippet # 1936
+   Derived from django snippet # 1016
+   http://www.djangosnippets.org/snippets/1936/
+
+   A subclass of this admin will let you add buttons (like history) in the
+   change view of an entry.
+
+   ex.
+   class FooAdmin(ButtonableModelAdmin):
+      ...
+
+      def bar(self, obj):
+         obj.bar()
+      bar.short_description=&#x27;Example button&#x27;
+
+      buttons = [ bar ]
+
+   you can then put the following in your admin/change_form.html template:
+
+      {% block object-tools %}
+      {% if change %}{% if not is_popup %}
+      &lt;ul class=&quot;object-tools&quot;&gt;
+      {% for button in buttons %}
+         &lt;li&gt;&lt;a href=&quot;{{ button.func_name }}/&quot;&gt;{{ button.short_description }}&lt;/a&gt;&lt;/li&gt;
+      {% endfor %}
+      &lt;li&gt;&lt;a href=&quot;history/&quot; class=&quot;historylink&quot;&gt;History&lt;/a&gt;&lt;/li&gt;
+      {% if has_absolute_url %}&lt;li&gt;&lt;a href=&quot;../../../r/{{ content_type_id }}/{{ object_id }}/&quot; class=&quot;viewsitelink&quot;&gt;View on site&lt;/a&gt;&lt;/li&gt;{% endif%}
+      &lt;/ul&gt;
+      {% endif %}{% endif %}
+      {% endblock %}
+
+   &quot;&quot;&quot;
+   buttons=[]
+
+   def change_view(self, request, object_id, extra_context={}):
+      extra_context[&#x27;buttons&#x27;]=self.buttons
+      if &#x27;/&#x27; in object_id:
+         object_id = object_id[:object_id.find(&#x27;/&#x27;)]
+      return super(ButtonableModelAdmin, self).change_view(request, object_id, extra_context)
+
+   def button_view_dispatcher(self, request, url):
+      if url is not None:
+         import re
+         res=re.match(&#x27;(.*/)?(?P&lt;id&gt;\d+)/(?P&lt;command&gt;.*)&#x27;, url)
+         if res:
+            if res.group(&#x27;command&#x27;) in [b.func_name for b in self.buttons]:
+               obj = self.model._default_manager.get(pk=res.group(&#x27;id&#x27;))
+               getattr(self, res.group(&#x27;command&#x27;))(obj)
+               return HttpResponseRedirect(request.META[&#x27;HTTP_REFERER&#x27;])
+
+      return super(ButtonableModelAdmin, self).__call__(request, url)
+
+   def get_urls(self):
+       from django.conf.urls.defaults import patterns, url
+
+       def wrap(view):
+           def wrapper(*args, **kwargs):
+               return self.admin_site.admin_view(view)(*args, **kwargs)
+           return update_wrapper(wrapper, view)
+
+       urlpatterns = patterns(&#x27;&#x27;,
+           url(r&#x27;^(.+)/$&#x27;,
+               wrap(self.button_view_dispatcher),)
+       ) + super(ButtonableModelAdmin, self).get_urls()
+       return urlpatterns
+</pre>

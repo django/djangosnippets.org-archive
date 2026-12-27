@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1</title>
+<pre>def top_items(self, item_type, num=5):
+    &quot;&quot;&quot;
+    Returns a list of the top ``num`` objects of a particular
+    type, based on the number of Snippets associated with them;
+    for example, with ``item_type=tag``, returns a list of Tags
+    based on how many Snippets they&#x27;ve been used for.
+    
+    Acceptable values for ``item_type`` are:
+    
+     * &#x27;author&#x27; -- will return the users who have submitted the
+       most Snippets.
+     * &#x27;language&#x27; -- will return the most-used languages.
+     * &#x27;tag&#x27; -- will return the most-used tags.
+    
+    &quot;&quot;&quot;
+    # Need all of these up-front so the mapping dictionary can be built
+    # correctly.
+    from django.contrib.auth.models import User
+    from models import Language, Tag, Snippet
+    
+    # ``_meta`` strikes again.
+    object_mapping = {
+        &#x27;author&#x27;: {&#x27;model&#x27;: User,
+                   &#x27;primary_table&#x27;: User._meta.db_table,
+                   &#x27;secondary_table&#x27;: Snippet._meta.db_table },
+        &#x27;tag&#x27;: { &#x27;model&#x27;: Tag,
+                 &#x27;primary_table&#x27;: Tag._meta.db_table,
+                 &#x27;secondary_table&#x27;: Snippet._meta.get_field(&#x27;tags&#x27;).m2m_db_table() },
+        &#x27;language&#x27;: {&#x27;model&#x27;: Language,
+                     &#x27;primary_table&#x27;: Language._meta.db_table,
+                     &#x27;secondary_table&#x27;: Snippet._meta.db_table },
+        }
+    
+    params = object_mapping[item_type]
+    query = &quot;&quot;&quot;SELECT p.id AS object_id, COUNT(*) AS score
+    FROM %s p INNER JOIN %s s
+    WHERE p.id = s.%s
+    GROUP BY object_id
+    ORDER BY score DESC&quot;&quot;&quot; % (params[&#x27;primary_table&#x27;], params[&#x27;secondary_table&#x27;], item_type + &#x27;_id&#x27;)
+    
+    from django.db import connection
+    cursor = connection.cursor()
+    cursor.execute(query, [])
+    object_ids = [row[0] for row in cursor.fetchall()[:num]]
+    
+    # Use ``in_bulk`` here instead of an ``id__in`` lookup, because ``id__in``
+    # would clobber the ordering.
+    object_dict = params[&#x27;model&#x27;]._default_manager.in_bulk(object_ids)
+    return [object_dict[object_id] for object_id in object_ids]
+</pre>

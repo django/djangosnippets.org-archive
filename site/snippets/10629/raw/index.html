@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10629</title>
+<pre># Permissions helper
+# This class inspects the user and determines if they have a specific model permission
+
+from django.contrib.auth import get_permission_codename
+from django.contrib.auth.models import Permission
+
+
+class PermissionsHelper(object):
+    &quot;&quot;&quot;
+    Provides permission-related helper functions to help determine what a
+    user can do with a &#x27;typical&#x27; model (where permissions are granted
+    model-wide), and to a specific instance of that model.
+    &quot;&quot;&quot;
+
+    def __init__(self, model, inspect_view_enabled=False):
+        self.model = model
+        self.opts = model._meta
+        self.inspect_view_enabled = inspect_view_enabled
+
+    def get_all_model_permissions(self):
+        &quot;&quot;&quot;
+        Return a queryset of all Permission objects pertaining to the `model` specified at initialisation.
+        &quot;&quot;&quot;
+
+        return Permission.objects.filter(
+            content_type__app_label=self.opts.app_label,
+            content_type__model=self.opts.model_name,
+        )
+
+    def get_perm_codename(self, action):
+        return get_permission_codename(action, self.opts)
+
+    def user_has_specific_permission(self, user, perm_codename):
+        &quot;&quot;&quot;
+        Call the provided django user&#x27;s built-in `has_perm` method.
+        &quot;&quot;&quot;
+
+        return user.has_perm(&quot;%s.%s&quot; % (self.opts.app_label, perm_codename))
+
+    def user_has_any_permissions(self, user):
+        &quot;&quot;&quot;
+        Return a boolean to indicate whether `user` has any model-wide permissions
+        &quot;&quot;&quot;
+
+        for perm in self.get_all_model_permissions().values(&#x27;codename&#x27;):
+            if self.user_has_specific_permission(user, perm[&#x27;codename&#x27;]):
+                return True
+        return False
+
+    def user_can_list(self, user):
+        &quot;&quot;&quot;
+        Return a boolean to indicate whether `user` is permitted on at least one action.
+        &quot;&quot;&quot;
+
+        return self.user_has_any_permissions(user)
+
+    def user_can_view(self, user):
+        &quot;&quot;&quot;
+        Return a boolean to indicate whether `user` is permitted on at least one action 
+        and if we are allowing a view perm.
+        &quot;&quot;&quot;
+
+        return self.inspect_view_enabled and self.user_has_any_permissions(user)
+
+    def user_can_create(self, user):
+        &quot;&quot;&quot;
+        Return a boolean to indicate whether `user` is permitted to create new instances of `self.model`
+        &quot;&quot;&quot;
+
+        perm_codename = self.get_perm_codename(&#x27;add&#x27;)
+        return self.user_has_specific_permission(user, perm_codename)
+
+    def user_can_edit(self, user):
+        &quot;&quot;&quot;
+        Return a boolean to indicate whether `user` is permitted to &#x27;change&#x27; a specific `self.model` instance.
+        &quot;&quot;&quot;
+
+        perm_codename = self.get_perm_codename(&#x27;change&#x27;)
+        return self.user_has_specific_permission(user, perm_codename)
+
+    def user_can_delete(self, user):
+        &quot;&quot;&quot;
+        Return a boolean to indicate whether `user` is permitted to &#x27;delete&#x27; a specific `self.model` instance.
+        &quot;&quot;&quot;
+
+        perm_codename = self.get_perm_codename(&#x27;delete&#x27;)
+        return self.user_has_specific_permission(user, perm_codename)
+
+##########################################################
+
+# Generic view mixin
+# Use on a generic view to test the permission
+
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
+
+from users.permissions import PermissionsHelper
+
+
+class PermissionRequiredMixin(LoginRequiredMixin):
+    &quot;&quot;&quot; Check a user has the required permission before proceeding &quot;&quot;&quot;
+
+    # one of PermissionsHelper.user_can_* methods
+    dispatch_requires_permission = None
+
+    @property
+    def permission_helper(self):
+        return PermissionsHelper(model=self.model)
+
+    def dispatch(self, request, *args, **kwargs):
+
+        # ensure self.dispatch_requires_permission exists
+        if not self.dispatch_requires_permission:
+            raise NotImplementedError(&#x27;Please define self.dispatch_requires_permission&#x27;)
+
+        # ensure value of self.dispatch_requires_permission is a method on the class PermissionsHelper
+        if not hasattr(self.permission_helper, self.dispatch_requires_permission):
+            raise AttributeError(
+                &#x27;The class {} has no attribute {}&#x27;.format(self.permission_helper, self.dispatch_requires_permission)
+            )
+
+        # check user has the permission
+        check = getattr(self.permission_helper, self.dispatch_requires_permission)(request.user)
+        if not check:
+            raise PermissionDenied
+
+        return super(PermissionRequiredMixin, self).dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        &quot;&quot;&quot; pass users permissions into the context to use in templates &quot;&quot;&quot;
+
+        context = super(PermissionRequiredMixin, self).get_context_data(**kwargs)
+        context.update({
+            &#x27;user_can_list&#x27;: self.permission_helper.user_can_list(self.request.user),
+            &#x27;user_can_view&#x27;: self.permission_helper.user_can_view(self.request.user),
+            &#x27;user_can_create&#x27;: self.permission_helper.user_can_create(self.request.user),
+            &#x27;user_can_edit&#x27;: self.permission_helper.user_can_edit(self.request.user),
+            &#x27;user_can_delete&#x27;: self.permission_helper.user_can_delete(self.request.user),
+        })
+
+        return context
+
+
+##########################################################
+
+# Generic view example
+
+from django.contrib.messages.views import SuccessMessageMixin
+from django.urls import reverse_lazy
+from django.views.generic import CreateView
+from django.utils.translation import ugettext as _
+
+from someapp.forms import CreateForm
+from someapp.models import SomeModel
+from .mixins import PermissionRequiredMixin
+
+
+class SomeModelCreateView(PermissionRequiredMixin, SuccessMessageMixin, CreateView):
+    model = SomeModel
+    form_class = CreateForm
+    dispatch_requires_permission = &#x27;user_can_create&#x27;
+    template_name = &#x27;someapp/somemodel/create.html&#x27;
+    success_message = _(&quot;Created successfully&quot;)
+    success_url = reverse_lazy(&#x27;someapp:somemodel-list&#x27;)
+
+##########################################################
+
+# Template usage
+# In the template you can also do stuff like:
+
+&lt;ul&gt;
+    {% if user_can_create %}
+    &lt;li&gt;&lt;a href=&quot;{% url &#x27;someapp:somemodel-create&#x27; %}&quot;&gt;{%  trans &#x27;Add&#x27; %}&lt;/a&gt;&lt;/li&gt;
+    {% endif %}
+    {% if user_can_view %}
+    &lt;li&gt;&lt;a href=&quot;{% url &#x27;someapp:somemodel-detail&#x27; pk %}&quot;&gt;{%  trans &#x27;View&#x27; %}&lt;/a&gt;&lt;/li&gt;
+    {% endif %}
+    {% if user_can_edit %}
+    &lt;li&gt;&lt;a href=&quot;{% url &#x27;someapp:somemodel-update&#x27; pk %}&quot;&gt;{%  trans &#x27;Edit&#x27; %}&lt;/a&gt;&lt;/li&gt;
+    {% endif %}
+&lt;/ul&gt;</pre>

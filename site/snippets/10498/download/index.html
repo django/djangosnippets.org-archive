@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10498</title>
+<pre># coding = utf-8
+
+&quot;&quot;&quot;
+Package containing functions to support the templates.
+@author Marcos Thomaz da Silva - marcosthomazs@gmail.com
+&quot;&quot;&quot;
+
+__author__ = &#x27;Marcos Thomaz da Silva - marcosthomazs@gmail.com&#x27;
+
+class Cel(object):
+    &quot;&quot;&quot;
+    Class Helper used to store summaries
+    &quot;&quot;&quot;
+    value = uval = None
+    def __add__(self,val):
+        if self.value:
+            self.value = self.value +  val
+        else:
+            self.value = val
+        self.uval = val
+        return val
+    def __str__(self):
+        return self.uval
+    def __unicode__(self):
+        return self.uval
+    @property
+    def total(self):
+        return self.value
+    def reset(self):
+        self.value = self.uval = None
+        return self
+
+
+class VirtualSummary(object):
+    &quot;&quot;&quot;
+    Class to be instantiated in views and used within the templates.
+    Usage (only in django templates):
+        vs = VirtualSummary()
+        
+        {{ vs.&lt;your_field_to_summary&gt; }}  = Create a new virtual field to store the summary
+        {{ vs.&lt;your_field_to_summary&gt;|add:&lt;value_to_sum&gt; }} = Use the fielter &quot;add&quot; 
+                                                              to realize the sum.
+        {{ vs.total__&lt;your_field_to_summary&gt; }} = returns the result of the sum
+        {{ vs.reset__&lt;your_field_to_summary&gt; }} = reset the sum and 
+                                                  return None. Used 
+                                                  for realize summary 
+                                                  in groups/subgroups
+        
+        
+    Complete Example:
+    ================================================
+    
+    class Sale(models.Model):
+    
+        product = models.ForeignKey(Product)
+        quantity = models.IntegerField()
+        value = models.DecimalField(&#x27;Unitary Value&#x27;, max_digits=7, decimal_places=2)
+        
+        @property
+        def subtotal(self):
+            return self.quantity * self.value
+        
+        def __unicode__(self):
+            return self.product.name
+    
+    
+    def myview(request):
+        vtable = VirtualSummary()
+        my_sales = Sale.objects.all()
+        return render(request, &#x27;your_template.html&#x27; , locals())
+        
+    
+    ======= your_template.html =====
+    &lt;html&gt;
+        &lt;body&gt;
+            &lt;table&gt;
+                &lt;thead&gt;
+                    &lt;tr&gt;
+                        &lt;th&gt;Product&lt;/th&gt;
+                        &lt;th&gt;Quantity&lt;/th&gt;&lt;!-- {{ vtable.qty }} --&gt;
+                        &lt;th&gt;Un.Value&lt;/th&gt;&lt;!-- {{ vtable.unval }} --&gt;
+                        &lt;th&gt;Subtotal&lt;/th&gt;&lt;!-- {{ vtable.subtot }} --&gt;
+                    &lt;/tr&gt;
+                &lt;/thead&gt;
+                &lt;tbody&gt;
+                    {% for sale in my_sales %}
+                    &lt;tr&gt;
+                        &lt;td&gt;{{ sale.product }}&lt;/td&gt;
+                        &lt;td&gt;{{ vtable.qty|add:sale.quantity }}&lt;/td&gt;
+                        &lt;td&gt;{{ vtable.unval|add:sale.value }}&lt;/td&gt;
+                        &lt;td&gt;{{ vtable.subtot|add:sale.subtotal }}&lt;/td&gt;
+                    &lt;/tr&gt;
+                    {% endfor %}
+                &lt;/tbody&gt;
+                &lt;tfooter&gt;
+                    &lt;tr&gt;
+                        &lt;th&gt;Total&lt;/th&gt;
+                        &lt;th&gt;{{ vtable.total__qty }}&lt;/th&gt;                        
+                        &lt;th&gt;{{ vtable.total__unval }}&lt;/th&gt;                        
+                        &lt;th&gt;{{ vtable.total__subtot }}&lt;/th&gt;                        
+                    &lt;/tr&gt;
+                &lt;/tfooter&gt;
+            &lt;/table&gt;
+        &lt;/body&gt;
+    &lt;/html&gt;
+    &quot;&quot;&quot;
+    
+    __values = {}
+    
+    # TODO Another operations: Subtraction, Average and Median
+    
+    def __getattr__(self, name):
+        if name[:2] == &#x27;__&#x27; :
+            return super(VirtualSummary, self).__getattr__(name)
+        elif &#x27;__&#x27; in name:
+            data = name.split(&#x27;__&#x27;)
+            if data[0] == &#x27;total&#x27;:
+                return self.__values[data[1]].total
+            elif data[0] == &#x27;reset&#x27;:
+                return self.__values[data[1]].reset()
+        if not (name in self.__values):
+            self.__values[name] = Cel()
+        return self.__values[name]</pre>

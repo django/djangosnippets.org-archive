@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1353</title>
+<pre>import oauth, httplib, simplejson, time, datetime
+
+from django.http import *
+from django.conf import settings
+from django.shortcuts import render_to_response
+
+SERVER = getattr(settings, &#x27;OAUTH_SERVER&#x27;, &#x27;twitter.com&#x27;)
+REQUEST_TOKEN_URL = getattr(settings, &#x27;OAUTH_REQUEST_TOKEN_URL&#x27;, &#x27;https://%s/twitter_app/request_token&#x27; % SERVER)
+ACCESS_TOKEN_URL = getattr(settings, &#x27;OAUTH_ACCESS_TOKEN_URL&#x27;, &#x27;https://%s/twitter_app/access_token&#x27; % SERVER)
+AUTHORIZATION_URL = getattr(settings, &#x27;OAUTH_AUTHORIZATION_URL&#x27;, &#x27;http://%s/twitter_app/authorize&#x27; % SERVER)
+
+CONSUMER_KEY = getattr(settings, &#x27;CONSUMER_KEY&#x27;, &#x27;YOUR_CONSUMER_KEY&#x27;)
+CONSUMER_SECRET = getattr(settings, &#x27;CONSUMER_SECRET&#x27;, &#x27;YOUR_CONSUMER_SECRET&#x27;)
+
+# We use this URL to check if Twitters oAuth worked
+TWITTER_CHECK_AUTH = &#x27;https://twitter.com/account/verify_credentials.json&#x27;
+TWITTER_FRIENDS = &#x27;https://twitter.com/statuses/friends.json&#x27;
+
+connection = httplib.HTTPSConnection(SERVER)
+consumer = oauth.OAuthConsumer(CONSUMER_KEY, CONSUMER_SECRET)
+signature_method = oauth.OAuthSignatureMethod_HMAC_SHA1()
+
+# Shortcut around oauth.OauthRequest
+def request(url, access_token, parameters=None):
+    &quot;&quot;&quot;
+    usage: request( &#x27;/url/&#x27;, your_access_token, parameters=dict() )
+    Returns a OAuthRequest object
+    &quot;&quot;&quot;
+    oauth_request = oauth.OAuthRequest.from_consumer_and_token(
+        consumer, token=access_token, http_url=url, parameters=parameters,
+    )
+    oauth_request.sign_request(signature_method, consumer, access_token)
+    return oauth_request
+
+
+def fetch_response(oauth_request, connection):
+    url = oauth_request.to_url()
+    connection.request(oauth_request.http_method,url)
+    response = connection.getresponse()
+    s = response.read()
+    return s
+
+def get_unauthorised_request_token():
+    oauth_request = oauth.OAuthRequest.from_consumer_and_token(
+        consumer, http_url=REQUEST_TOKEN_URL
+    )
+    oauth_request.sign_request(signature_method, consumer, None)
+    resp = fetch_response(oauth_request, connection)
+    token = oauth.OAuthToken.from_string(resp)
+    return token
+
+
+def get_authorisation_url(token):
+    oauth_request = oauth.OAuthRequest.from_consumer_and_token(
+        consumer, token=token, http_url=AUTHORIZATION_URL
+    )
+    oauth_request.sign_request(signature_method, consumer, token)
+    return oauth_request.to_url()
+
+def exchange_request_token_for_access_token(request_token):
+    oauth_request = oauth.OAuthRequest.from_consumer_and_token(
+        consumer, token=request_token, http_url=ACCESS_TOKEN_URL
+    )
+    oauth_request.sign_request(signature_method, consumer, request_token)
+    resp = fetch_response(oauth_request, connection)
+    return oauth.OAuthToken.from_string(resp) 
+
+def is_authenticated(access_token):
+    oauth_request = request(TWITTER_CHECK_AUTH, access_token)
+    json = fetch_response(oauth_request, connection)
+    if &#x27;screen_name&#x27; in json:
+        return json
+    return False
+
+def get_friends(access_token):
+    &quot;&quot;&quot;Get friends on Twitter&quot;&quot;&quot;
+    oauth_request = request(TWITTER_FRIENDS, access_token, {&#x27;page&#x27;: page})
+    json = fetch_response(oauth_request, connection)
+    return json
+    
+
+
+### DJANGO VIEWS BELOW THIS LINE
+
+
+def main(request):
+    if request.get_host().startswith(&#x27;www.&#x27;) or &#x27;/labs/followers/&#x27; in request.path: # Should really be middleware
+        return HttpResponseRedirect(&quot;http://fourmargins.com/labs/following/&quot;)
+    if request.session.has_key(&#x27;access_token&#x27;):
+        return HttpResponseRedirect(&#x27;/list/&#x27;)
+    else:
+        return render_to_response(&#x27;oauth/base.html&#x27;)
+
+def unauth(request):
+    response = HttpResponseRedirect(&#x27;/&#x27;)
+    request.session.clear()
+    return response
+
+def auth(request):
+    &quot;/auth/&quot;
+    token = get_unauthorised_request_token()
+    auth_url = get_authorisation_url(token)
+    response = HttpResponseRedirect(auth_url)
+    request.session[&#x27;unauthed_token&#x27;] = token.to_string()   
+    return response
+
+def return_(request):
+    &quot;/return/&quot;
+    unauthed_token = request.session.get(&#x27;unauthed_token&#x27;, None)
+    if not unauthed_token:
+        return HttpResponse(&quot;No un-authed token cookie&quot;)
+    token = oauth.OAuthToken.from_string(unauthed_token)   
+    if token.key != request.GET.get(&#x27;oauth_token&#x27;, &#x27;no-token&#x27;):
+        return HttpResponse(&quot;Something went wrong! Tokens do not match&quot;)
+    access_token = exchange_request_token_for_access_token(token)
+    response = HttpResponseRedirect(&#x27;/list/&#x27;)
+    request.session[&#x27;access_token&#x27;] = access_token.to_string()
+    return response
+
+def get_friends(request):
+    users = []
+    
+    access_token = request.session.get(&#x27;access_token&#x27;, None)
+    if not access_token:
+        return HttpResponse(&quot;You need an access token!&quot;)
+    token = oauth.OAuthToken.from_string(access_token)   
+    
+    # Check if the token works on Twitter
+    auth = is_authenticated(token)
+    if auth:
+        # Load the credidentials from Twitter into JSON
+        creds = simplejson.loads(auth)
+        name = creds.get(&#x27;name&#x27;, creds[&#x27;screen_name&#x27;]) # Get the name
+        
+        # Get number of friends. The API only returns 100 results per page,
+        # so we might need to divide the queries up.
+        friends_count = str(creds.get(&#x27;friends_count&#x27;, &#x27;100&#x27;))
+        pages = int( (int(friends_count)/100) ) + 1
+        pages = min(pages, 10) # We only want to make ten queries
+        
+        
+        
+        for page in range(pages):
+            friends = get_friends(token, page+1)
+            
+            # if the result is &#x27;[]&#x27;, we&#x27;ve reached the end of the users friends
+            if friends == &#x27;[]&#x27;: break
+            
+            # Load into JSON
+            json = simplejson.loads(friends)
+
+            users.append(json)
+    
+    return render_to_response(&#x27;oauth/list.html&#x27;, {&#x27;users&#x27;: users})</pre>

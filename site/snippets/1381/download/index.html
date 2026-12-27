@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1381</title>
+<pre>&quot;&quot;&quot;
+IPAddressField for models with IPv4 &amp; IPv6 support
+
+Requires: IPy
+http://software.inl.fr/trac/wiki/IPy http://c0re.23.nu/c0de/IPy/
+On Debian/Ubuntu: apt-get install python-ipy
+
+Example:
+ 
+class Host(models.Model):
+       hostname = models.CharField()
+       ip = IPAddressField()
+
+&gt;&gt;&gt; my_host = Host()
+&gt;&gt;&gt; my_host.hostname = &#x27;server&#x27;
+&gt;&gt;&gt; my_host.ip = &#x27;192.168.0.1&#x27;
+&gt;&gt;&gt; my_host.save()
+&gt;&gt;&gt; my_host.ip
+IP(&#x27;192.168.0.1&#x27;)
+&gt;&gt;&gt; my_host.ip = &#x27;ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff&#x27;
+&gt;&gt;&gt; dir(my_host.ip)
+[&#x27;NoPrefixForSingleIp&#x27;, &#x27;WantPrefixLen&#x27;, &#x27;__add__&#x27;, &#x27;__cmp__&#x27;, &#x27;__contains__&#x27;,
+&#x27;__doc__&#x27;, &#x27;__getitem__&#x27;, &#x27;__hash__&#x27;, &#x27;__init__&#x27;, &#x27;__len__&#x27;, &#x27;__module__&#x27;,
+&#x27;__nonzero__&#x27;, &#x27;__repr__&#x27;, &#x27;__str__&#x27;, &#x27;_ipversion&#x27;, &#x27;_prefixlen&#x27;, &#x27;_printPrefix&#x27;,
+&#x27;broadcast&#x27;, &#x27;int&#x27;, &#x27;ip&#x27;, &#x27;iptype&#x27;, &#x27;len&#x27;, &#x27;make_net&#x27;, &#x27;net&#x27;, &#x27;netmask&#x27;, &#x27;overlaps&#x27;,
+&#x27;prefixlen&#x27;, &#x27;reverseName&#x27;, &#x27;reverseNames&#x27;, &#x27;strBin&#x27;, &#x27;strCompressed&#x27;, &#x27;strDec&#x27;,
+&#x27;strFullsize&#x27;, &#x27;strHex&#x27;, &#x27;strNetmask&#x27;, &#x27;strNormal&#x27;, &#x27;version&#x27;]
+&gt;&gt;&gt; my_host.ip.reverseName()
+&#x27;f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.f.ip6.arpa.&#x27;
+&gt;&gt;&gt; my_host.ip.version()
+6
+&gt;&gt;&gt; my_host.ip = &#x27;1.2.3.4.5&#x27;
+ValidationError: IPv4 Address with more than 4 bytes
+&gt;&gt;&gt; my_host.ip = &#x27;aa:dd:xx&#x27;
+ValidationError: &#x27;aa:dd:xx&#x27;: Invalid IPv6 address: should have 8 hextets
+&quot;&quot;&quot;
+
+from django.forms import ValidationError as FormValidationError
+from django.core.exceptions import ValidationError
+from django.forms import fields, widgets
+from django.db import models
+
+from decimal import Decimal
+from IPy import IP
+
+IP.__long__ = IP.int
+
+def clean_ip(ip):
+	&#x27;Method for validating IPs on forms&#x27;
+        try:
+                IP(ip)
+        except Exception, e:
+                raise FormValidationError(e)
+
+	return ip
+
+class IPAddressWidget(widgets.TextInput):
+        def render(self, name, value, attrs=None):
+                if isinstance(value, IP):
+                        value = unicode(value)
+
+                return super(IPAddressWidget, self).render(name, value, attrs)
+
+class IPAddressField(models.Field):
+        __metaclass__ = models.SubfieldBase
+
+	def db_type(self):
+                return &#x27;numeric(39, 0)&#x27;
+
+        def to_python(self, value):
+                if not value:
+                        return None
+                elif isinstance(value, Decimal):
+                        value = long(value)
+
+                try:
+                        return IP(value)
+                except Exception, e:
+                        raise ValidationError(e)
+
+	def get_db_prep_lookup(self, lookup_type, value):
+		try:
+			if lookup_type in (&#x27;range&#x27;, &#x27;in&#x27;):
+        	                         return [self.get_db_prep_value(v) for v in value]
+
+			return [self.get_db_prep_value(value)]
+		except ValidationError:
+			return super(IPAddressField, self).get_db_prep_lookup(lookup_type, value)
+
+	def get_db_prep_value(self, value):
+		try:
+			return long(self.to_python(value))
+		except TypeError:
+			return None
+
+        def formfield(self, **kwargs):
+                defaults = {
+                        &#x27;form_class&#x27;: fields.CharField,
+                        &#x27;widget&#x27;: IPAddressWidget,
+                }
+                defaults.update(kwargs)
+                return super(IPAddressField, self).formfield(**defaults)</pre>

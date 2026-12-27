@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1879</title>
+<pre># admin.py
+
+# The list of objects can get extremely long. This method will 
+# override the filter-method for objects by specifying an extra
+# attribute on the list of choices, thus only displaying a filter
+# method to those objects actually existing in the database.
+class CustomChoiceFilterSpec(ChoicesFilterSpec):
+    def __init__(self, f, request, params, model, model_admin):
+        super(CustomChoiceFilterSpec, self).__init__(f, request, params, model, model_admin)
+        self.lookup_kwarg = &#x27;%s__id__exact&#x27; % f.name # Change this to match the search of your object
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+        self.objects = model.objects.all()
+
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val is None,
+               &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg]),
+               &#x27;display&#x27;: _(&#x27;All&#x27;)}
+
+        # Filter the call - change i.item to whatever you are filtering on
+        items = [i.item for i in self.objects]
+
+        for k in items:
+            yield {&#x27;selected&#x27;: smart_unicode(k) == self.lookup_val,
+                    &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: k.id}), # Change .id to match what you are searching for
+                    &#x27;display&#x27;: k}
+
+FilterSpec.filter_specs.insert(0, (lambda f: getattr(f, &#x27;compact_filter&#x27;, False), CustomChoiceFilterSpec))
+
+# models.py
+# This is just an example
+origin = models.CharField(max_length=2, choices=COUNTRIES, verbose_name=&#x27;Country of origin&#x27;)
+
+# Add this to the item
+origin.compact_filter = True</pre>

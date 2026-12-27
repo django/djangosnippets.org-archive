@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2757</title>
+<pre>##https://github.com/coolchevy/django-yandexmaps
+
+##yandexmaps/templatetags/yandexmaps_tags.py
+from django.template import Library, TemplateSyntaxError, Node, Variable
+from django.template.loader import get_template
+from django.template import Context
+from django.contrib.sites.models import Site
+from yandexmaps.settings import DEFAULT_WIDTH,DEFAULT_HEIGHT,YANDEXMAPS_API_KEY
+
+register = Library()
+
+class YandexMapByAddressNode(Node):
+    def __init__(self, address, title, wh):
+        self.address = Variable(address)
+        self.title = Variable(title)
+        self.wh = wh
+
+    def render(self, context):
+        if not YANDEXMAPS_API_KEY:
+            raise TemplateSyntaxError(&#x27;YANDEXMAPS_API_KEY is undefined in settings.py&#x27;)
+        address = self.address.resolve(context)
+        title = self.title.resolve(context)
+        ctx = {
+                &#x27;map_width&#x27;:DEFAULT_WIDTH,
+                &#x27;map_height&#x27;:DEFAULT_HEIGHT,
+                &quot;title&quot;:title,
+                &quot;address&quot;:address,
+                &quot;API_KEY&quot;:YANDEXMAPS_API_KEY,
+                &quot;copyright&quot;:Site.objects.get_current().domain,
+                }
+        if self.wh:
+            ctx.update({
+                &#x27;map_width&#x27;:self.wh[0],
+                &#x27;map_height&#x27;:self.wh[1],
+                })
+        t = get_template(&quot;yandexmaps/map_by_address.html&quot;)
+        return t.render(Context(ctx))
+
+@register.tag
+def yandex_map_by_address(parser, token):
+    &quot;&quot;&quot;
+    {% yandex_map_by_address address infobox width,height %}
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits)&lt;3:
+        raise TemplateSyntaxError(&#x27;%s tag requires more arguments&#x27; % bits[0])
+    if len(bits) == 4:
+        wh = bits[3].split(&quot;,&quot;)
+        if len(wh)&lt;2:
+            raise TemplateSyntaxError(&#x27;%s tag has invalid wight,height argument&#x27; % bits[0])
+    else:
+        wh = None
+    return YandexMapByAddressNode(bits[1],bits[2],wh)
+
+
+
+##yandexmaps/templates/yandexmaps/map_by_address.html
+&lt;script src=&quot;http://api-maps.yandex.ru/1.1/index.xml?key={{API_KEY}}&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot;&gt;
+var map, geoResult;
+YMaps.jQuery(function () {
+    map = new YMaps.Map(YMaps.jQuery(&quot;#YMapsID&quot;)[0]);
+    var geocoder = new YMaps.Geocoder(&#x27;{{address}}&#x27;, {results: 1, boundedBy: map.getBounds()});
+    YMaps.Events.observe(geocoder, geocoder.Events.Load, function () {
+        if (this.length()) {
+            geoResult = this.get(0);
+            map.setBounds(geoResult.getBounds());
+    var placemark = new YMaps.Placemark(geoResult.getGeoPoint());
+    placemark.name = &quot;{{title}}&quot;;
+    placemark.description = &quot;{{address}}&quot;;
+    map.addOverlay(placemark);
+    placemark.openBalloon();
+        }
+    });
+    map.addControl(new YMaps.TypeControl());
+    map.addControl(new YMaps.Zoom());
+    map.addCopyright(&#x27;{{copyright}}&#x27;);
+});
+&lt;/script&gt;
+&lt;div id=&quot;YMapsID&quot; style=&quot;width:{{map_width}}px;height:{{map_height}}px;&quot;&gt;&lt;/div&gt;</pre>

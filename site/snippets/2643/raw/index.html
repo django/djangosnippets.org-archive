@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2643</title>
+<pre>from django import http
+from django.http import Http404
+from django.core import urlresolvers
+from urlparse import urlparse
+
+class AdminSessionMiddleware(object):
+    &quot;&quot;&quot;
+    The purpose of this middleware is to automatically save the values of all filters for each
+    admin changelist page so that when a user leaves a changelist page request and then comes
+    back to it, the filter is still there.
+    This middleware must come after the session middleware.
+    Add this middleware to MIDDLEWARE_CLASSES in your settings.py
+    This middleware will then automatically save the values of all filters in the admin changelist
+    for all models.
+    &quot;&quot;&quot;
+
+    def process_request(self, request):
+        &quot;&quot;&quot;
+        &quot;&quot;&quot;
+
+        try:
+            current_url = urlresolvers.resolve(request.path)
+        except Http404:
+            return
+
+        if not current_url.namespace == &#x27;admin&#x27; or \
+           not current_url.view_name.endswith(&#x27;_changelist&#x27;):
+            return
+
+        referer_parsed = urlparse(unicode(request.META.get(&quot;HTTP_REFERER&quot;,None)))
+        
+        if request.path == referer_parsed.path:
+            # save session and return if the same page has been submitted.
+            request.session[current_url.view_name] = unicode(request.META.get(&#x27;QUERY_STRING&#x27;,None))
+            return
+        else:
+            admin_session = request.session.get(current_url.view_name,None)
+            q = unicode(request.META.get(&#x27;QUERY_STRING&#x27;,None))
+            if admin_session and admin_session == q:
+                return
+            if admin_session:
+                new_url = request.path + &#x27;?&#x27; + admin_session
+                return http.HttpResponsePermanentRedirect(new_url)
+
+        return
+</pre>

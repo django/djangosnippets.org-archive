@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 302</title>
+<pre>def do_ifinlist(parser, token, negate):
+    bits = list(token.split_contents())
+    if len(bits) != 3:
+        raise TemplateSyntaxError, &quot;%r takes two arguments&quot; % bits[0]
+    end_tag = &#x27;end&#x27; + bits[0]
+    nodelist_true = parser.parse((&#x27;else&#x27;, end_tag))
+    token = parser.next_token()
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((end_tag,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = NodeList()
+    return IfInListNode(bits[1], bits[2], nodelist_true, nodelist_false, negate)
+
+def ifinlist(parser, token):
+    &quot;&quot;&quot;
+    Given an item and a list, check if the item is in the list
+
+    -----
+    item = &#x27;a&#x27;
+    list = [1, &#x27;b&#x27;, &#x27;a&#x27;, 4]
+    -----
+    {% ifinlist item list %}
+        Yup, it&#x27;s in the list
+    {% else %}
+        Nope, it&#x27;s not in the list
+    {% endifinlist %}
+    &quot;&quot;&quot;
+    return do_ifinlist(parser, token, False)
+ifinlist = register.tag(ifinlist)
+
+class IfInListNode(Node):
+    def __init__(self, var1, var2, nodelist_true, nodelist_false, negate):
+        self.var1, self.var2 = var1, var2
+        self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+        self.negate = negate
+
+    def __repr__(self):
+        return &quot;&lt;IfInListNode&gt;&quot;
+
+    def render(self, context):
+        try:
+            val1 = resolve_variable(self.var1, context)
+        except VariableDoesNotExist:
+            val1 = None
+        try:
+            val2 = resolve_variable(self.var2, context)
+        except VariableDoesNotExist:
+            val2 = None
+        if val1 in val2:
+            return self.nodelist_true.render(context)
+        else:
+            return self.nodelist_false.render(context)
+
+</pre>

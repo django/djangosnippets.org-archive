@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10665</title>
+<pre>import datetime
+import json
+import tempfile
+import webbrowser
+from collections import OrderedDict
+
+import plotly
+from git import Repo
+from progress.bar import Bar
+from radon.cli import Config, MIHarvester, RawHarvester
+
+from django.conf import settings
+from django.core.management.base import BaseCommand
+from django.utils import timezone
+
+
+class WorseMaintainabilityIndexError(Exception):
+    pass
+
+
+class Command(BaseCommand):
+    help = &quot;Calculate current Maintainability Index&quot;
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            &#x27;--commit&#x27;,
+            action=&#x27;store_true&#x27;,
+            dest=&#x27;commit&#x27;,
+            default=False,
+            help=&quot;Commit result.&quot;,
+        )
+        parser.add_argument(
+            &#x27;--fail&#x27;,
+            action=&#x27;store_true&#x27;,
+            dest=&#x27;fail&#x27;,
+            default=False,
+            help=&quot;Raise Error, if MI is worse than before.&quot;,
+        )
+        parser.add_argument(
+            &#x27;--showhistory&#x27;,
+            action=&#x27;store_true&#x27;,
+            dest=&#x27;showhistory&#x27;,
+            default=False,
+            help=&quot;Show history of MI in browser.&quot;,
+        )
+        parser.add_argument(
+            &#x27;--init&#x27;,
+            action=&#x27;store_true&#x27;,
+            dest=&#x27;init&#x27;,
+            default=False,
+            help=&quot;Initialize history for past commits.&quot;,
+        )
+
+    def handle(self, *args, **options):
+        if options.get(&#x27;init&#x27;, False):
+            build_for_past(&#x27;bump version&#x27;)
+            return
+
+        mi_calculator = MaintainabilityIndexCalculater()
+        if options.get(&#x27;showhistory&#x27;, False):
+            mi_calculator.show_history()
+            return
+        if options.get(&#x27;fail&#x27;, False):
+            mi_calculator.check_for_fail()
+        if options.get(&#x27;commit&#x27;, False):
+            mi_calculator.commit_new_mi()
+        return str(mi_calculator.maintainability_index)
+
+
+class MaintainabilityIndexCalculater(object):
+    def __init__(self):
+        self.radon_settings = getattr(settings, &#x27;RADON_MI_SETTINGS&#x27;, {})
+
+        self.history_file_path = self.radon_settings.get(
+            &#x27;history_file_path&#x27;, &#x27;mi_history.json&#x27;
+        )
+        self.current_state_file_path = self.radon_settings.get(
+            &#x27;current_state_file_path&#x27;, &#x27;mi_current_state.json&#x27;
+        )
+        self.__init_harvesters()
+
+    def get_current_history(self) -&gt; dict:
+        &quot;&quot;&quot;
+        Return dict of history of MIs by given path to history file.
+        &quot;&quot;&quot;
+        mi_history = getattr(self, &#x27;_mi_history&#x27;, False)
+        if mi_history:
+            return mi_history
+        try:
+            with open(self.history_file_path, &#x27;r&#x27;) as mi_history_file:
+                current_history = json.loads(mi_history_file.read())
+        except FileNotFoundError:
+            current_history = {}
+        setattr(self, &#x27;_mi_history&#x27;, current_history)
+        return current_history
+
+    def check_for_fail(self) -&gt; None:
+        &quot;&quot;&quot;
+        Raise an Error if new_maintainability_index is worse than recent from history.
+        &quot;&quot;&quot;
+        mi_history = self.get_current_history()
+        if not mi_history:
+            # No old data. No worse result possible.
+            return
+        last_history = mi_history[sorted(mi_history.keys())[-1]]
+        last_maintainability_index = last_history[&#x27;mi&#x27;]
+        if self.maintainability_index &lt; last_maintainability_index:
+            raise WorseMaintainabilityIndexError(
+                f&#x27;From {last_maintainability_index} &#x27; f&#x27;to {self.maintainability_index}!&#x27;
+            )
+
+    def commit_new_mi(self) -&gt; None:
+        &quot;&quot;&quot;
+        Save new maintainability index and current state of all files in a commit.
+        &quot;&quot;&quot;
+        repo = Repo.init()
+        index = Repo.init().index
+        current_commit = repo.head.commit
+        mi_history = self.get_current_history()
+        with open(self.history_file_path, &#x27;w&#x27;) as mi_history_file:
+            mi_history[timezone.now().isoformat()] = {
+                &#x27;sha&#x27;: current_commit.hexsha,
+                &#x27;mi&#x27;: self.maintainability_index,
+                &#x27;lloc&#x27;: self.lloc,
+                &#x27;loc&#x27;: self.loc,
+                &#x27;sloc&#x27;: self.sloc,
+            }
+            mi_history_file.write(json.dumps(mi_history))
+        with open(self.current_state_file_path, &#x27;w&#x27;) as mi_current_state:
+            mi_current_state.write(self.mi_harvester.as_json())
+        index.add([self.history_file_path, self.current_state_file_path])
+        index.commit(&#x27;chore: Update maintainability index&#x27;)
+        repo.close()
+
+    def __init_harvesters(self) -&gt; None:
+        &quot;&quot;&quot;
+        Initialize needed harvesters with settings.
+        &quot;&quot;&quot;
+        paths = self.radon_settings.get(&#x27;paths&#x27;, [])
+        config = Config(
+            min=&#x27;A&#x27;,
+            max=&#x27;C&#x27;,
+            exclude=self.radon_settings.get(&#x27;exclude&#x27;),
+            ignore=self.radon_settings.get(&#x27;ignore&#x27;),
+            multi=self.radon_settings.get(&#x27;multi&#x27;, False),
+            show=True,
+            sort=True,
+        )
+        raw_harvester = RawHarvester(paths, config)
+        mi_harvester = MIHarvester(paths, config)
+        self.raw_harvester = raw_harvester
+        self.mi_harvester = mi_harvester
+
+    @property
+    def maintainability_index(self) -&gt; float:
+        &quot;&quot;&quot;
+        Return maintainability index of given scope.
+
+        1. Count logical lines of code (lloc) on every file.
+        2. Calculate Maintainability Index on every file.
+        3. Merge Maintainability Index of every file by rating files higher by their
+           logical lines of code.
+        &quot;&quot;&quot;
+        maintainability_index = getattr(self, &#x27;_maintainability_index&#x27;, None)
+        if maintainability_index:
+            return maintainability_index
+
+        loc_data = self.loc_data
+
+        lloc_count = 0
+        global_mi = 0
+
+        for file_name, mi_data in self.mi_harvester.results:
+            try:
+                lloc = loc_data[file_name][&#x27;lloc&#x27;]
+                mi = mi_data[&#x27;mi&#x27;]
+            except KeyError:
+                continue
+            lloc_count += lloc
+            global_mi += mi * lloc
+
+        maintainability_index = global_mi / lloc_count
+
+        setattr(self, &#x27;_maintainability_index&#x27;, maintainability_index)
+
+        return maintainability_index
+
+    @property
+    def loc_data(self) -&gt; dict:
+        &quot;&quot;&quot;
+        Return data collected by RAW Harvester.
+        &quot;&quot;&quot;
+        loc_data = getattr(self, &#x27;_loc_data&#x27;, None)
+        if loc_data:
+            return loc_data
+        loc_data = dict(self.raw_harvester.results)
+        setattr(self, &#x27;_loc_data&#x27;, loc_data)
+        return loc_data
+
+    @property
+    def loc(self) -&gt; int:
+        &quot;&quot;&quot;
+        Return lines of code of given scope.
+        &quot;&quot;&quot;
+        loc_data = self.loc_data
+        return sum(file_loc_data.get(&#x27;loc&#x27;, 0) for file_loc_data in loc_data.values())
+
+    @property
+    def lloc(self) -&gt; int:
+        &quot;&quot;&quot;
+        Return logical lines of code of given scope.
+        &quot;&quot;&quot;
+        loc_data = self.loc_data
+        return sum(file_loc_data.get(&#x27;lloc&#x27;, 0) for file_loc_data in loc_data.values())
+
+    @property
+    def sloc(self) -&gt; int:
+        &quot;&quot;&quot;
+        Return logical lines of code of given scope.
+        &quot;&quot;&quot;
+        loc_data = self.loc_data
+        return sum(file_loc_data.get(&#x27;sloc&#x27;, 0) for file_loc_data in loc_data.values())
+
+    @property
+    def comments(self) -&gt; int:
+        &quot;&quot;&quot;
+        Return comment lines of code of given scope.
+        &quot;&quot;&quot;
+        loc_data = self.loc_data
+        return sum(
+            file_loc_data.get(&#x27;comments&#x27;, 0) for file_loc_data in loc_data.values()
+        )
+
+    def show_history(self) -&gt; None:
+        &quot;&quot;&quot;
+        Show history of the maintainability index in graph in browser.
+        &quot;&quot;&quot;
+        mi_history = self.get_current_history()
+        mi_history = OrderedDict(sorted(mi_history.items(), key=lambda x: x[0]))
+        temporary_file = tempfile.NamedTemporaryFile(prefix=&#x27;mi_history&#x27;, suffix=&#x27;.html&#x27;)
+        file_name = temporary_file.name
+        temporary_file.close()
+
+        mi_data = plotly.graph_objs.Scatter(
+            x=list(mi_history.keys()),
+            y=[values[&#x27;mi&#x27;] for values in mi_history.values()],
+            name=&#x27;MI&#x27;,
+        )
+        loc_data = plotly.graph_objs.Scatter(
+            x=list(mi_history.keys()),
+            y=[values[&#x27;loc&#x27;] for values in mi_history.values()],
+            yaxis=&#x27;y2&#x27;,
+            name=&#x27;LOC&#x27;,
+        )
+        lloc_data = plotly.graph_objs.Scatter(
+            x=list(mi_history.keys()),
+            y=[values[&#x27;lloc&#x27;] for values in mi_history.values()],
+            yaxis=&#x27;y2&#x27;,
+            name=&#x27;LLOC&#x27;,
+        )
+        sloc_data = plotly.graph_objs.Scatter(
+            x=list(mi_history.keys()),
+            y=[values[&#x27;sloc&#x27;] for values in mi_history.values()],
+            yaxis=&#x27;y2&#x27;,
+            name=&#x27;SLOC&#x27;,
+        )
+        plotly.offline.plot(
+            {
+                &#x27;data&#x27;: [mi_data, loc_data, lloc_data, sloc_data],
+                &#x27;layout&#x27;: plotly.graph_objs.Layout(
+                    yaxis={&#x27;rangemode&#x27;: &#x27;tozero&#x27;},
+                    yaxis2={
+                        &#x27;side&#x27;: &#x27;right&#x27;,
+                        &#x27;overlaying&#x27;: &#x27;y&#x27;,
+                        &#x27;showgrid&#x27;: False,
+                        &#x27;rangemode&#x27;: &#x27;tozero&#x27;,
+                    },
+                ),
+            },
+            auto_open=False,
+            filename=file_name,
+        )
+        if file_name[0] != &#x27;/&#x27;:
+            # windows ...
+            url = &#x27;file:///&#x27; + file_name
+        else:
+            url = &#x27;file://&#x27; + file_name
+        webbrowser.open_new(url)
+
+
+def build_for_past(commit_lookup_message: str) -&gt; None:
+    repo = Repo.init()
+    current_branch = repo.active_branch
+
+    if repo.is_dirty():
+        raise Exception(&#x27;Dirty Repo! Stash/Commit unchanged files!&#x27;)
+
+    history = {}
+    revisions = []
+    for commit in repo.iter_commits(current_branch):
+        if commit_lookup_message in commit.message:
+            revisions.append(
+                (
+                    commit.hexsha,  # key
+                    datetime.datetime.fromtimestamp(commit.committed_date),  # date
+                )
+            )
+    bar = Bar(&quot;Processing&quot;, max=len(revisions))
+    error = None
+    try:
+        for revision in revisions:
+            repo.git.checkout(revision[0])
+            mic = MaintainabilityIndexCalculater()
+            mi = mic.maintainability_index
+            lloc = mic.lloc
+            loc = mic.loc
+            sloc = mic.sloc
+
+            history[revision[1].isoformat()] = {
+                &#x27;sha&#x27;: revision[0],
+                &#x27;mi&#x27;: mi,
+                &#x27;lloc&#x27;: lloc,
+                &#x27;loc&#x27;: loc,
+                &#x27;sloc&#x27;: sloc,
+            }
+            bar.next()
+    except Exception as e:
+        error = e
+    finally:
+        bar.finish()
+        repo.git.checkout(current_branch)
+        repo.close()
+
+        radon_settings = getattr(settings, &#x27;RADON_MI_SETTINGS&#x27;, {})
+        history_file_path = radon_settings.get(&#x27;history_file_path&#x27;, &#x27;mi_history.json&#x27;)
+        with open(history_file_path, &#x27;w&#x27;) as f:
+            f.write(json.dumps(history))
+        if error:
+            raise error</pre>

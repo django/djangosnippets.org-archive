@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10603</title>
+<pre>from django.db.models import Expression
+
+class Filter(Expression):
+    template = &#x27;%(expression)s FILTER (WHERE %(condition)s)&#x27;
+
+    def __init__(self, expression, condition, output_field=None):
+        if not expression.contains_aggregate:
+            raise TypeError(&#x27;Expression must either be an aggregate function or contain an aggregate function&#x27;)
+
+        if not hasattr(condition, &#x27;resolve_expression&#x27;):
+            raise TypeError(&#x27;Condition must be a class defining resolve_expression&#x27;)
+
+        super().__init__(output_field=output_field)
+        self.source_expression = self._parse_expressions(expression)[0]
+        self.condition = condition
+        if not getattr(self.source_expression, &#x27;contains_aggregate&#x27;, False):
+            raise FieldError(&#x27;Window function expressions must be aggregate functions&#x27;)
+
+    def resolve_expression(self, query=None, allow_joins=True, reuse=None, summarize=False, for_save=False):
+        c = self.copy()
+        c.source_expression = self.source_expression.resolve_expression(query, allow_joins, reuse, summarize, for_save)
+        c.condition = self.condition.resolve_expression(query, allow_joins, reuse, summarize, for_save)
+        return c
+
+    def _resolve_output_field(self):
+        if self._output_field is None:
+            self._output_field = self.source_expression.output_field
+
+    def copy(self):
+        clone = super().copy()
+        clone.source_expression = self.source_expression.copy()
+        clone.condition = copy.copy(self.condition)
+        return clone
+
+    def as_sql(self, compiler, connection):
+        connection.ops.check_expression_support(self)
+        params = []
+        condition_sql, condition_params = compiler.compile(self.condition)
+        params.extend(condition_params)
+        expr_sql, expr_params = compiler.compile(self.source_expression)
+        condition_params.extend(expr_params)
+
+        return self.template % {
+            &#x27;expression&#x27;: expr_sql,
+            &#x27;condition&#x27;: condition_sql,
+        }, params
+
+    def get_source_expressions(self):
+        return self.source_expression, self.condition
+
+    def set_source_expressions(self, exprs):
+        self.source_expression, self.condition = exprs[0], exprs[1]
+
+    def get_group_by_cols(self):
+        return []
+
+    def __str__(self):
+        return self.template % {
+            &#x27;expression&#x27;: str(self.source_expression),
+            &#x27;condition&#x27;: str(self.condition),
+        }
+
+    def __repr__(self):
+        return &#x27;&lt;%s: %s&gt;&#x27; % (self.__class__.__name__, self)</pre>

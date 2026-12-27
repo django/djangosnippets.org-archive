@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: django under apache / mod_fcgid</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>django under apache / mod_fcgid</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">django under apache / mod_fcgid</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/mike_45/">mike_45</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 3, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/apache/">apache</a> <a href="/tags/fastcgi/">fastcgi</a> <a href="/tags/cgi/">cgi</a> <a href="/tags/mod_fcgid/">mod_fcgid</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1307/download.txt" download="1307.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1307/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This recipe uses a modified version of Robin Dunn's fcgi.py module that adapts fcgi to wsgi and lets you run Django under mod_fcgid. One good
+thing about mod_fcgid is that it does all process management for you,
+which makes this setup quite straightforward. </p>
+<p>Also, since Robin's module works both in a cgi and fcgi context,
+switching a django site between cgi and fastcgi is a one-liner in the
+apache config, without any changes to python code or django config. CGI may be handy for development, since it loads all code (including changed code) on every request, yet lets you work in an environment that resembles production. </p>
+<p>Apache configuration examples are found in the comment at the beginning of the python module.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193
+194
+195
+196
+197
+198
+199
+200
+201
+202
+203
+204
+205
+206
+207
+208
+209
+210
+211
+212
+213
+214
+215
+216
+217
+218
+219
+220
+221
+222
+223
+224
+225
+226
+227
+228
+229
+230
+231
+232
+233
+234
+235
+236
+237
+238
+239
+240
+241
+242
+243
+244
+245
+246
+247
+248
+249
+250
+251
+252
+253
+254
+255
+256
+257
+258
+259
+260
+261
+262
+263
+264
+265
+266
+267
+268
+269
+270
+271
+272
+273
+274
+275
+276
+277
+278
+279
+280
+281
+282
+283
+284
+285
+286
+287
+288
+289
+290
+291
+292
+293
+294
+295
+296
+297
+298
+299
+300
+301
+302
+303
+304
+305
+306
+307
+308
+309
+310
+311
+312
+313
+314
+315
+316
+317
+318
+319
+320
+321
+322
+323
+324
+325
+326
+327
+328
+329
+330
+331
+332
+333
+334
+335
+336
+337
+338
+339
+340
+341
+342
+343
+344
+345
+346
+347
+348
+349
+350
+351
+352
+353
+354
+355
+356
+357
+358
+359
+360
+361
+362
+363
+364
+365
+366
+367
+368
+369
+370
+371
+372
+373
+374
+375
+376
+377
+378
+379
+380
+381
+382
+383
+384
+385
+386
+387
+388
+389
+390
+391
+392
+393
+394
+395
+396
+397
+398
+399
+400
+401
+402
+403
+404
+405
+406
+407
+408
+409
+410
+411
+412
+413
+414
+415
+416
+417
+418
+419
+420
+421
+422
+423
+424
+425
+426
+427
+428
+429
+430
+431
+432
+433
+434
+435
+436
+437
+438
+439
+440
+441
+442
+443
+444
+445
+446
+447
+448
+449
+450
+451
+452
+453
+454
+455
+456
+457
+458
+459
+460
+461
+462
+463
+464
+465
+466
+467
+468
+469
+470
+471
+472
+473
+474
+475
+476
+477
+478
+479
+480
+481
+482
+483
+484
+485
+486
+487
+488
+489
+490
+491
+492
+493
+494
+495
+496
+497
+498
+499
+500
+501
+502
+503
+504
+505
+506
+507
+508
+509
+510
+511
+512
+513
+514
+515
+516
+517
+518
+519
+520
+521
+522
+523
+524
+525
+526</pre></div></td><td class="code"><div class="highlight"><pre><span class="c">#!/usr/bin/python</span>
+<span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">FcgiWsgiAdapter.py</span>
+
+<span class="sd">serves wsgi requests over fcgi. Basic usage in wsgi script:</span>
+
+<span class="sd">from FcgiWsgiAdapter import serve</span>
+<span class="sd">serve(myWsgiApp)</span>
+
+<span class="sd">The fcgi part of this was adopted wholesale, with minor modifications, </span>
+<span class="sd">from Robin Dunn&#39;s fastcgi module; the original preamble of that module </span>
+<span class="sd">is further down.</span>
+<span class="sd">---</span>
+<span class="sd">To use with django and mod_fcgid, you need a cgi script, say django.cgi:</span>
+
+<span class="sd">#!/usr/bin/python</span>
+<span class="sd">from FcgiWsgiAdapter import list_environment, serve_wsgi</span>
+
+<span class="sd">import os, sys</span>
+<span class="sd">os.environ[&#39;DJANGO_SETTINGS_MODULE&#39;] = &#39;settings&#39;  # or whatever</span>
+<span class="sd">from django.core.handlers.wsgi import WSGIHandler</span>
+
+<span class="sd"># use this to test that fastcgi works and to inspect the environment</span>
+<span class="sd"># serve_wsgi(list_environment)</span>
+<span class="sd"># use this to serve django</span>
+<span class="sd">serve_wsgi(WSGIHandler())</span>
+<span class="sd">-----</span>
+<span class="sd">Apache config example:</span>
+
+<span class="sd">RewriteRule ^/(~[^/]+)/django/(.*)$ /$1/django/django.cgi/$2 [PT]</span>
+<span class="sd">&lt;Directory /home/*/public_html/django/&gt;</span>
+<span class="sd">    Options ExecCGI</span>
+<span class="sd">    AddHandler fcgid-script .cgi</span>
+<span class="sd">    # AddHandler cgi-script .cgi</span>
+<span class="sd">&lt;/Directory&gt;</span>
+
+<span class="sd">This would invoke django for any &quot;/~joe/django/joes_app&quot; request.</span>
+<span class="sd">This configuration example also works with suexec, which would be </span>
+<span class="sd">useful in a multi-user context. </span>
+
+<span class="sd">Commenting out fcgid-script and uncommenting cgi-script (and a </span>
+<span class="sd">server restart) will switch the execution mode from fastcgi </span>
+<span class="sd">to plain cgi, without any further changes being required </span>
+<span class="sd">anywhere else.</span>
+
+<span class="sd">For simpler urls when serving a single site, you could do</span>
+
+<span class="sd">RewriteRule ^/mysite/(.*)$ /~fakeuser/django/django.cgi/$1 [PT]</span>
+<span class="sd">&lt;Directory /home/fakeuser/public_html/django/&gt;</span>
+<span class="sd">    Options ExecCGI</span>
+<span class="sd">    AddHandler fcgid-script .cgi</span>
+<span class="sd">&lt;/Directory&gt;</span>
+
+<span class="sd">This config would still give you suexec in a typical apache </span>
+<span class="sd">install, since [PT] applies the output of mod_rewrite to </span>
+<span class="sd">suexec and ~fakeuser is a user directory, which suexec likes.</span>
+<span class="sd">&#39;&#39;&#39;</span>
+
+<span class="c">#</span>
+<span class="c">#               Copyright (c) 1998 by Total Control Software</span>
+<span class="c">#                         All Rights Reserved</span>
+<span class="c">#</span>
+<span class="c">#</span>
+<span class="c"># Module Name:  fcgi.py</span>
+<span class="c">#</span>
+<span class="c"># Description:  Handles communication with the FastCGI module of the</span>
+<span class="c">#               web server without using the FastCGI developers kit, but</span>
+<span class="c">#               will also work in a non-FastCGI environment, (straight CGI.)</span>
+<span class="c">#               This module was originally fetched from someplace on the</span>
+<span class="c">#               Net (I don&#39;t remember where and I can&#39;t find it now...) and</span>
+<span class="c">#               has been significantly modified to fix several bugs, be more</span>
+<span class="c">#               readable, more robust at handling large CGI data and return</span>
+<span class="c">#               document sizes, and also to fit the model that we had previously</span>
+<span class="c">#               used for FastCGI.</span>
+<span class="c">#</span>
+<span class="c">#     WARNING:  If you don&#39;t know what you are doing, don&#39;t tinker with this</span>
+<span class="c">#               module!</span>
+<span class="c">#</span>
+<span class="c"># Creation Date:    1/30/98 2:59:04PM</span>
+<span class="c">#</span>
+<span class="c"># License:      This is free software.  You may use this software for any</span>
+<span class="c">#               purpose including modification/redistribution, so long as</span>
+<span class="c">#               this header remains intact and that you do not claim any</span>
+<span class="c">#               rights of ownership or authorship of this software.  This</span>
+<span class="c">#               software has been tested, but no warranty is expressed or</span>
+<span class="c">#               implied.</span>
+<span class="c">#</span>
+<span class="c">#</span>
+
+<span class="c"># minor modifications by Michael Palmer:</span>
+<span class="c"># - reduce string copying operations when writing output</span>
+<span class="c"># - some updates to more recent python syntax</span>
+
+
+<span class="kn">import</span>  <span class="nn">os</span><span class="o">,</span> <span class="nn">sys</span><span class="o">,</span> <span class="nn">string</span><span class="o">,</span> <span class="nn">socket</span><span class="o">,</span> <span class="nn">errno</span><span class="o">,</span> <span class="nn">traceback</span>
+<span class="kn">from</span>    <span class="nn">cStringIO</span>   <span class="kn">import</span> <span class="n">StringIO</span>
+
+<span class="kn">from</span> <span class="nn">wsgiref.handlers</span> <span class="kn">import</span> <span class="n">BaseCGIHandler</span>
+
+<span class="c">#</span>
+
+<span class="c"># Set various FastCGI constants</span>
+<span class="c"># Maximum number of requests that can be handled</span>
+<span class="n">FCGI_MAX_REQS</span><span class="o">=</span><span class="mi">1</span>
+<span class="n">FCGI_MAX_CONNS</span> <span class="o">=</span> <span class="mi">1</span>
+
+<span class="c"># Supported version of the FastCGI protocol</span>
+<span class="n">FCGI_VERSION_1</span> <span class="o">=</span> <span class="mi">1</span>
+
+<span class="c"># Boolean: can this application multiplex connections?</span>
+<span class="n">FCGI_MPXS_CONNS</span><span class="o">=</span><span class="mi">0</span>
+
+<span class="c"># Record types</span>
+<span class="n">FCGI_BEGIN_REQUEST</span> <span class="o">=</span> <span class="mi">1</span> <span class="p">;</span> <span class="n">FCGI_ABORT_REQUEST</span> <span class="o">=</span> <span class="mi">2</span> <span class="p">;</span> <span class="n">FCGI_END_REQUEST</span>   <span class="o">=</span> <span class="mi">3</span>
+<span class="n">FCGI_PARAMS</span>        <span class="o">=</span> <span class="mi">4</span> <span class="p">;</span> <span class="n">FCGI_STDIN</span>         <span class="o">=</span> <span class="mi">5</span> <span class="p">;</span> <span class="n">FCGI_STDOUT</span>        <span class="o">=</span> <span class="mi">6</span>
+<span class="n">FCGI_STDERR</span>        <span class="o">=</span> <span class="mi">7</span> <span class="p">;</span> <span class="n">FCGI_DATA</span>          <span class="o">=</span> <span class="mi">8</span> <span class="p">;</span> <span class="n">FCGI_GET_VALUES</span>    <span class="o">=</span> <span class="mi">9</span>
+<span class="n">FCGI_GET_VALUES_RESULT</span> <span class="o">=</span> <span class="mi">10</span>
+<span class="n">FCGI_UNKNOWN_TYPE</span> <span class="o">=</span> <span class="mi">11</span>
+<span class="n">FCGI_MAXTYPE</span> <span class="o">=</span> <span class="n">FCGI_UNKNOWN_TYPE</span>
+
+<span class="c"># Types of management records</span>
+<span class="n">ManagementTypes</span> <span class="o">=</span> <span class="p">[</span><span class="n">FCGI_GET_VALUES</span><span class="p">]</span>
+
+<span class="n">FCGI_NULL_REQUEST_ID</span><span class="o">=</span><span class="mi">0</span>
+
+<span class="c"># Masks for flags component of FCGI_BEGIN_REQUEST</span>
+<span class="n">FCGI_KEEP_CONN</span> <span class="o">=</span> <span class="mi">1</span>
+
+<span class="c"># Values for role component of FCGI_BEGIN_REQUEST</span>
+<span class="n">FCGI_RESPONDER</span> <span class="o">=</span> <span class="mi">1</span> <span class="p">;</span> <span class="n">FCGI_AUTHORIZER</span> <span class="o">=</span> <span class="mi">2</span> <span class="p">;</span> <span class="n">FCGI_FILTER</span> <span class="o">=</span> <span class="mi">3</span>
+
+<span class="c"># Values for protocolStatus component of FCGI_END_REQUEST</span>
+<span class="n">FCGI_REQUEST_COMPLETE</span> <span class="o">=</span> <span class="mi">0</span>               <span class="c"># Request completed nicely</span>
+<span class="n">FCGI_CANT_MPX_CONN</span>    <span class="o">=</span> <span class="mi">1</span>               <span class="c"># This app can&#39;t multiplex</span>
+<span class="n">FCGI_OVERLOADED</span>       <span class="o">=</span> <span class="mi">2</span>               <span class="c"># New request rejected; too busy</span>
+<span class="n">FCGI_UNKNOWN_ROLE</span>     <span class="o">=</span> <span class="mi">3</span>               <span class="c"># Role value not known</span>
+
+<span class="c"># chunk size for writing data</span>
+<span class="n">CHUNK_SIZE</span> <span class="o">=</span> <span class="mi">2</span><span class="o">**</span><span class="mi">13</span>  <span class="c"># 8 kB - tried 64 kB but it fucks up. 8 kB is fast enough.</span>
+
+<span class="n">error</span> <span class="o">=</span> <span class="s">&#39;fcgi.error&#39;</span>
+
+<span class="c"># The following function is used during debugging; it isn&#39;t called</span>
+<span class="c"># anywhere at the moment</span>
+
+<span class="k">def</span> <span class="nf">error</span><span class="p">(</span><span class="n">msg</span><span class="p">):</span>
+    <span class="s">&quot;Append a string to /tmp/err&quot;</span>
+    <span class="n">errf</span><span class="o">=</span><span class="nb">open</span><span class="p">(</span><span class="s">&#39;/tmp/err&#39;</span><span class="p">,</span> <span class="s">&#39;a+&#39;</span><span class="p">)</span>
+    <span class="n">errf</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">msg</span> <span class="o">+</span><span class="s">&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">)</span>
+    <span class="n">errf</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+<span class="k">class</span> <span class="nc">record</span><span class="p">:</span>
+    <span class="s">&quot;Class representing FastCGI records&quot;</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">version</span> <span class="o">=</span> <span class="n">FCGI_VERSION_1</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">=</span> <span class="n">FCGI_UNKNOWN_TYPE</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reqId</span>   <span class="o">=</span> <span class="n">FCGI_NULL_REQUEST_ID</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;&quot;</span>
+
+    <span class="c">#</span>
+    <span class="k">def</span> <span class="nf">readRecord</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sock</span><span class="p">):</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">ord</span><span class="p">,</span> <span class="n">sock</span><span class="o">.</span><span class="n">recv</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">version</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span><span class="p">,</span> <span class="n">paddingLength</span> <span class="o">=</span> <span class="n">s</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">s</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">s</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reqId</span><span class="p">,</span> <span class="n">contentLength</span> <span class="o">=</span> <span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">8</span><span class="p">)</span><span class="o">+</span><span class="n">s</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">8</span><span class="p">)</span><span class="o">+</span><span class="n">s</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;&quot;</span>
+        <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">content</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">contentLength</span><span class="p">:</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">sock</span><span class="o">.</span><span class="n">recv</span><span class="p">(</span><span class="n">contentLength</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">content</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">content</span> <span class="o">+</span> <span class="n">data</span>
+        <span class="k">if</span> <span class="n">paddingLength</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">padding</span> <span class="o">=</span> <span class="n">sock</span><span class="o">.</span><span class="n">recv</span><span class="p">(</span><span class="n">paddingLength</span><span class="p">)</span>
+
+        <span class="c"># Parse the content information</span>
+        <span class="n">c</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">content</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_BEGIN_REQUEST</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">role</span> <span class="o">=</span> <span class="p">(</span><span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">&lt;&lt;</span><span class="mi">8</span><span class="p">)</span> <span class="o">+</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">flags</span> <span class="o">=</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_UNKNOWN_TYPE</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">unknownType</span> <span class="o">=</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_GET_VALUES</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_PARAMS</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">values</span><span class="o">=</span><span class="p">{}</span>
+            <span class="n">pos</span><span class="o">=</span><span class="mi">0</span>
+            <span class="k">while</span> <span class="n">pos</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">):</span>
+                <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">pos</span> <span class="o">=</span> <span class="n">readPair</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">value</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_END_REQUEST</span><span class="p">:</span>
+            <span class="n">b</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">ord</span><span class="p">,</span> <span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">4</span><span class="p">])</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">appStatus</span> <span class="o">=</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">24</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">16</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">8</span><span class="p">)</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">protocolStatus</span> <span class="o">=</span> <span class="nb">ord</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">4</span><span class="p">])</span>
+
+    <span class="c">#</span>
+    <span class="k">def</span> <span class="nf">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sock</span><span class="p">):</span>
+        <span class="n">content</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">content</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_BEGIN_REQUEST</span><span class="p">:</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="nb">chr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">role</span><span class="o">&gt;&gt;</span><span class="mi">8</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">role</span> <span class="o">&amp;</span> <span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">flags</span><span class="p">)</span> <span class="o">+</span> <span class="mi">5</span><span class="o">*</span><span class="s">&#39;</span><span class="se">\000</span><span class="s">&#39;</span>
+
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_UNKNOWN_TYPE</span><span class="p">:</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="nb">chr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">unknownType</span><span class="p">)</span> <span class="o">+</span> <span class="mi">7</span><span class="o">*</span><span class="s">&#39;</span><span class="se">\000</span><span class="s">&#39;</span>
+
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span><span class="o">==</span><span class="n">FCGI_GET_VALUES</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span><span class="o">==</span><span class="n">FCGI_PARAMS</span><span class="p">:</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="s">&quot;&quot;</span>
+            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="n">content</span> <span class="o">=</span> <span class="n">content</span> <span class="o">+</span> <span class="n">writePair</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">recType</span><span class="o">==</span><span class="n">FCGI_END_REQUEST</span><span class="p">:</span>
+            <span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">appStatus</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="nb">chr</span><span class="p">((</span><span class="n">v</span><span class="o">&gt;&gt;</span><span class="mi">24</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">((</span><span class="n">v</span><span class="o">&gt;&gt;</span><span class="mi">16</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">((</span><span class="n">v</span><span class="o">&gt;&gt;</span><span class="mi">8</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">(</span><span class="n">v</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="n">content</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">protocolStatus</span><span class="p">)</span> <span class="o">+</span> <span class="mi">3</span><span class="o">*</span><span class="s">&#39;</span><span class="se">\000</span><span class="s">&#39;</span>
+
+        <span class="n">cLen</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+        <span class="n">eLen</span> <span class="o">=</span> <span class="p">(</span><span class="n">cLen</span> <span class="o">+</span> <span class="mi">7</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="mh">0xFFFF</span> <span class="o">-</span> <span class="mi">7</span><span class="p">)</span>    <span class="c"># align to an 8-byte boundary</span>
+        <span class="n">padLen</span> <span class="o">=</span> <span class="n">eLen</span> <span class="o">-</span> <span class="n">cLen</span>
+
+        <span class="n">hdr</span> <span class="o">=</span> <span class="p">[</span> <span class="bp">self</span><span class="o">.</span><span class="n">version</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">recType</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">reqId</span> <span class="o">&gt;&gt;</span> <span class="mi">8</span><span class="p">,</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">reqId</span> <span class="o">&amp;</span> <span class="mi">255</span><span class="p">,</span>
+                <span class="n">cLen</span> <span class="o">&gt;&gt;</span> <span class="mi">8</span><span class="p">,</span>
+                <span class="n">cLen</span> <span class="o">&amp;</span> <span class="mi">255</span><span class="p">,</span>
+                <span class="n">padLen</span><span class="p">,</span>
+                <span class="mi">0</span><span class="p">]</span>
+        <span class="c"># hdr = string.joinfields(map(chr, hdr), &#39;&#39;)</span>
+        <span class="n">hdr</span> <span class="o">=</span> <span class="s">&#39;&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="nb">chr</span><span class="p">(</span><span class="n">h</span><span class="p">)</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">hdr</span><span class="p">])</span>
+
+        <span class="n">sock</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">hdr</span> <span class="o">+</span> <span class="n">content</span> <span class="o">+</span> <span class="n">padLen</span><span class="o">*</span><span class="s">&#39;</span><span class="se">\000</span><span class="s">&#39;</span><span class="p">)</span>
+
+<span class="c">#</span>
+
+<span class="k">def</span> <span class="nf">readPair</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">pos</span><span class="p">):</span>
+    <span class="n">nameLen</span> <span class="o">=</span> <span class="nb">ord</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">pos</span><span class="p">])</span>
+    <span class="n">pos</span> <span class="o">+=</span> <span class="mi">1</span>
+
+    <span class="k">if</span> <span class="n">nameLen</span> <span class="o">&amp;</span> <span class="mi">128</span><span class="p">:</span>
+        <span class="n">b</span> <span class="o">=</span> <span class="p">[</span><span class="nb">ord</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">s</span><span class="p">[</span><span class="n">pos</span><span class="p">:</span><span class="n">pos</span><span class="o">+</span><span class="mi">3</span><span class="p">]]</span>
+        <span class="n">pos</span> <span class="o">+=</span> <span class="mi">3</span>
+        <span class="n">nameLen</span> <span class="o">=</span> <span class="p">((</span><span class="n">nameLen</span><span class="o">&amp;</span><span class="mi">127</span><span class="p">)</span><span class="o">&lt;&lt;</span><span class="mi">24</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">16</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">8</span><span class="p">)</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+
+    <span class="n">valueLen</span> <span class="o">=</span> <span class="nb">ord</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">pos</span><span class="p">])</span>
+    <span class="n">pos</span> <span class="o">+=</span> <span class="mi">1</span>
+
+    <span class="k">if</span> <span class="n">valueLen</span> <span class="o">&amp;</span> <span class="mi">128</span><span class="p">:</span>
+        <span class="n">b</span> <span class="o">=</span> <span class="p">[</span><span class="nb">ord</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">s</span><span class="p">[</span><span class="n">pos</span><span class="p">:</span><span class="n">pos</span><span class="o">+</span><span class="mi">3</span><span class="p">]]</span>
+        <span class="n">pos</span> <span class="o">+=</span> <span class="mi">3</span>
+        <span class="n">valueLen</span><span class="o">=</span><span class="p">((</span><span class="n">valueLen</span><span class="o">&amp;</span><span class="mi">127</span><span class="p">)</span><span class="o">&lt;&lt;</span><span class="mi">24</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">16</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">&lt;&lt;</span><span class="mi">8</span><span class="p">)</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+
+    <span class="k">return</span> <span class="p">(</span> <span class="n">s</span><span class="p">[</span><span class="n">pos</span><span class="p">:</span><span class="n">pos</span><span class="o">+</span><span class="n">nameLen</span><span class="p">],</span> <span class="n">s</span><span class="p">[</span><span class="n">pos</span><span class="o">+</span><span class="n">nameLen</span><span class="p">:</span><span class="n">pos</span><span class="o">+</span><span class="n">nameLen</span><span class="o">+</span><span class="n">valueLen</span><span class="p">],</span>
+             <span class="n">pos</span><span class="o">+</span><span class="n">nameLen</span><span class="o">+</span><span class="n">valueLen</span> <span class="p">)</span>
+
+
+
+<span class="k">def</span> <span class="nf">writePair</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+    <span class="n">l</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">l</span><span class="o">&lt;</span><span class="mi">128</span><span class="p">:</span> <span class="n">s</span><span class="o">=</span><span class="nb">chr</span><span class="p">(</span><span class="n">l</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">=</span><span class="nb">chr</span><span class="p">(</span><span class="mi">128</span><span class="o">|</span><span class="p">(</span><span class="n">l</span><span class="o">&gt;&gt;</span><span class="mi">24</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">((</span><span class="n">l</span><span class="o">&gt;&gt;</span><span class="mi">16</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">((</span><span class="n">l</span><span class="o">&gt;&gt;</span><span class="mi">8</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">(</span><span class="n">l</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span>
+    <span class="n">l</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">l</span><span class="o">&lt;</span><span class="mi">128</span><span class="p">:</span> <span class="n">s</span><span class="o">=</span><span class="n">s</span><span class="o">+</span><span class="nb">chr</span><span class="p">(</span><span class="n">l</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">=</span><span class="n">s</span><span class="o">+</span><span class="nb">chr</span><span class="p">(</span><span class="mi">128</span><span class="o">|</span><span class="p">(</span><span class="n">l</span><span class="o">&gt;&gt;</span><span class="mi">24</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">((</span><span class="n">l</span><span class="o">&gt;&gt;</span><span class="mi">16</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">((</span><span class="n">l</span><span class="o">&gt;&gt;</span><span class="mi">8</span><span class="p">)</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span> <span class="o">+</span> <span class="nb">chr</span><span class="p">(</span><span class="n">l</span><span class="o">&amp;</span><span class="mi">255</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">s</span> <span class="o">+</span> <span class="n">name</span> <span class="o">+</span> <span class="n">value</span>
+
+<span class="c">#</span>
+
+<span class="k">def</span> <span class="nf">HandleManTypes</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">conn</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_GET_VALUES</span><span class="p">:</span>
+        <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">=</span> <span class="n">FCGI_GET_VALUES_RESULT</span>
+        <span class="n">v</span><span class="o">=</span><span class="p">{}</span>
+        <span class="nb">vars</span><span class="o">=</span><span class="p">{</span><span class="s">&#39;FCGI_MAX_CONNS&#39;</span> <span class="p">:</span> <span class="n">FCGI_MAX_CONNS</span><span class="p">,</span>
+              <span class="s">&#39;FCGI_MAX_REQS&#39;</span>  <span class="p">:</span> <span class="n">FCGI_MAX_REQS</span><span class="p">,</span>
+              <span class="s">&#39;FCGI_MPXS_CONNS&#39;</span><span class="p">:</span> <span class="n">FCGI_MPXS_CONNS</span><span class="p">}</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+            <span class="k">if</span> <span class="nb">vars</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="n">i</span><span class="p">):</span> <span class="n">v</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">=</span><span class="nb">vars</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+        <span class="n">r</span><span class="o">.</span><span class="n">values</span><span class="o">=</span><span class="nb">vars</span>
+        <span class="n">r</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="n">conn</span><span class="p">)</span>
+
+<span class="c">#</span>
+<span class="c">#</span>
+
+
+<span class="n">_isFCGI</span> <span class="o">=</span> <span class="mi">1</span>         <span class="c"># assume it is until we find out for sure</span>
+
+<span class="k">def</span> <span class="nf">isFCGI</span><span class="p">():</span>
+    <span class="k">global</span> <span class="n">_isFCGI</span>
+    <span class="k">return</span> <span class="n">_isFCGI</span>
+
+<span class="c">#</span>
+
+
+<span class="n">fcgi_init</span> <span class="o">=</span> <span class="bp">None</span>
+<span class="n">_sock</span> <span class="o">=</span> <span class="bp">None</span>
+
+<span class="k">class</span> <span class="nc">FCGI</span><span class="p">:</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">haveFinished</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">if</span> <span class="n">fcgi_init</span> <span class="o">==</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="n">_startup</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">isFCGI</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">haveFinished</span> <span class="o">=</span> <span class="mi">1</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">inp</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">out</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">err</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">env</span> <span class="o">=</span> \
+                                <span class="n">sys</span><span class="o">.</span><span class="n">stdin</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span>
+            <span class="k">return</span>
+
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;FCGI_WEB_SERVER_ADDRS&#39;</span><span class="p">):</span>
+            <span class="n">good_addrs</span><span class="o">=</span><span class="n">string</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s">&#39;FCGI_WEB_SERVER_ADDRS&#39;</span><span class="p">],</span> <span class="s">&#39;,&#39;</span><span class="p">)</span>
+            <span class="n">good_addrs</span><span class="o">=</span><span class="nb">map</span><span class="p">(</span><span class="n">string</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="n">good_addrs</span><span class="p">))</span>        <span class="c"># Remove whitespace</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">good_addrs</span><span class="o">=</span><span class="bp">None</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">,</span> <span class="n">addr</span><span class="o">=</span><span class="n">_sock</span><span class="o">.</span><span class="n">accept</span><span class="p">()</span>
+        <span class="n">stdin</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="s">&quot;&quot;</span><span class="p">,</span> <span class="s">&quot;&quot;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">env</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">requestId</span><span class="o">=</span><span class="mi">0</span>
+        <span class="n">remaining</span><span class="o">=</span><span class="mi">1</span>
+
+        <span class="c"># Check if the connection is from a legal address</span>
+        <span class="k">if</span> <span class="n">good_addrs</span><span class="o">!=</span><span class="bp">None</span> <span class="ow">and</span> <span class="n">addr</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">good_addrs</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">error</span><span class="p">,</span> <span class="s">&#39;Connection from invalid server!&#39;</span>
+
+        <span class="k">while</span> <span class="n">remaining</span><span class="p">:</span>
+            <span class="n">r</span> <span class="o">=</span> <span class="n">record</span><span class="p">()</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">readRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="ow">in</span> <span class="n">ManagementTypes</span><span class="p">:</span>
+                <span class="n">HandleManTypes</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>
+
+            <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">reqId</span><span class="o">==</span><span class="mi">0</span><span class="p">:</span>
+                <span class="c"># Oh, poopy.  It&#39;s a management record of an unknown</span>
+                <span class="c"># type.  Signal the error.</span>
+                <span class="n">r2</span> <span class="o">=</span> <span class="n">record</span><span class="p">()</span>
+                <span class="n">r2</span><span class="o">.</span><span class="n">recType</span> <span class="o">=</span> <span class="n">FCGI_UNKNOWN_TYPE</span> <span class="p">;</span> <span class="n">r2</span><span class="o">.</span><span class="n">unknownType</span><span class="o">=</span><span class="n">r</span><span class="o">.</span><span class="n">recType</span>
+                <span class="n">r2</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>
+                <span class="k">continue</span>                <span class="c"># Charge onwards</span>
+
+            <span class="c"># Ignore requests that aren&#39;t active</span>
+            <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">reqId</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">requestId</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">!=</span> <span class="n">FCGI_BEGIN_REQUEST</span><span class="p">:</span>
+                <span class="k">continue</span>
+
+            <span class="c"># If we&#39;re already doing a request, ignore further BEGIN_REQUESTs</span>
+            <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_BEGIN_REQUEST</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">requestId</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="k">continue</span>
+
+            <span class="c"># Begin a new request</span>
+            <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_BEGIN_REQUEST</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">requestId</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">reqId</span>
+                <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">role</span> <span class="o">==</span> <span class="n">FCGI_AUTHORIZER</span><span class="p">:</span>   <span class="n">remaining</span><span class="o">=</span><span class="mi">1</span>
+                <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">role</span> <span class="o">==</span> <span class="n">FCGI_RESPONDER</span><span class="p">:</span>  <span class="n">remaining</span><span class="o">=</span><span class="mi">2</span>
+                <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">role</span> <span class="o">==</span> <span class="n">FCGI_FILTER</span><span class="p">:</span>     <span class="n">remaining</span><span class="o">=</span><span class="mi">3</span>
+
+            <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_PARAMS</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">content</span> <span class="o">==</span> <span class="s">&quot;&quot;</span><span class="p">:</span>
+                    <span class="n">remaining</span><span class="o">=</span><span class="n">remaining</span><span class="o">-</span><span class="mi">1</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">env</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+
+            <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">==</span> <span class="n">FCGI_STDIN</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">content</span> <span class="o">==</span> <span class="s">&quot;&quot;</span><span class="p">:</span>
+                    <span class="n">remaining</span><span class="o">=</span><span class="n">remaining</span><span class="o">-</span><span class="mi">1</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">stdin</span><span class="o">=</span><span class="n">stdin</span><span class="o">+</span><span class="n">r</span><span class="o">.</span><span class="n">content</span>
+
+            <span class="k">elif</span> <span class="n">r</span><span class="o">.</span><span class="n">recType</span><span class="o">==</span><span class="n">FCGI_DATA</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">content</span> <span class="o">==</span> <span class="s">&quot;&quot;</span><span class="p">:</span>
+                    <span class="n">remaining</span><span class="o">=</span><span class="n">remaining</span><span class="o">-</span><span class="mi">1</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="o">+</span><span class="n">r</span><span class="o">.</span><span class="n">content</span>
+        <span class="c"># end of while remaining:</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">inp</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdin</span>  <span class="o">=</span> <span class="n">StringIO</span><span class="p">(</span><span class="n">stdin</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">err</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span> <span class="o">=</span> <span class="n">StringIO</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">out</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span> <span class="o">=</span> <span class="n">StringIO</span><span class="p">()</span>
+        <span class="c">#self.data = StringIO(data)</span>
+
+    <span class="c">#def __del__(self): I really don&#39;t get what this is good for...</span>
+        <span class="c">#self.finish()</span>
+
+    <span class="k">def</span> <span class="nf">finish</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">haveFinished</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">haveFinished</span> <span class="o">=</span> <span class="mi">1</span>
+
+            <span class="bp">self</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">)</span>
+
+            <span class="n">r</span><span class="o">=</span><span class="n">record</span><span class="p">()</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">=</span> <span class="n">FCGI_STDERR</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">reqId</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">requestId</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">err</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+
+            <span class="n">chunker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">datachunker</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">chunker</span><span class="p">:</span>
+                <span class="n">r</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="n">chunk</span>
+                <span class="n">r</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">content</span><span class="o">=</span><span class="s">&quot;&quot;</span> <span class="p">;</span> <span class="n">r</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>      <span class="c"># Terminate stream</span>
+
+            <span class="n">r</span><span class="o">.</span><span class="n">recType</span> <span class="o">=</span> <span class="n">FCGI_STDOUT</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+
+            <span class="n">chunker</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">datachunker</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+
+            <span class="k">for</span> <span class="n">chunk</span> <span class="ow">in</span> <span class="n">chunker</span><span class="p">:</span>
+                <span class="n">r</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="n">chunk</span>
+                <span class="n">r</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">content</span><span class="o">=</span><span class="s">&quot;&quot;</span> <span class="p">;</span> <span class="n">r</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>      <span class="c"># Terminate stream</span>
+
+            <span class="n">r</span><span class="o">=</span><span class="n">record</span><span class="p">()</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">recType</span><span class="o">=</span><span class="n">FCGI_END_REQUEST</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">reqId</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">requestId</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">appStatus</span><span class="o">=</span><span class="n">status</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">protocolStatus</span><span class="o">=</span><span class="n">FCGI_REQUEST_COMPLETE</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">writeRecord</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">conn</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+        <span class="k">elif</span> <span class="ow">not</span> <span class="n">isFCGI</span><span class="p">():</span>   <span class="c"># for some reason cgi repeats again and again if we don&#39;t do this.</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">()</span>
+
+    <span class="k">def</span> <span class="nf">datachunker</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">):</span>
+        <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">        yield string in chunks for writing</span>
+<span class="sd">        &#39;&#39;&#39;</span>
+        <span class="n">c</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="n">cs</span> <span class="o">=</span> <span class="n">CHUNK_SIZE</span>
+        <span class="n">d</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="n">c</span><span class="p">:</span><span class="n">c</span> <span class="o">+</span> <span class="n">cs</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">d</span><span class="p">:</span>
+            <span class="n">c</span> <span class="o">+=</span> <span class="n">cs</span>
+            <span class="k">yield</span> <span class="n">d</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">StopIteration</span>
+
+
+<span class="k">def</span> <span class="nf">_startup</span><span class="p">():</span>
+    <span class="k">global</span> <span class="n">fcgi_init</span>
+    <span class="n">fcgi_init</span> <span class="o">=</span> <span class="mi">1</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">s</span><span class="o">=</span><span class="n">socket</span><span class="o">.</span><span class="n">fromfd</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">stdin</span><span class="o">.</span><span class="n">fileno</span><span class="p">(),</span> <span class="n">socket</span><span class="o">.</span><span class="n">AF_INET</span><span class="p">,</span>
+                        <span class="n">socket</span><span class="o">.</span><span class="n">SOCK_STREAM</span><span class="p">)</span>
+        <span class="n">s</span><span class="o">.</span><span class="n">getpeername</span><span class="p">()</span>
+    <span class="k">except</span> <span class="n">socket</span><span class="o">.</span><span class="n">error</span><span class="p">,</span> <span class="p">(</span><span class="n">err</span><span class="p">,</span> <span class="n">errmsg</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">err</span> <span class="o">!=</span> <span class="n">errno</span><span class="o">.</span><span class="n">ENOTCONN</span><span class="p">:</span>       <span class="c"># must be a non-fastCGI environment</span>
+            <span class="k">global</span> <span class="n">_isFCGI</span>
+            <span class="n">_isFCGI</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="k">return</span>
+
+    <span class="k">global</span> <span class="n">_sock</span>
+    <span class="n">_sock</span> <span class="o">=</span> <span class="n">s</span>
+
+
+<span class="c">#--------------------------------------------------------------------</span>
+<span class="c"># the code below is not part of the original fcgi.py module; it builds</span>
+<span class="c"># on the fcgi.py code to run wsgi applications.</span>
+
+<span class="c"># show full traceback if request originated from any of these ips</span>
+<span class="n">SHOW_TRACEBACK_IPS</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;127.0.0.1&#39;</span><span class="p">]</span>
+
+<span class="k">class</span> <span class="nc">FCGIHandler</span><span class="p">(</span><span class="n">BaseCGIHandler</span><span class="p">):</span>
+    <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">    handle a single request received through fcgi</span>
+<span class="sd">    &#39;&#39;&#39;</span>
+    <span class="n">wsgi_multithread</span> <span class="o">=</span> <span class="bp">False</span>    <span class="c"># the underlying fcgi module is not threaded</span>
+    <span class="n">wsgi_multiprocess</span> <span class="o">=</span> <span class="bp">True</span>    <span class="c"># might be wrong, depending on your config</span>
+    <span class="n">wsgi_run_once</span> <span class="o">=</span> <span class="bp">False</span>       <span class="c"># ... likewise</span>
+    <span class="n">origin_server</span> <span class="o">=</span> <span class="bp">False</span>       <span class="c"># We are not transmitting direct to client, so won&#39;t</span>
+                                <span class="c"># send http status line and protocol information</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="n">BaseCGIHandler</span><span class="o">.</span><span class="n">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">inp</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">out</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">err</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">env</span><span class="p">,</span> \
+                                      <span class="n">multithread</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">wsgi_multithread</span><span class="p">,</span> \
+                                      <span class="n">multiprocess</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">wsgi_multiprocess</span><span class="p">)</span>
+
+    <span class="c"># error handling. this is sent to the client by wsgiref.basehandler.</span>
+
+    <span class="k">def</span> <span class="nf">error_output</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">environ</span><span class="p">,</span> <span class="n">start_response</span><span class="p">):</span>
+        <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">        show traceback if we are so entitled.</span>
+<span class="sd">        &#39;&#39;&#39;</span>
+        <span class="n">start_response</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">error_status</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_headers</span><span class="p">[:],</span> <span class="n">sys</span><span class="o">.</span><span class="n">exc_info</span><span class="p">())</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;REMOTE_ADDR&#39;</span><span class="p">)</span> <span class="ow">in</span> <span class="n">SHOW_TRACEBACK_IPS</span><span class="p">:</span>
+            <span class="n">err</span> <span class="o">=</span> <span class="n">traceback</span><span class="o">.</span><span class="n">format_exc</span><span class="p">()</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">err</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_body</span>
+        <span class="k">return</span> <span class="p">[</span><span class="s">&#39;wsgi app execution error</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">,</span> <span class="s">&#39;-&#39;</span> <span class="o">*</span> <span class="mi">24</span><span class="p">,</span> <span class="s">&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">,</span> <span class="n">err</span><span class="p">]</span>
+
+
+    <span class="k">def</span> <span class="nf">run</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">application</span><span class="p">):</span>
+        <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">        Invoke the application</span>
+<span class="sd">        &#39;&#39;&#39;</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">setup_environ</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">result</span> <span class="o">=</span> <span class="n">application</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">environ</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">start_response</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">finish_response</span><span class="p">()</span>
+
+
+<span class="k">def</span> <span class="nf">serve_wsgi</span><span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">handlerClass</span><span class="o">=</span><span class="n">FCGIHandler</span><span class="p">):</span>
+    <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">    run (wsgi) app on each incoming FCGI request.</span>
+<span class="sd">    &#39;&#39;&#39;</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>
+        <span class="n">req</span> <span class="o">=</span> <span class="n">FCGI</span><span class="p">()</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">handlerClass</span><span class="p">(</span><span class="n">req</span><span class="p">)</span>
+        <span class="n">h</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+        <span class="n">req</span><span class="o">.</span><span class="n">finish</span><span class="p">()</span>
+        <span class="k">del</span> <span class="n">req</span>
+
+<span class="c">#------------------------------------------------</span>
+<span class="c"># test the thing...</span>
+<span class="k">def</span> <span class="nf">list_environment</span><span class="p">(</span><span class="n">environ</span><span class="p">,</span> <span class="n">start_response</span><span class="p">):</span>
+    <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">    Simple WSGI test application - just display the wsgi environment.</span>
+<span class="sd">    Kinda useful, too for debugging.</span>
+<span class="sd">    &#39;&#39;&#39;</span>
+    <span class="n">status</span> <span class="o">=</span> <span class="s">&#39;200 OK&#39;</span>
+    <span class="n">response_headers</span> <span class="o">=</span> <span class="p">[(</span><span class="s">&#39;Content-type&#39;</span><span class="p">,</span><span class="s">&#39;text/plain&#39;</span><span class="p">)]</span>
+    <span class="n">start_response</span><span class="p">(</span><span class="n">status</span><span class="p">,</span> <span class="n">response_headers</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;FcgiWsgiAdapter test output (just a listing of the WSGI environment)</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">]</span>
+    <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&#39;-&#39;</span> <span class="o">*</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>  <span class="o">+</span> <span class="s">&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">k</span><span class="p">,</span><span class="n">v</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">environ</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">k</span><span class="o">.</span><span class="n">ljust</span><span class="p">(</span><span class="mi">25</span><span class="p">),</span> <span class="s">&#39;: &#39;</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="s">&#39;</span><span class="se">\n</span><span class="s">&#39;</span><span class="p">])</span>
+
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span> <span class="nf">test</span><span class="p">():</span>
+    <span class="sd">&#39;&#39;&#39;</span>
+<span class="sd">    to run this, import and run in an actual cgi or fcgi script</span>
+<span class="sd">    &#39;&#39;&#39;</span>
+    <span class="n">serve_wsgi</span><span class="p">(</span><span class="n">list_environment</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1773" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/dvd/">dvd</a> (on March 30, 2009):</dt>
+          <dd class="px-2 pt-2"><p>The datachunker method emit only one chunk, I think it should be something like this:</p>
+<pre><code>def datachunker(self, data):
+    '''
+    yield string in chunks for writing
+    '''
+    c = 0
+    cs = CHUNK_SIZE
+    d = data[c:c + cs]
+    while d:
+        yield d
+        c += cs
+        d = data[c:c + cs]
+</code></pre>
+          <p class="px-2"><a href="#c1773">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

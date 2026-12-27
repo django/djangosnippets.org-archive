@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2692</title>
+<pre>/*
+ * Jquery UI city selector widget.
+ *
+ * Depends on:
+ * 	jquery.core.js v1.7
+ *	jquery.ui.core.js v1.8
+ *	jquery.ui.widget.js v1.8
+ *
+ * You can grab the rest of the code at https://bitbucket.org/JustDelight/city_selector
+ */
+
+(function($) {
+	&quot;use strict&quot;;
+
+	var META = {
+			RES: {
+				COUNTRIES	: &#x27;countries&#x27;,
+				REGIONS		: &#x27;regions&#x27;,
+				CITIES		: &#x27;cities&#x27;
+			}
+		},
+
+	CachItem = {
+		store: function (data) {
+			if (!this.isNotEmpty()) {
+				this.data = data
+				Object.freeze(this)
+			}
+		},
+
+		isNotEmpty: function () {
+			return Object.isFrozen(this)
+		}
+	},
+
+	AbstractLoader = {
+		cache: {},
+		queues: {},
+
+		_getNestedItem: function (obj, descriptor) {
+			var nested = obj;
+
+			descriptor.forEach(function (item) {
+				if (!(item in nested)) {
+					nested[item] = {}
+				}
+				nested = nested[item]
+			})
+
+			return nested
+		},
+
+		_getQueue: function (descriptor) {
+			var last = descriptor.pop(),
+				nested = this._getNestedItem(this.queues, descriptor);
+
+			if (!(nested[last] instanceof Array)) {
+				nested[last] = []
+			}
+
+			return nested[last]
+		},
+
+		getCacheItem: function (descriptor) {
+			var item = this._getNestedItem(this.cache, descriptor);
+			if (item.__proto__ != CachItem) {
+				item.__proto__ = CachItem;
+			}
+			return item;
+		},
+
+		_getData: function (descriptor, callback, path_item) {
+			var res, queue,
+				cache_item = this.getCacheItem(descriptor);
+
+			if (cache_item.isNotEmpty()) {
+				callback.call(null, cache_item.data)
+			} else {
+				queue = this._getQueue(descriptor)
+
+				if (queue.push(callback) == 1) {
+					$.ajax({
+						context: this,
+						url: this.CONFIG.base_url + path_item,
+						dataType: &#x27;json&#x27;,
+						success: function (data, status, xhr) {
+							var callback;
+
+							while (callback = queue.pop()) {
+								callback.call(null, data)
+							}
+							cache_item.store(data)
+						},
+						error: function (e) {
+							console.error(e)
+						}
+					})
+				}
+			}
+		},
+	},
+
+	GeoItemsLoader = {
+		CONFIG: {
+			base_url: &#x27;/some_path/&#x27;
+		},
+
+		__proto__: AbstractLoader,
+
+		load: function (resource_description, callback) {
+			this._getData(resource_description, callback, resource_description.join(&#x27;/&#x27;) + &#x27;/&#x27;)
+		}
+
+	};
+
+	$.widget(&quot;ui.city_selector&quot;, {
+		options : {
+			position: &#x27;bottom&#x27;,
+			base_url: &#x27;/select/&#x27;,
+			locale: &#x27;ru&#x27;
+		},
+
+		strings_pack: {
+			&#x27;ru&#x27;: {
+				city: &#x27;Город&#x27;,
+				region: &#x27;Регион&#x27;,
+				country: &#x27;Страна&#x27;,
+				prompt: &#x27;выберите город&#x27;
+			},
+
+			&#x27;en&#x27;: {
+				city: &#x27;City&#x27;,
+				region: &#x27;Region&#x27;,
+				country: &#x27;Country&#x27;,
+				prompt: &#x27;select the city&#x27;
+			}
+		},
+
+		_create: function () {
+			this._setLocale(this.options.locale)
+			GeoItemsLoader.CONFIG.base_url = this.options.base_url
+			this._buildWidget()
+
+			if (&#x27;data&#x27; in this.options) {
+				this.options.data.forEach(function (item) {
+					GeoItemsLoader.getCacheItem(item[0]).store(item[1])
+				})
+			}
+
+			if (&#x27;initial&#x27; in this.options) {
+				this._loadInitialData(&#x27;data&#x27; in this.options)
+			}
+
+			this._loadCountires()
+
+			this._kbdHideHandler = this._handleDocMouseDown.bind(this)
+			this._mouseHideHandler = this._handleDocKeyPress.bind(this)
+		},
+
+		destroy: function () {
+			//TODO: implement it!
+		},
+
+		_setOption: function(option, value) {
+			if (option == &#x27;locale&#x27;) {
+				this._setLocale(value)
+			} else if ((option == &#x27;position&#x27;) &amp;&amp; ((value != &#x27;top&#x27;) || (value != &#x27;bottom&#x27;))) {
+				throw &#x27;unsupported postion&#x27;
+			}
+			this.options[option] = value
+		},
+
+		_: function(name) {
+			return this._localeStrings[name]
+		},
+
+		_setLocale: function(locale) {
+			if (!(locale in this.strings_pack)) {
+				throw &#x27;Unsupported locale: &#x27; + locale
+			} else {
+				this._localeStrings = this.strings_pack[locale]
+			}
+		},
+
+		_loadInitialData: function () {
+			var res, value;
+
+			for (res in this.options[&#x27;initial&#x27;]) {
+				value = this.options[&#x27;initial&#x27;][res]
+				$(this).bind(res, (function (res, value, e) {
+					$(this).unbind(e)
+					this._setSelectedValue(res, value)
+				}).bind(this, res, value))
+			}
+		},
+
+		_buildWidget: function () {
+			var title  = this.element.attr(&#x27;value&#x27;) ? this.element.attr(&#x27;value&#x27;) : this._(&#x27;prompt&#x27;),
+				value, name, id, comp_style,
+				show_handler = (function () {
+					this._root.is(&quot;:visible&quot;) ? this.hide() : this.show()
+				}).bind(this),
+				country_change_handler = this._loadRegions.bind(this),
+				region_change_handler = this._loadCities.bind(this);
+
+
+			this.anchor = $(&#x27;&lt;a href=&quot;#&quot; class=&quot;ui-city_celector&quot;&gt;&#x27; + title + &#x27;&lt;/a&gt;&#x27;);
+			this.element.after(this.anchor)
+			this.element.hide()
+			this.anchor.click(show_handler)
+			this.anchor.addClass(this.options.position == &#x27;top&#x27; ? &#x27;bottom&#x27; : &#x27;top&#x27;)
+
+			this._root = $(&#x27;&lt;div&gt;&lt;/div&gt;&#x27;).addClass(&quot;ui-widget ui-widget-content ui-city_celector&quot;).appendTo($(document.body)).hide()
+
+			this._selects = {}
+			this._selects[META.RES.COUNTRIES] = $(&#x27;&lt;select/&gt;&#x27;).attr(&#x27;name&#x27;, &#x27;country&#x27;).appendTo(this._root)
+			this._selects[META.RES.REGIONS] = $(&#x27;&lt;select/&gt;&#x27;).attr(&#x27;name&#x27;, &#x27;region&#x27;).appendTo(this._root).hide()
+			this._selects[META.RES.CITIES] = $(&#x27;&lt;select/&gt;&#x27;).attr(&#x27;name&#x27;, &#x27;city&#x27;).appendTo(this._root).hide()
+
+			this._selects[META.RES.COUNTRIES].change(function (e) {
+				country_change_handler($(this).attr(&#x27;value&#x27;))
+			})
+
+			this._selects[META.RES.REGIONS].change(function (e) {
+				region_change_handler($(this).attr(&#x27;value&#x27;))
+			})
+
+			this._selects[META.RES.CITIES].change(this._setValue.bind(this))
+		},
+
+		show: function () {
+			var root_element = this._root, root_style = {
+					left:	this.anchor.offset().left
+				};
+
+			switch (this.options.position) {
+				case &#x27;bottom&#x27;:
+					root_style.top = parseInt(this.anchor.offset().top) - 1
+					root_style.paddingTop = this.anchor.outerHeight()
+				break;
+
+				case &#x27;top&#x27;:
+					root_style.bottom = parseInt($(document).height() - this.anchor.offset().top - this.anchor.outerHeight())
+					root_style.paddingBottom = this.anchor.outerHeight()
+			}
+
+			root_element.css(root_style)
+
+			window.setTimeout(function () {
+				root_element.show()
+				root_element.focus()
+			}, 0)
+
+			$(document).bind(&#x27;mousedown&#x27;, this._kbdHideHandler)
+			$(document).bind(&#x27;keypress&#x27;, this._mouseHideHandler)
+
+			this.anchor &amp;&amp; this.anchor.toggleClass(&#x27;ui-state-active&#x27;)
+
+			return false;
+		},
+
+		_handleDocMouseDown: function (e) {
+			//TODO: try to simplify hiding
+			if (!($(e.target).closest(&#x27;.ui-city_celector&#x27;).is(this._root) || $(e.target).is(this.anchor))) {
+				this.hide()
+			}
+		},
+
+		_handleDocKeyPress: function (e) {
+			if (e.keyCode == 27) {
+				this.hide()
+			}
+		},
+
+		hide: function () {
+			$(document).unbind(&#x27;mousedown&#x27;, this._kbdHideHandler)
+			$(document).unbind(&#x27;keypress&#x27;, this._mouseHideHandl)
+			this.anchor.toggleClass(&#x27;ui-state-active&#x27;)
+			this._root.hide()
+		},
+
+		_generateOptionTag: function (title, value) {
+			return $(&#x27;&lt;option/&gt;&#x27;).text(title).attr(&#x27;value&#x27;, value)
+		},
+
+		_fillSelect: function (kind, value_field, title, options) {
+			var select = this._selects[kind];
+
+			select.children().detach()
+
+			for(var i = options.length - 1; i &gt;= 0; i--) {
+				this._generateOptionTag(options[i].name, options[i][value_field]).prependTo(select)
+			}
+
+			if (title !== null) {
+				this._generateOptionTag(title, 0).prependTo(select)
+			}
+
+			select.show()
+			select.children(&#x27;:first-child&#x27;).attr(&#x27;selected&#x27;, true)
+			$(this).trigger(kind)
+		},
+
+		_lockSelect: function (kind) {
+			var select = this._selects[kind];
+
+			select.children().detach()
+			select.hide()
+		},
+
+		_setSelectedValue: function (kind, value, silently) {
+			var select = this._selects[kind];
+
+			$(&#x27;option[value=&#x27; + value + &#x27;]&#x27;, select).attr(&#x27;selected&#x27;, true)
+			!silently &amp;&amp; select.change()
+		},
+
+		_loadCountires: function () {
+			GeoItemsLoader.load([META.RES.COUNTRIES], this._fillSelect.bind(this, META.RES.COUNTRIES, &#x27;code&#x27;, padString(this._(&#x27;country&#x27;), 50, &#x27;-&#x27;)))
+		},
+
+		_loadRegions: function (country_code) {
+			this._lockSelect(META.RES.CITIES)
+			if (country_code != 0) {
+				GeoItemsLoader.load([META.RES.REGIONS, country_code], this._fillSelect.bind(this, META.RES.REGIONS, &#x27;id&#x27;, padString(this._(&#x27;region&#x27;), 50, &#x27;-&#x27;)))
+			} else {
+				this._lockSelect(META.RES.REGIONS)
+			}
+		},
+
+		_loadCities: function (region_id) {
+			if (region_id != 0) {
+				GeoItemsLoader.load([META.RES.CITIES, region_id], this._fillSelect.bind(this, META.RES.CITIES, &#x27;id&#x27;, padString(this._(&#x27;city&#x27;), 50, &#x27;-&#x27;)))
+			} else {
+				this._lockSelect(META.RES.CITIES)
+			}
+		},
+
+		_setValue: function (e) {
+			var select = this._selects[META.RES.CITIES],
+				value = select.attr(&#x27;value&#x27;), city_name = $(&#x27;option[value=&#x27; + value + &#x27;]&#x27;, select).text();
+
+			if (value != 0) {
+				this.element.attr(&#x27;value&#x27;, city_name)
+				this.anchor.text(city_name)
+			}
+		}
+	});
+
+	function padString(str, len, spacer) {
+		var pad_len = (len - str.length) / 2, res = [];
+		spacer = spacer || &#x27; &#x27;
+
+		for (var i = Math.ceil(pad_len); i &gt;=0; i--) {
+			res.push(spacer)
+		}
+		res.push(str)
+		for (var i = Math.floor(pad_len); i &gt;=0; i--) {
+			res.push(spacer)
+		}
+
+		return res.join(&#x27;&#x27;)
+	}
+})(jQuery);
+</pre>

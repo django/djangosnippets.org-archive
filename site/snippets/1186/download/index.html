@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1186</title>
+<pre># mako_django unit test integration.  To Install, 
+# put this file somewhere in your python path, 
+# and put the string
+#  TEST_RUNNER=&lt;python path to this file&gt;
+# in your settings.py file in your site. For example,
+# if you install it at site-packages/mako_django/test_integration.py, 
+# this would go in settings.py:
+# TEST_RUNNER=&quot;mako_django.test_integration.run_mako_tests&quot;
+
+#**** This is ALPHA code (at best). ******
+
+# Written by Erik Lee 
+
+# You have my permission to do anything you want with it, except that
+# you may not assume it is correct!
+
+from django.test.utils import setup_test_environment, teardown_test_environment
+from django.test.simple import run_tests
+from mako.template import Template
+from django.template.context import Context
+from django.test import signals
+
+def instrumented_test_render(self,**context):
+    &quot;&quot;&quot;
+    This function calls the template&#x27;s render function with the given
+    rendering context, and then sends the template_rendered signal
+    with the context and the template being rendered in order to
+    integrate more fully with django&#x27;s unit test system.
+    &quot;&quot;&quot;
+    self.pretest_render(**context)
+    signals.template_rendered.send(sender=self, template=self, context=Context(context))
+
+
+def setup():
+    &quot;&quot;&quot; 
+    This function simply hijacks the mako template renderer&#x27;s render
+    function with a simple wrapper (instrumented_test_render) taht
+    will trigger the template_rendered signal after rendering the
+    template.  After the tests are run (using the default test runner
+    provided in the django distribution, it restores the rendering
+    function to its original state.  During the tests, the original
+    function can be accessed through the name &quot;pretest_render&quot;
+    &quot;&quot;&quot;
+    Template.pretest_render = Template.render
+    Template.render = instrumented_test_render
+
+def finish():
+    &quot;&quot;&quot;
+    Restore the template renderer function to its original value
+    &quot;&quot;&quot;
+    Template.render = Template.pretest_render    
+
+
+def run_mako_tests(test_labels, verbosity, interactive):
+    &quot;&quot;&quot;
+    Emulate the behavior of the django.test.simple.run_tests function
+    &quot;&quot;&quot;
+
+    setup()
+    result = run_tests(test_labels, verbosity, interactive)
+    finish()
+    return result
+</pre>

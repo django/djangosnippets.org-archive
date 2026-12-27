@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 450</title>
+<pre>import os
+from django.core.management.base import NoArgsCommand
+from optparse import make_option
+
+class Command(NoArgsCommand):
+    option_list = NoArgsCommand.option_list + (
+        make_option(&#x27;--plain&#x27;, action=&#x27;store_true&#x27;, dest=&#x27;plain&#x27;,
+            help=&#x27;Tells Django to use plain Python, not PyCrust.&#x27;),
+    )
+    help = &quot;Runs a Python interactive interpreter. Tries to use PyCrust, if it&#x27;s available.&quot;
+
+    requires_model_validation = False
+
+    def handle_noargs(self, **options):
+        # XXX: (Temporary) workaround for ticket #1796: force early loading of all
+        # models from installed apps.
+        from django.db.models.loading import get_models
+        loaded_models = get_models()
+
+        use_plain = options.get(&#x27;plain&#x27;, False)
+
+        try:
+            if use_plain:
+                # Don&#x27;t bother loading PyCrust, because the user wants plain Python.
+                raise ImportError
+            from wx.py.PyCrust import main
+            main()
+        except ImportError:
+            import code
+            # Set up a dictionary to serve as the environment for the shell, so
+            # that tab completion works on objects that are imported at runtime.
+            # See ticket 5082.
+            imported_objects = {}
+            try: # Try activating rlcompleter, because it&#x27;s handy.
+                import readline
+            except ImportError:
+                pass
+            else:
+                # We don&#x27;t have to wrap the following import in a &#x27;try&#x27;, because
+                # we already know &#x27;readline&#x27; was imported successfully.
+                import rlcompleter
+                readline.set_completer(rlcompleter.Completer(imported_objects).complete)
+                readline.parse_and_bind(&quot;tab:complete&quot;)
+
+            # We want to honor both $PYTHONSTARTUP and .pythonrc.py, so follow system
+            # conventions and get $PYTHONSTARTUP first then import user.
+            if not use_plain: 
+                pythonrc = os.environ.get(&quot;PYTHONSTARTUP&quot;) 
+                if pythonrc and os.path.isfile(pythonrc): 
+                    try: 
+                        execfile(pythonrc) 
+                    except NameError: 
+                        pass
+                # This will import .pythonrc.py as a side-effect
+                import user
+            code.interact(local=imported_objects)</pre>

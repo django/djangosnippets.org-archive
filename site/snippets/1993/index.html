@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Email queue in DB</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Email queue in DB</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Email queue in DB</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/fish2000/">fish2000</a></dd>
+    <dt>Posted:</dt>
+    <dd>April 19, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/django/">django</a> <a href="/tags/python/">python</a> <a href="/tags/email/">email</a> <a href="/tags/mail/">mail</a> <a href="/tags/database/">database</a> <a href="/tags/queue/">queue</a> <a href="/tags/asynchronous/">asynchronous</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1993/download.txt" download="1993.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1993/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This is what I use to send simple status emails from my sites. Instead of a django.core.mail.send_mail call, which can take an irrritatingly, nondeterministically long time to return (regardless of error state), you can stow the emails in the database and rely on a separate interpreter process send them off (using a per-minute cron job or what have you). You then also have a record of everything you've sent via email from your code without having to configure your outbound SMTP server to store them or anything like that.</p>
+<p>Usage notes are in the docstring; share and enjoy.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193</pre></div></td><td class="code"><div class="highlight"><pre><span class="c">###################################### YOUR_SITE.YOUR_APP.models.py ######################################</span>
+
+<span class="kn">from</span> <span class="nn">django.core.mail</span> <span class="kn">import</span> <span class="n">send_mail</span>
+<span class="kn">import</span> <span class="nn">smtplib</span>
+
+<span class="k">class</span> <span class="nc">QueuedEmail</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">	DATABASE EMAIL QUEUE --</span>
+<span class="sd">	QueuedEmail stashes your sites&#39; messages in a table, so you don&#39;t have to wait on</span>
+<span class="sd">	synchronous calls to django.core.mail.send_mail. Mail stays in the database after</span>
+<span class="sd">	sending for as long as you leave them there, which provides a paper trail and</span>
+<span class="sd">	a basis for analytics. I wrote it for use with an invitation-only site, where</span>
+<span class="sd">	the flushqueuedemail.py script is run with a cron job.</span>
+<span class="sd">	</span>
+<span class="sd">	USAGE EXAMPLE --</span>
+<span class="sd">	This simple bit here will queue a new message from within any python code:</span>
+<span class="sd">	</span>
+<span class="sd">	def some_view_function(request):</span>
+<span class="sd">		(...)</span>
+<span class="sd">		invitation = FSQueuedEmail(</span>
+<span class="sd">			toaddress=invite.sentto,</span>
+<span class="sd">			subject=&quot;Welcome&quot;,</span>
+<span class="sd">			body=u&#39;&#39;&#39;</span>
+<span class="sd">			Hello,</span>
+<span class="sd">		</span>
+<span class="sd">			Welcome to the site, %s. Your username is %s.</span>
+<span class="sd">		</span>
+<span class="sd">			Regards,</span>
+<span class="sd">			The Management</span>
+<span class="sd">			&#39;&#39;&#39; % (</span>
+<span class="sd">				request.user.get_full_name(),</span>
+<span class="sd">				request.user.username,</span>
+<span class="sd">			)</span>
+<span class="sd">		)</span>
+<span class="sd">		invitation.save()</span>
+<span class="sd">		(...)</span>
+<span class="sd">	</span>
+<span class="sd">	You can pass either an instance of django.contrib.auth.models.User in the &#39;to&#39; param, or use</span>
+<span class="sd">	a string with an email address in it with &#39;toaddress&#39;. One can easily integrate templating,</span>
+<span class="sd">	or compose emails programmatically, or embed the email text for quick development and testing.</span>
+<span class="sd">	</span>
+<span class="sd">	Add this model to your site, and flush the queue with the attached command-line tool (or write your</span>
+<span class="sd">	own, it&#39;s like one query and one loop, and hey it could be smaller.)</span>
+<span class="sd">	</span>
+<span class="sd">	Enjoy!</span>
+<span class="sd">	</span>
+<span class="sd">	-fish2000</span>
+<span class="sd">	</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="k">class</span> <span class="nc">Meta</span><span class="p">:</span>
+		<span class="n">abstract</span> <span class="o">=</span> <span class="bp">False</span>
+		<span class="n">verbose_name</span> <span class="o">=</span> <span class="s">&quot;queued email message&quot;</span>
+		<span class="n">verbose_name_plural</span> <span class="o">=</span> <span class="s">&quot;queued email messages&quot;</span>
+	<span class="n">status</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">IntegerField</span><span class="p">(</span><span class="n">verbose_name</span><span class="o">=</span><span class="s">&quot;Status&quot;</span><span class="p">,</span>
+		<span class="n">editable</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">null</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+		<span class="n">choices</span><span class="o">=</span><span class="p">(</span>
+			<span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="s">&#39;SMTP Fail&#39;</span><span class="p">),</span>
+			<span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s">&#39;Queued&#39;</span><span class="p">),</span>
+			<span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="s">&#39;Sent OK&#39;</span><span class="p">),</span>
+			<span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="s">&#39;Unexpected Error&#39;</span><span class="p">),</span>
+		<span class="p">))</span>
+	<span class="n">createdate</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">DateTimeField</span><span class="p">(</span><span class="s">&#39;Created on&#39;</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+	<span class="n">modifydate</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">DateTimeField</span><span class="p">(</span><span class="s">&#39;Last modified on&#39;</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">editable</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+	<span class="n">senddate</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">DateTimeField</span><span class="p">(</span><span class="s">&#39;Send after&#39;</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">editable</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+	<span class="n">subject</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">verbose_name</span><span class="o">=</span><span class="s">&quot;Subject&quot;</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="s">&quot;&quot;</span><span class="p">,</span>
+		<span class="n">unique</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
+	<span class="n">body</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">TextField</span><span class="p">(</span><span class="n">verbose_name</span><span class="o">=</span><span class="s">&quot;Body&quot;</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="s">&quot;&quot;</span><span class="p">,</span>
+		<span class="n">unique</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+	<span class="n">to</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">(</span><span class="n">User</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span>
+		<span class="n">unique</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">null</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">verbose_name</span><span class="o">=</span><span class="s">&quot;To (User)&quot;</span><span class="p">)</span>
+	<span class="n">toaddress</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">EmailField</span><span class="p">(</span><span class="n">verbose_name</span><span class="o">=</span><span class="s">&quot;To (Additional address or addresses)&quot;</span><span class="p">,</span>
+		<span class="n">default</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span>
+		<span class="n">unique</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span>
+		<span class="n">blank</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">null</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span>
+		<span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
+	<span class="k">def</span> <span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">force_insert</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">force_update</span><span class="o">=</span><span class="bp">False</span><span class="p">):</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">modifydate</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+		<span class="nb">super</span><span class="p">(</span><span class="n">QueuedEmail</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">force_insert</span><span class="p">,</span> <span class="n">force_update</span><span class="p">)</span>
+	<span class="k">def</span> <span class="nf">sendit</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+		<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">senddate</span> <span class="o">&lt;</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">():</span>
+			<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">body</span><span class="p">:</span>
+				<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">toaddress</span><span class="p">:</span>
+					<span class="k">try</span><span class="p">:</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">send_mail</span><span class="p">(</span>
+							<span class="c"># one can insert [sitename] or somesuch </span>
+							<span class="c"># at the start of the subject here</span>
+							<span class="s">&quot;</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">,</span>
+							<span class="bp">self</span><span class="o">.</span><span class="n">body</span><span class="p">,</span>
+							<span class="n">settings</span><span class="o">.</span><span class="n">EMAIL_HOST_USER</span><span class="p">,</span>
+							<span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">toaddress</span><span class="p">]</span>
+						<span class="p">)</span>
+					<span class="k">except</span> <span class="n">smtplib</span><span class="o">.</span><span class="n">SMTPException</span><span class="p">:</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+					<span class="k">else</span><span class="p">:</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+				<span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">to</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">to</span><span class="o">.</span><span class="n">email</span><span class="p">:</span>
+					<span class="k">try</span><span class="p">:</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">send_mail</span><span class="p">(</span>
+							<span class="s">&quot;</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">subject</span><span class="p">,</span> 
+							<span class="bp">self</span><span class="o">.</span><span class="n">body</span><span class="p">,</span>
+							<span class="n">settings</span><span class="o">.</span><span class="n">EMAIL_HOST_USER</span><span class="p">,</span>
+							<span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">to</span><span class="o">.</span><span class="n">email</span><span class="p">]</span>
+						<span class="p">)</span>
+					<span class="k">except</span> <span class="n">smtplib</span><span class="o">.</span><span class="n">SMTPException</span><span class="p">:</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+					<span class="k">else</span><span class="p">:</span>
+						<span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+		<span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span>
+
+
+<span class="c">###################################### flushqueuedemail.py ######################################</span>
+
+<span class="c">#!/usr/bin/env python</span>
+<span class="c"># encoding: utf-8</span>
+
+<span class="kn">import</span> <span class="nn">sys</span><span class="o">,</span> <span class="nn">os</span><span class="o">,</span> <span class="nn">getopt</span>
+<span class="kn">from</span> <span class="nn">django.core.management</span> <span class="kn">import</span> <span class="n">setup_environ</span>
+<span class="kn">import</span> <span class="nn">settings</span>
+<span class="n">setup_environ</span><span class="p">(</span><span class="n">settings</span><span class="p">)</span>
+
+<span class="kn">from</span> <span class="nn">django.db.models</span> <span class="kn">import</span> <span class="n">Q</span>
+<span class="kn">from</span> <span class="nn">YOUR_SITE.models</span> <span class="kn">import</span> <span class="n">QueuedEmail</span>
+
+<span class="k">class</span> <span class="nc">Usage</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+	<span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">msg</span> <span class="o">=</span> <span class="n">msg</span>
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">(</span><span class="n">argv</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+	<span class="k">if</span> <span class="n">argv</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+		<span class="n">argv</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span>
+	<span class="k">try</span><span class="p">:</span>
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">opts</span><span class="p">,</span> <span class="n">args</span> <span class="o">=</span> <span class="n">getopt</span><span class="o">.</span><span class="n">getopt</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="s">&quot;hv&quot;</span><span class="p">,</span> <span class="p">[</span><span class="s">&quot;help&quot;</span><span class="p">,</span> <span class="s">&quot;verbose&quot;</span><span class="p">])</span>
+		<span class="k">except</span> <span class="n">getopt</span><span class="o">.</span><span class="n">error</span><span class="p">,</span> <span class="n">msg</span><span class="p">:</span>
+			<span class="k">raise</span> <span class="n">Usage</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+		<span class="k">for</span> <span class="n">option</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">opts</span><span class="p">:</span>
+			<span class="k">if</span> <span class="n">option</span> <span class="ow">in</span> <span class="p">(</span><span class="s">&quot;-v&quot;</span><span class="p">,</span> <span class="s">&quot;--verbose&quot;</span><span class="p">):</span>
+				<span class="n">verbose</span> <span class="o">=</span> <span class="bp">True</span>
+			<span class="k">if</span> <span class="n">option</span> <span class="ow">in</span> <span class="p">(</span><span class="s">&quot;-h&quot;</span><span class="p">,</span> <span class="s">&quot;--help&quot;</span><span class="p">):</span>
+				<span class="k">raise</span> <span class="n">Usage</span><span class="p">(</span><span class="s">&quot;QueuedEmail queue flush tool. Use -v for verbose.&quot;</span><span class="p">)</span>
+	<span class="k">except</span> <span class="n">Usage</span><span class="p">,</span> <span class="n">err</span><span class="p">:</span>
+		<span class="k">print</span> <span class="o">&gt;&gt;</span> <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;/&quot;</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="s">&quot;: &quot;</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">err</span><span class="o">.</span><span class="n">msg</span><span class="p">)</span>
+		<span class="k">print</span> <span class="o">&gt;&gt;</span> <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span> <span class="s">&quot;</span><span class="se">\t</span><span class="s"> for help use --help&quot;</span>
+		<span class="k">return</span> <span class="mi">2</span>
+	
+	<span class="n">mailqueue</span> <span class="o">=</span> <span class="n">FSQueuedEmail</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span>
+		<span class="n">Q</span><span class="p">(</span><span class="n">status</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">to__isnull</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">toaddress__isnull</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">Q</span><span class="p">(</span><span class="n">subject__isnull</span><span class="o">=</span><span class="bp">False</span><span class="p">))</span>
+	<span class="p">)</span>
+	
+	<span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+		<span class="k">print</span> <span class="s">&quot;###</span><span class="se">\t</span><span class="s"> Mail queue contains </span><span class="si">%s</span><span class="s"> items to be sent.</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">mailqueue</span><span class="p">)</span>
+	
+	<span class="k">for</span> <span class="n">qm</span> <span class="ow">in</span> <span class="n">mailqueue</span><span class="p">:</span>
+		<span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+			<span class="k">print</span> <span class="s">&quot;###</span><span class="se">\t</span><span class="s"> Sending message...&quot;</span>
+			<span class="k">print</span> <span class="s">&quot;---</span><span class="se">\t</span><span class="s"> TO:</span><span class="se">\t\t\t</span><span class="s"> </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">qm</span><span class="o">.</span><span class="n">to</span>
+			<span class="k">print</span> <span class="s">&quot;---</span><span class="se">\t</span><span class="s"> TOADDRESS:</span><span class="se">\t\t</span><span class="s"> </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">qm</span><span class="o">.</span><span class="n">toaddress</span>
+			<span class="k">print</span> <span class="s">&quot;---</span><span class="se">\t</span><span class="s"> SUBJECT:</span><span class="se">\t\t</span><span class="s"> </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">qm</span><span class="o">.</span><span class="n">subject</span>
+		
+		<span class="c"># output will be 1 if sending was successful</span>
+		<span class="c"># messages will be saved to the DB with the</span>
+		<span class="c"># same number for their status.</span>
+		<span class="k">if</span> <span class="n">qm</span><span class="o">.</span><span class="n">sendit</span><span class="p">()</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+			<span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+				<span class="k">print</span> <span class="s">&quot;---</span><span class="se">\t</span><span class="s"> Mail sent OK</span><span class="se">\n</span><span class="s">&quot;</span>
+			<span class="k">else</span><span class="p">:</span>
+				<span class="k">print</span> <span class="s">&quot;###</span><span class="se">\t</span><span class="s"> MAIL FAIL</span><span class="se">\n</span><span class="s">&quot;</span>
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="s">&quot;__main__&quot;</span><span class="p">:</span>
+	<span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2533" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/phxx/">phxx</a> (on April 20, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Nice script but I think there is already a reusable app for this purpose. Search for django-mailer which handles the same usecase.</p>
+          <p class="px-2"><a href="#c2533">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

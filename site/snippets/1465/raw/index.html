@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1465</title>
+<pre>&quot;&quot;&quot;Debugging queries in django for Django.&quot;&quot;&quot;
+
+from django.conf import settings
+from django.db import connection
+
+def coroutine(func):
+    def start(*args, **kwargs):
+        cr = func(*args, **kwargs)
+        cr.next()
+        return cr
+    return start
+
+@coroutine
+def QueryPrinter():
+    &quot;&quot;&quot;Initialize a query printer coroutine.
+    
+    Example use:
+    &gt;&gt;&gt; query_printer = QueryPrinter()
+    &gt;&gt;&gt; offset = len(conntection.queries)
+    &gt;&gt;&gt; # do some stuff that creates SQL queries
+    &gt;&gt;&gt; query_printer.send(offset)
+    
+    Now it would print the queries if this example had some. Example Output
+    looks like:
+    
+    2 QUERIES AT OFFSET 556
+    Time/s | SQL
+    00.006 | &#x27;SELECT ...&#x27;
+    00.006 | &#x27;INSERT INTO ...&#x27;
+    &quot;&quot;&quot;
+    connection.queries = []
+    settings.DEBUG = True
+    offset = 0
+    
+    while True:
+        diff = len(connection.queries) - offset
+        
+        if diff:
+            print diff, &quot;QUERIES AT OFFSET&quot;, offset
+            print &quot;Time/s | SQL&quot;
+            
+            for query in connection.queries[offset:]:
+                print &quot;%06.3f | &#x27;%s&#x27;&quot; % (float(query[&#x27;time&#x27;]), query[&#x27;sql&#x27;])
+        offset = (yield)
+</pre>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 458</title>
+<pre>#!/usr/bin/python
+import sys, os
+import datetime
+from django.core.management import setup_environ
+import settings 
+project_directory = setup_environ(settings)
+project_name = os.path.basename(project_directory)
+os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = &quot;%s.settings&quot; % project_name
+from django.db import models
+
+def textform_for_model(model_name):
+    app,mdl = model_name.split(&#x27;.&#x27;)
+    model = models.get_model(app,mdl)
+    opts = model._meta
+    field_list = []
+    for f in opts.fields + opts.many_to_many:
+        if not f.editable:
+            continue
+        formfield = f.formfield()
+        if formfield:
+            kw=[]
+            for a in  [&#x27;queryset&#x27;,&#x27;maxlength&#x27;,&#x27;label&#x27;,&#x27;initial&#x27;,&#x27;help_text&#x27;,&#x27;required&#x27;]:
+                if hasattr(formfield,a):
+                    attr = getattr(formfield,a)
+                    if attr in [True,False,None]:
+                        kw.append(&quot;%s=%s&quot; % (a,attr))
+                    elif a == &#x27;queryset&#x27;:
+                        kw.append(&quot;%s=%s&quot; %(a,&quot;%s.objects.all()&quot; % attr.model.__name__))
+                    elif attr:
+                        kw.append(&quot;%s=&#x27;%s&#x27;&quot; % (a,attr))
+            f_text = &quot;    %s = forms.%s(%s)&quot; % (f.name,formfield.__class__.__name__ ,&#x27;,&#x27;.join(kw))
+            field_list.append(f_text)
+    return &quot;class %sForm(forms.Form):\n&quot; % model.__name__ + &#x27;\n&#x27;.join(field_list)
+
+if __name__ == &quot;__main__&quot;:
+    cmdl = sys.argv
+    for n in cmdl[1:]:
+           print textform_for_model(n)
+           print &quot;\n&quot;</pre>

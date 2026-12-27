@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2998</title>
+<pre># Original version taken from http://www.djangosnippets.org/snippets/186/
+# Original author: udfalkso
+# Modified version taken from http://djangosnippets.org/snippets/605/
+# Modified by: Shwagroo Team
+# Modified further by Doug Stryke
+
+from collections import defaultdict
+
+import pstats
+import re
+import os
+import cProfile
+import tempfile
+import time
+import resource
+from django.conf import settings
+from django.db import connections
+from cStringIO import StringIO
+
+# FIXME change log base to something appropriate for the particular installation
+PROFILE_LOG_BASE = &#x27;/var/tmp/django&#x27;
+# FIXME change if needed
+DATABASE_CONNECTION = &#x27;default&#x27;
+
+time_columns = [
+    (&#x27;Middleware time&#x27;, &#x27;middleware_time&#x27;),
+    (&#x27;Elapsed time&#x27;, &#x27;total_time&#x27;),
+    (&#x27;User cpu&#x27;, &#x27;utime&#x27;),
+    (&#x27;System cpu&#x27;, &#x27;stime&#x27;),
+    (&#x27;Query time&#x27;, &#x27;query_time&#x27;),
+    (&#x27;Query count&#x27;, &#x27;query_count&#x27;),
+    (&#x27;Max RSS(kb)&#x27;, &#x27;max_rss&#x27;),
+]
+time_labels = [col[0] for col in time_columns]
+time_fields = [col[1] for col in time_columns]
+time_stats = {}
+# Django middleware is class-based. The module is imported, the profiling class
+# is instantiated, and the instance added to the middleware stack.
+# We put this profiling module on both ends of the middleware stack to obtain
+# the time spent in middleware. Consequently we have one imported module but
+# two instances so most state is maintained at the module level.
+_start_time = None
+_middleware_start_time = None
+_current_stats = None
+
+words_re = re.compile(r&#x27;\s+&#x27;)
+group_prefix_re = [
+    re.compile(&quot;^.*/django/[^/]+&quot;),
+    re.compile(&quot;^(.*)/[^/]+$&quot;), # extract module path
+    re.compile(&quot;.*&quot;), # catch strange entries
+]
+_log_file_path = None
+_prof = None
+_profile_layer = False
+
+
+class ProfileMiddleware(object):
+    &quot;&quot;&quot;Displays timing or profiling for any view.
+    http://yoursite.com/yourview/?time or http://yoursite.com/yourview/?prof
+
+    Record the time taken by Django and the project code to generate the web page and by the database to make the
+    queries. Accumulate repeated web page visits and display the accumulated
+    statistics in the web browser in place of the normal web page. The availability of this middleware is
+    controlled by the DEBUG flas in settings.py. To time a page, add &#x27;?time&#x27; (or &#x27;&amp;time&#x27;). To clear
+    out accumulated timings, add &#x27;&amp;reset&#x27;.
+
+    Alternatively, profile the python function calls executed to create the web page and
+    display the profiling statistics in the web browser. To profile a page,
+    add &#x27;?prof&#x27; (or &#x27;&amp;prof&#x27;) to the url. By default the statistics are sorted by cumulative time. To
+    specify an alternative sort, add one or more &#x27;sort&#x27; parameters, e.g.,
+    &#x27;&amp;sort=time&amp;sort=calls&#x27;. By default the display is limited to the first 40 function calls. To
+    specify an alternative, add a limit parameter, e.g., &#x27;&amp;limit=.50&#x27;. To write the profile data to
+    a permanent file in `PROFILE_LOG_BASE` add &#x27;&amp;log&#x27;. To strip the directory paths from the profile
+    statistics, add &#x27;&amp;strip&#x27;. (Note that the file and group summaries are also removed by &#x27;strip&#x27;.)
+    &quot;&quot;&quot;
+
+    def __init__(self):
+        self._last_uri = None
+
+    def process_request(self, request):
+        global _middleware_start_time, _start_time, _log_file_path, _prof
+        if settings.DEBUG:
+            if &#x27;time&#x27; in request.GET:
+                # outer layer of middleware onion
+                if _middleware_start_time is None:
+                    _middleware_start_time = time.time()
+                else:
+                    # inner layer of onion
+                    if &#x27;reset&#x27; in request.GET:
+                        time_stats.clear()
+                    else:
+                        self._auto_reset_time(request)
+
+                    _start_time = time.time()
+                    self._start_rusage = resource.getrusage(resource.RUSAGE_SELF)
+
+            elif &#x27;prof&#x27; in request.GET:
+                if _prof is None:
+                    _prof = cProfile.Profile()
+                if &#x27;log&#x27; in request.GET and _log_file_path is None:
+                    _log_file_path = get_log_file_path(&#x27;middleware.profile&#x27;, time.gmtime())
+
+    def process_view(self, request, callback, callback_args, callback_kwargs):
+        if settings.DEBUG and (&#x27;prof&#x27; in request.GET):
+            return _prof.runcall(callback, request, *callback_args, **callback_kwargs)
+
+    def process_response(self, request, response):
+        global _current_stats, _middleware_start_time, _log_file_path, _profile_layer, _prof
+        if settings.DEBUG:
+            if &#x27;time&#x27; in request.GET:
+                if _current_stats is None:
+                    # inner layer of onion
+                    _current_stats = self._collect_time()
+                else:
+                    # outer layer of onion
+                    _current_stats[&#x27;middleware_time&#x27;] = (time.time() -
+                            _middleware_start_time - _current_stats[&#x27;total_time&#x27;])
+                    self._display_time(request, response)
+                    _middleware_start_time = None
+                    _current_stats = None
+
+            elif &#x27;prof&#x27; in request.GET:
+                if _profile_layer:
+                    self._profile(request, response)
+                    _prof = None
+                    _log_file_path = None
+                    _profile_layer = False
+                else:
+                    _profile_layer = True
+        return response
+
+    # detect when we start timing a different page and auto-reset stats
+    # (another option would be to maintain separate stats)
+    def _auto_reset_time(self, request):
+        uri = self._get_real_uri(request)
+        if self._last_uri is None:
+            self._last_uri = uri
+        else:
+            if uri != self._last_uri:
+                time_stats.clear()
+                self._last_uri = uri
+
+    _reUri = re.compile(r&#x27;^(http.+/)[?&amp;]time.*$&#x27;)
+    def _get_real_uri(self, request):
+        uri = request.build_absolute_uri()
+        m = self._reUri.match(uri)
+        if m is not None:
+            return m.group(1)
+
+    def _collect_time(self):
+        # record stats from this request
+        stats = time_stats.setdefault(_start_time, {})
+        stats[&#x27;total_time&#x27;] = (time.time() - _start_time)
+        self._end_rusage = resource.getrusage(resource.RUSAGE_SELF)
+        stats[&#x27;max_rss&#x27;] = self._end_rusage.ru_maxrss
+        stats[&#x27;utime&#x27;] = self._elapsed_ru(&#x27;ru_utime&#x27;)
+        stats[&#x27;stime&#x27;] = self._elapsed_ru(&#x27;ru_stime&#x27;)
+        queries = connections[&#x27;DATABASE_CONNECTION&#x27;].queries
+        stats[&#x27;query_time&#x27;] = sum([float(query[&#x27;time&#x27;]) for query in queries])
+        stats[&#x27;query_count&#x27;] = len(queries)
+        return stats
+
+    def _display_time(self, request, response):
+        # display all stats since last reset
+        stats_str = &quot;%-4s %-24s %13s %14s %10s %12s %12s %12s %12s\n&quot; % tuple(
+            [&#x27;Req&#x27;, &#x27;Start time&#x27;] + time_labels)
+        count = 0
+        mins = defaultdict(int)
+        sums = defaultdict(int)
+        maxs = defaultdict(int)
+        values = defaultdict(list)
+        for start_time in sorted(time_stats.keys()):
+            stats = time_stats[start_time]
+            # accumulate times for summary, except for first request
+            count += 1
+            for field in time_fields:
+                mins[field] = min(stats[field], mins.get(field, 99999))
+                sums[field] += stats[field]
+                maxs[field] = max(stats[field], maxs[field])
+                values[field].append(stats[field])
+            # display line
+            stats_str += &quot;%-4s %-24s %15.3f %14.3f %10.3f %12.3f %12.3f %12d %12d\n&quot; % tuple(
+                [count, time.ctime(start_time)] + [stats[field] for field in
+                                                   time_fields])
+
+        # display summary statistics
+        stats_str += &quot;\n%-4s %-24s %15.3f %14.3f %10.3f %12.3f %12.3f %12d %12d\n&quot; % tuple(
+            [&#x27;&#x27;, &#x27;Minimum&#x27;] + [mins[field] for field in time_fields])
+        stats_str += &quot;%-4s %-24s %15.3f %14.3f %10.3f %12.3f %12.3f %12d %12d\n&quot; % tuple(
+            [&#x27;&#x27;, &#x27;Mean&#x27;] + [sums[field] / count for field in time_fields])
+        stats_str += &quot;%-4s %-24s %15.3f %14.3f %10.3f %12.3f %12.3f %12d %12d\n&quot; % tuple(
+            [&#x27;&#x27;, &#x27;Maximum&#x27;] + [maxs[field] for field in time_fields])
+        if count &gt; 1:
+            stats_str += &quot;%-4s %-24s %15.3f %14.3f %10.3f %12.3f %12.3f %12d %12d\n&quot; % tuple(
+                [&#x27;&#x27;, &#x27;Standard deviation&#x27;] + [stdev(values[field]) for field in time_fields])
+
+        if response and response.content and stats_str:
+            response.content = &quot;&lt;pre&gt;%s\n\noptions: &amp;reset (clear all stats)\n\n%s&lt;/pre&gt;&quot; % (request.build_absolute_uri(), stats_str)
+
+    def _elapsed_ru(self, name):
+        return getattr(self._end_rusage, name) - getattr(self._start_rusage, name)
+
+    def _profile(self, request, response):
+        out = StringIO()
+        if &#x27;log&#x27; in request.GET and _log_file_path is not None:
+            _prof.dump_stats(_log_file_path)
+            stats = pstats.Stats(_log_file_path, stream=out)
+        else:
+            with tempfile.NamedTemporaryFile(dir=&#x27;/tmp&#x27;) as temp_file:
+                _prof.dump_stats(temp_file.name)
+                stats = pstats.Stats(temp_file.name, stream=out)
+        _prof.clear()
+
+        if &#x27;strip&#x27; in request.GET:
+            stats.strip_dirs()
+        sorts = request.GET.getlist(&#x27;sort&#x27;)
+        if sorts:
+            stats.sort_stats(*sorts)
+        else:
+            stats.sort_stats(&#x27;cumulative&#x27;)
+        limit = request.GET.get(&#x27;limit&#x27;)
+        if limit is None:
+            limit = 40
+        else:
+            try:
+                limit = int(limit)
+            except ValueError:
+                try:
+                    limit = float(limit)
+                except ValueError:
+                    pass
+        stats.print_stats(limit)
+        stats_str = out.getvalue()
+
+        if response and response.content and stats_str:
+            response.content = &quot;&lt;pre&gt;%s\n\noptions: &amp;log (write data to file) &amp;strip (remove directories) &amp;limit=LIMIT (lines or fraction)\n         &amp;sort=KEY (e.g., cumulative (default), time, calls, pcalls, etc.)\n\n%s&lt;/pre&gt;&quot; % (request.build_absolute_uri(), stats_str)
+            if &#x27;strip&#x27; not in request.GET:
+                response.content += self._summary_for_files(stats_str)
+
+    def _get_group(self, file_name):
+        for g in group_prefix_re:
+            name = g.findall(file_name)
+            if name:
+                return name[0]
+
+    def _get_summary(self, results_dict, total):
+        items = [(item[1], item[0]) for item in results_dict.items()]
+        items.sort(reverse=True)
+        items = items[:40]
+
+        res = &quot;      tottime\n&quot;
+        for item in items:
+            res += &quot;%4.1f%% %7.3f %s\n&quot; % ( 100 * item[0] / total if total else 0, item[0], item[1] )
+
+        return res
+
+    def _summary_for_files(self, stats_str):
+        stats_str = stats_str.split(&quot;\n&quot;)[8:]
+
+        mystats = {}
+        mygroups = {}
+
+        ttl = 0
+
+        for s in stats_str:
+            fields = words_re.split(s)
+            if len(fields) == 7:
+                time = float(fields[2])
+                ttl += time
+                file_name = fields[6].split(&quot;:&quot;)[0]
+
+                if not file_name in mystats:
+                    mystats[file_name] = 0
+                mystats[file_name] += time
+
+                group = self._get_group(file_name)
+                if not group in mygroups:
+                    mygroups[group] = 0
+                mygroups[group] += time
+
+        return &quot;&lt;pre&gt;&quot; +\
+               &quot; ---- By file ----\n\n&quot; + self._get_summary(mystats, ttl) + &quot;\n&quot; +\
+               &quot; ---- By group ---\n\n&quot; + self._get_summary(mygroups, ttl) +\
+               &quot;&lt;/pre&gt;&quot;
+
+
+def get_log_file_path(log_file_path, called_time):
+    if not os.path.isabs(log_file_path):
+        log_file_path = os.path.join(PROFILE_LOG_BASE, log_file_path)
+
+    log_dir_path = os.path.dirname(log_file_path)
+    try:
+        os.makedirs(log_dir_path)
+    except os.error:
+        pass
+
+    (base, ext) = os.path.splitext(log_file_path)
+    base = base + &quot;_&quot; + time.strftime(&quot;%Y%m%d-%H%M%S&quot;, called_time)
+    return base + ext
+
+
+def stdev(x):
+    &quot;&quot;&quot;Calculate mean and standard deviation of data x[]:
+        mean = {\sum_i x_i \over n}
+        std = sqrt(\sum_i (x_i - mean)^2 \over n-1)
+    http://www.physics.rutgers.edu/~masud/computing/WPark_recipes_in_python.html
+    &quot;&quot;&quot;
+    from math import sqrt
+    n, mean, std = len(x), 0, 0
+    for a in x:
+        mean += a
+    mean /= float(n)
+    for a in x:
+        std += (a - mean)**2
+    std = sqrt(std / float(n-1))
+    return std
+</pre>

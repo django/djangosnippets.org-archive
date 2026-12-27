@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3030</title>
+<pre>from django.contrib.auth.hashers import BasePasswordHasher
+from django.utils.crypto import get_random_string
+from collections import OrderedDict
+from django.utils.translation import ugettext_noop as _
+import hashlib
+
+class DrupalPasswordHasherInvalidHashException(Exception):
+    pass
+
+class DrupalPasswordHasher(BasePasswordHasher):
+    &quot;&quot;&quot;
+        Authenticate against Drupal 7 passwords.
+
+        The passwords should be prefixed with drupal$ upon importing, such that
+        Django recognizes them correctly. Drupal&#x27;s method does some funny stuff
+        (like truncating the hashed password), so you might not want to use this
+        hasher for storing new passwords.
+    &quot;&quot;&quot;
+    algorithm = &quot;drupal&quot;
+
+    _DRUPAL_HASH_LENGTH = 55
+    _DRUPAL_HASH_COUNT = 15
+
+    _digests = {
+        &#x27;$S$&#x27;: hashlib.sha512,
+        &#x27;$H$&#x27;: hashlib.md5,
+        &#x27;$P$&#x27;: hashlib.md5,
+    }
+
+    _itoa64 = &#x27;./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz&#x27;
+
+    def _get_settings(self, encoded):
+        settings_bin = encoded[:12]
+        count_log2 = self._itoa64.index(settings_bin[3])
+        count = 1 &lt;&lt; count_log2
+        salt = settings_bin[4:12]
+        return {
+            &#x27;count&#x27;: count,
+            &#x27;salt&#x27;: salt
+        }
+
+    def _drupal_b64(self, input):
+        output = &quot;&quot;
+        count = len(input)
+        i = 0
+        while True:
+            value = ord(input[i])
+            i += 1
+            output += self._itoa64[value &amp; 0x3f]
+            if i &lt; count:
+                value |= ord(input[i]) &lt;&lt; 8
+            output += self._itoa64[(value &gt;&gt; 6) &amp; 0x3f]
+            i += 1
+            if i &gt;= count:
+                break
+            if i &lt; count:
+                value |= ord(input[i]) &lt;&lt; 16
+            output += self._itoa64[(value &gt;&gt; 12) &amp; 0x3f]
+            i += 1
+            if i &gt;= count:
+                break
+            output += self._itoa64[(value &gt;&gt; 18) &amp; 0x3f]
+        return output
+
+    def _apply_hash(self, password, digest, settings):
+        password_hash = digest(settings[&quot;salt&quot;] + password).digest()
+        for i in range(settings[&quot;count&quot;]):
+            password_hash = digest(password_hash + password).digest()
+        return self._drupal_b64(password_hash)[:self._DRUPAL_HASH_LENGTH - 12]
+
+    def salt(self):
+        return get_random_string(8)
+
+    def encode(self, password, salt):
+        assert len(salt) == 8
+        digest = &#x27;$S$&#x27;
+        settings = {
+            &#x27;count&#x27;: 1 &lt;&lt; self._DRUPAL_HASH_COUNT,
+            &#x27;salt&#x27;: salt
+        }
+        encoded_hash = self._apply_hash(password, self._digests[digest], settings)
+        return self.algorithm + &quot;$&quot; + digest + self._itoa64[self._DRUPAL_HASH_COUNT] + salt + encoded_hash
+
+    def verify(self, password, encoded):
+        encoded = encoded.split(&quot;$&quot;, 1)[1]
+        if encoded[0] == &#x27;U&#x27;:
+            # Imported passwords from old Drupal versions, see user_update_7000()
+            encoded = encoded[1:]
+            password = hashlib.md5(password).hexdigest()
+        digest = encoded[:3]
+        if digest not in self._digests:
+            raise DrupalPasswordHasherInvalidHashException()
+        digest = self._digests[digest]
+        settings = self._get_settings(encoded)
+
+        encoded_hash = encoded[12:]
+        password_hash = self._apply_hash(password, digest, settings)
+
+        return password_hash == encoded_hash
+
+    def safe_summary(self, encoded):
+        encoded = encoded.split(&quot;$&quot;, 1)[1]
+        settings = self._get_settings(encoded)
+        return OrderedDict([
+            (_(&#x27;algorithm&#x27;), self.algorithm),
+            (_(&#x27;iterations&#x27;), settings[&quot;count&quot;]),
+            (_(&#x27;salt&#x27;), settings[&quot;salt&quot;]),
+            (_(&#x27;hash&#x27;), encoded[12:]),
+        ])
+
+    def must_update(self, encoded):
+        encoded = encoded.split(&quot;$&quot;, 1)[1]
+        if encoded[0] == &#x27;U&#x27;:
+            return True
+        settings = self._get_settings(encoded)
+        return settings[&quot;count&quot;] &lt; (1 &lt;&lt; self._DRUPAL_HASH_COUNT)
+</pre>

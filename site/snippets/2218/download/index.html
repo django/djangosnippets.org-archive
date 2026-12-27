@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2218</title>
+<pre>import re
+import os
+import base64
+import hashlib
+
+from django.conf import settings
+from django.contrib.auth.models import User
+
+class MoinMoinBackend:
+    &quot;&quot;&quot;
+    Authenticate based on MoinMoin users.  Two settings control its function: 
+
+    settings.MOIN_DATA_DIR: required
+        Full path to a MoinMoin installation&#x27;s data directory.  &quot;user&quot; and
+        &quot;pages&quot; should be members of this directory.
+
+    settings.MOIN_AUTH_GROUPS: optional
+        List of groups to verify that a user is in before authenticating.  
+        e.g. [&quot;EditorGroup&quot;, &quot;AdminGroup&quot;]
+    &quot;&quot;&quot;
+
+    def authenticate(self, username=None, password=None):
+        base = os.path.join(settings.MOIN_DATA_DIR, &quot;user&quot;)
+        for filename in os.listdir(base):
+            fh = open(os.path.join(base, filename))
+            moin_user_file = fh.read()
+            fh.close()
+            if not re.search(&quot;^name=%s$&quot; % username, moin_user_file, re.M):
+                continue
+
+            pw_enc = re.search(&quot;^enc_password=\{SSHA\}(.*)$&quot;, moin_user_file, re.M)
+            if not pw_enc:
+                continue
+
+            # This logic taken from MoinMoin.user.User._validatePassword
+            data = base64.decodestring(pw_enc.group(1))
+            salt = data[20:]
+            hash = hashlib.sha1(password)
+            hash.update(salt)
+            if hash.digest() != data[:20]:
+                return None
+
+            # Check that we&#x27;re in the required groups, if any.
+            for group in getattr(settings, &#x27;MOIN_AUTH_GROUPS&#x27;, []):
+                fh = open(os.path.join(settings.MOIN_DATA_DIR, &quot;pages&quot;, group, &quot;current&quot;))
+                rev = fh.read().strip()
+                fh.close()
+                fh = open(os.path.join(settings.MOIN_DATA_DIR, &quot;pages&quot;, group, &quot;revisions&quot;, rev))
+                group_members = fh.read()
+                fh.close()
+                if not re.search(&quot;(^|\s)%s(\s|$)&quot; % username, group_members, re.M):
+                    return None
+
+            return User.objects.get_or_create(username=username)[0]
+
+    def get_user(self, user_id):
+        try:
+            return User.objects.get(pk=user_id)
+        except User.DoesNotExist:
+            return None
+</pre>

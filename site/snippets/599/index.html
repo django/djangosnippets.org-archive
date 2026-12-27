@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Logging and statistic middleware</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Logging and statistic middleware</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Logging and statistic middleware</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/feuervogel/">feuervogel</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 15, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/stats/">stats</a> <a href="/tags/logging/">logging</a> <a href="/tags/statistic/">statistic</a> <a href="/tags/user-activities/">user-activities</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/599/download.txt" download="599.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/599/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Reviewing some statistic-middleware-classes I think you might need one wich is working correct and high-performant.</p>
+<p>Please comment it and have fun with it!</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158</pre></div></td><td class="code"><div class="highlight"><pre><span class="c">#-*- coding: utf-8 -*-</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">import</span> <span class="nn">thread</span><span class="o">,</span><span class="nn">threading</span><span class="o">,</span> <span class="nn">time</span><span class="o">,</span> <span class="nn">random</span><span class="o">,</span> <span class="nn">base64</span><span class="o">,</span> <span class="nn">time</span><span class="o">,</span> <span class="nn">os</span><span class="o">,</span> <span class="nn">datetime</span><span class="o">,</span> <span class="nn">gzip</span>
+<span class="kn">from</span> <span class="nn">xml.dom.minidom</span> <span class="kn">import</span> <span class="n">Document</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">connection</span>
+
+<span class="k">class</span> <span class="nc">LoggingActivities</span><span class="p">(</span><span class="n">threading</span><span class="o">.</span><span class="n">Thread</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">	Author: Julian Moritz, public@julianmoritz.de</span>
+<span class="sd">	This middleware is logging the website-activities on your django-project-website.</span>
+<span class="sd">	It does NOT save the users&#39; ip-addresses (according to german law) but a unique ID for each user.</span>
+<span class="sd">	Once added to your MIDDLEWARE_CLASSES, you can control it via 3 variables in your settings.py:</span>
+<span class="sd">	- STATS_LOGDIR - the directory-name where it puts the logfiles into (default: logs)</span>
+<span class="sd">	- STATS_BUFFER - the file-buffer-size in bytes for your logfile (default: 10MB)</span>
+<span class="sd">	- STATS_TIME - the time the logfile is flushed to disk (default: 12 hours)</span>
+<span class="sd">	Note: At the moment there is now import to database and evaluating script written. I will do this in time.</span>
+<span class="sd">	License: http://creativecommons.org/licenses/by/2.0/de/deed.en_GB</span>
+<span class="sd">	Output: Have a look at http://www.julianmoritz.de/dl/logs.xml</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+		<span class="n">threading</span><span class="o">.</span><span class="n">Thread</span><span class="o">.</span><span class="n">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">l</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">STATS_LOGDIR</span>
+		<span class="k">except</span><span class="p">:</span>
+			<span class="n">l</span> <span class="o">=</span> <span class="s">&quot;logs&quot;</span>
+			
+		<span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">l</span><span class="p">):</span>
+			<span class="n">os</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">l</span><span class="p">)</span>
+			
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">b</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">STATS_BUFFER</span>
+		<span class="k">except</span><span class="p">:</span>
+			<span class="n">b</span> <span class="o">=</span> <span class="mi">1024</span><span class="o">*</span><span class="mi">1024</span><span class="o">*</span><span class="mi">10</span>
+			
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">t</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">STATS_TIME</span>
+		<span class="k">except</span><span class="p">:</span>
+			<span class="n">t</span> <span class="o">=</span> <span class="mi">60</span><span class="o">*</span><span class="mi">60</span><span class="o">*</span><span class="mi">12</span>
+		
+		<span class="bp">self</span><span class="o">.</span><span class="n">buffer</span> <span class="o">=</span> <span class="n">b</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">logdir</span> <span class="o">=</span> <span class="n">l</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">time</span> <span class="o">=</span> <span class="n">t</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">lock</span> <span class="o">=</span> <span class="n">thread</span><span class="o">.</span><span class="n">allocate_lock</span><span class="p">()</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">__rand_id</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span>
+		<span class="n">fname</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span> <span class="o">+</span> <span class="s">&quot;.xml&quot;</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">logfile</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logdir</span><span class="p">,</span> <span class="n">fname</span><span class="p">),</span> <span class="s">&quot;w&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">buffer</span><span class="p">)</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span> <span class="o">=</span> <span class="n">Document</span><span class="p">()</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">logs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">createElement</span><span class="p">(</span><span class="s">&quot;logs&quot;</span><span class="p">)</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">appendChild</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logs</span><span class="p">)</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">start</span><span class="p">()</span>
+	
+	<span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">request</span><span class="p">):</span>
+		<span class="n">request</span><span class="o">.</span><span class="n">STATS</span> <span class="o">=</span> <span class="p">{}</span>
+		<span class="n">request</span><span class="o">.</span><span class="n">STATS</span><span class="p">[</span><span class="s">&quot;start&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+		<span class="k">return</span> <span class="bp">None</span>
+		
+	<span class="k">def</span> <span class="nf">process_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">view</span><span class="p">,</span> <span class="n">args</span><span class="p">,</span> <span class="n">kwargs</span><span class="p">):</span>
+		<span class="n">request</span><span class="o">.</span><span class="n">STATS</span><span class="p">[</span><span class="s">&quot;view_name&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">view</span><span class="o">.</span><span class="n">__name__</span>
+		<span class="k">return</span> <span class="bp">None</span>
+
+	<span class="k">def</span> <span class="nf">process_excepton</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">request</span><span class="p">,</span><span class="n">exception</span><span class="p">):</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">log_request</span><span class="p">(</span><span class="n">request</span><span class="p">,</span><span class="n">exception</span><span class="p">)</span>
+		<span class="k">return</span> <span class="bp">None</span>
+
+	<span class="k">def</span> <span class="nf">process_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">request</span><span class="p">,</span><span class="n">response</span><span class="p">):</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">log_request</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+		<span class="k">return</span> <span class="n">response</span>
+	
+	<span class="k">def</span> <span class="nf">log_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">request</span><span class="p">,</span><span class="n">exception</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+		<span class="nb">id</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span>
+		<span class="n">now</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">mktime</span><span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">timetuple</span><span class="p">()))</span>
+		
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">start</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">STATS</span><span class="p">[</span><span class="s">&quot;start&quot;</span><span class="p">]</span>
+			<span class="n">stop</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span>
+			<span class="n">diff</span> <span class="o">=</span> <span class="p">(</span><span class="n">stop</span> <span class="o">-</span> <span class="n">start</span><span class="p">)</span>
+			<span class="n">diffsecs</span> <span class="o">=</span> <span class="n">diff</span><span class="o">.</span><span class="n">seconds</span> <span class="o">+</span> <span class="n">diff</span><span class="o">.</span><span class="n">microseconds</span><span class="o">/</span><span class="mf">1000000.</span>
+		<span class="k">except</span><span class="p">:</span>
+			<span class="n">diffsecs</span> <span class="o">=</span> <span class="mf">0.</span>
+			
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">view_name</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">STATS</span><span class="p">[</span><span class="s">&quot;view_name&quot;</span><span class="p">]</span>
+		<span class="k">except</span><span class="p">:</span>
+			<span class="n">view_name</span> <span class="o">=</span> <span class="s">&quot;&quot;</span>
+			
+		<span class="n">user_agent</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&quot;HTTP_USER_AGENT&quot;</span><span class="p">]</span>
+		<span class="n">user_enc</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&quot;HTTP_ACCEPT_ENCODING&quot;</span><span class="p">]</span>
+		<span class="n">user_lang</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&quot;HTTP_ACCEPT_LANGUAGE&quot;</span><span class="p">]</span>
+		<span class="n">full_path</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">get_full_path</span><span class="p">()</span>
+		<span class="n">abs_uri</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">build_absolute_uri</span><span class="p">()</span>
+		<span class="n">query_count</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">connection</span><span class="o">.</span><span class="n">queries</span><span class="p">)</span>
+		<span class="n">user_id</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">__rand_id</span> <span class="o">+</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&quot;REMOTE_ADDR&quot;</span><span class="p">])</span>
+		
+		<span class="k">if</span> <span class="n">exception</span> <span class="o">==</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="n">exc_msg</span> <span class="o">=</span> <span class="s">&quot;&quot;</span>
+		<span class="k">else</span><span class="p">:</span>
+			<span class="n">exc_msg</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">exception</span><span class="p">)</span>
+		
+		<span class="n">xml_dict</span> <span class="o">=</span> <span class="p">{</span><span class="s">&quot;timestamp&quot;</span><span class="p">:</span><span class="n">now</span><span class="p">,</span>
+				    <span class="s">&quot;user_id&quot;</span><span class="p">:</span><span class="n">user_id</span><span class="p">,</span>
+				    <span class="s">&quot;duration&quot;</span><span class="p">:</span><span class="n">diffsecs</span><span class="p">,</span>
+				    <span class="s">&quot;view&quot;</span><span class="p">:</span><span class="n">view_name</span><span class="p">,</span>
+				    <span class="s">&quot;http_user_agent&quot;</span><span class="p">:</span><span class="n">user_agent</span><span class="p">,</span>
+				    <span class="s">&quot;http_accept_encoding&quot;</span><span class="p">:</span><span class="n">user_enc</span><span class="p">,</span>
+				    <span class="s">&quot;http_accept_language&quot;</span><span class="p">:</span><span class="n">user_lang</span><span class="p">,</span>
+				    <span class="s">&quot;full_path&quot;</span><span class="p">:</span><span class="n">full_path</span><span class="p">,</span>
+				    <span class="s">&quot;absolute_uri&quot;</span><span class="p">:</span><span class="n">abs_uri</span><span class="p">,</span>
+				    <span class="s">&quot;query_count&quot;</span><span class="p">:</span><span class="n">query_count</span><span class="p">,</span>
+				    <span class="s">&quot;exception&quot;</span><span class="p">:</span><span class="n">exc_msg</span><span class="p">,</span>
+				    <span class="p">}</span>
+		<span class="c">#create xml</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="o">.</span><span class="n">acquire</span><span class="p">()</span>
+		<span class="n">log</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">createElement</span><span class="p">(</span><span class="s">&quot;log&quot;</span><span class="p">)</span>
+		<span class="n">log</span><span class="o">.</span><span class="n">setAttribute</span><span class="p">(</span><span class="s">&quot;id&quot;</span><span class="p">,</span><span class="nb">id</span><span class="p">)</span>
+		<span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">xml_dict</span><span class="p">:</span>
+			<span class="n">e</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">createElement</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+			<span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">createTextNode</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">xml_dict</span><span class="p">[</span><span class="n">k</span><span class="p">]))</span>
+			<span class="n">e</span><span class="o">.</span><span class="n">appendChild</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+			<span class="n">log</span><span class="o">.</span><span class="n">appendChild</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">logs</span><span class="o">.</span><span class="n">appendChild</span><span class="p">(</span><span class="n">log</span><span class="p">)</span>			
+		<span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>			
+		
+				
+	<span class="k">def</span> <span class="nf">run</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+		<span class="k">while</span><span class="p">(</span><span class="bp">True</span><span class="p">):</span>
+			<span class="k">try</span><span class="p">:</span>
+                                <span class="c">#it&#39;s bedtime now!</span>
+				<span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">time</span><span class="p">)</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="o">.</span><span class="n">acquire</span><span class="p">()</span>
+				<span class="c">#write xml to file</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">writexml</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logfile</span><span class="p">,</span><span class="n">indent</span><span class="o">=</span><span class="s">&quot;</span><span class="se">\t</span><span class="s">&quot;</span><span class="p">,</span> <span class="n">addindent</span><span class="o">=</span><span class="s">&quot;</span><span class="se">\t</span><span class="s">&quot;</span><span class="p">,</span> <span class="n">newl</span><span class="o">=</span><span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">)</span>
+				<span class="c">#flush and close file</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">logfile</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">logfile</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+				<span class="c">#create new empty xml-document</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span> <span class="o">=</span> <span class="n">Document</span><span class="p">()</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">logs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">createElement</span><span class="p">(</span><span class="s">&quot;logs&quot;</span><span class="p">)</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">xmldoc</span><span class="o">.</span><span class="n">appendChild</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logs</span><span class="p">)</span>
+				<span class="c">#create new empty log-file</span>
+				<span class="n">oldfilename</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">logfile</span><span class="o">.</span><span class="n">name</span>
+				<span class="n">fname</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64encode</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span> <span class="o">+</span> <span class="s">&quot;.xml&quot;</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">logfile</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">logdir</span><span class="p">,</span> <span class="n">fname</span><span class="p">),</span> <span class="s">&quot;w&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">buffer</span><span class="p">)</span>
+				<span class="c">#finished writing</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
+				<span class="c">#gzip old file and delete the old xml-file</span>
+				<span class="n">r_file</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">oldfilename</span><span class="p">,</span> <span class="s">&#39;r&#39;</span><span class="p">)</span>
+				<span class="n">w_file</span> <span class="o">=</span> <span class="n">gzip</span><span class="o">.</span><span class="n">GzipFile</span><span class="p">(</span><span class="n">oldfilename</span> <span class="o">+</span> <span class="s">&#39;.gz&#39;</span><span class="p">,</span> <span class="s">&#39;w&#39;</span><span class="p">,</span> <span class="mi">9</span><span class="p">)</span>
+				<span class="n">w_file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">r_file</span><span class="o">.</span><span class="n">read</span><span class="p">())</span>
+				<span class="n">w_file</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+				<span class="n">w_file</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+				<span class="n">r_file</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+				<span class="n">os</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">oldfilename</span><span class="p">)</span>
+			<span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+				<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="o">.</span><span class="n">locked</span><span class="p">():</span>
+					<span class="bp">self</span><span class="o">.</span><span class="n">lock</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
+				<span class="k">break</span>
+		
+		
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

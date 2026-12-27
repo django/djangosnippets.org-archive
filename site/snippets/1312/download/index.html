@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1312</title>
+<pre># encoding: utf-8
+#
+# Copyright (c) 2009 Thomas Kongevold Adamcik
+#
+# Snippet is released under the MIT License. So feel free to use it in other
+# projects as long as the notice remains intact :)
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the &quot;Software&quot;), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+# See http://www.djangosnippets.org/snippets/1312/
+
+&#x27;&#x27;&#x27;
+HTML Validation Middleware
+==========================
+
+Simple development middleware to ensure that responses validate as HTML.
+
+Dependencies:
+-------------
+
+ - tidy (http://utidylib.berlios.de/)
+
+Installation:
+-------------
+
+Assuming this file has been place in your PYTHON_PATH (e.g.
+djangovalidation/middleware.py), simply add the following
+to your middleware settings:
+
+  &#x27;djangovalidation.middleware.HTMLValidationMiddleware&#x27;,
+
+Remember that the order of your middleware settings does matter, this
+middleware should be placed before eg. GzipMiddleware, djangologging and
+any other middlewares that modify the response&#x27;s content.
+
+Operation:
+----------
+
+Validation only kicks in under to following conditions:
+ - DEBUG == True
+ - HTML_VALIDATION_ENABLE == True (default)
+ - REMOTE_ADDR in INTERNAL_IPS
+ - &#x27;html&#x27; in Content-Type
+ - &#x27;disable-validation&#x27; not in GET
+ - request.is_ajax() == False
+ - type(response) == HttpResponse
+ - request.path doesn&#x27;t match HTML_VALIDATION_URL_IGNORE
+
+To bypass the check any uri can be appended with ?disable-validation
+
+Settings:
+---------
+
+ - HTML_VALIDATION_ENABLE     - Turns middleware on/off. Default: True
+
+ - HTML_VALIDATION_ENCODING   - Default: &#x27;utf-8&#x27;
+
+ - HTML_VALIDATION_DOCTYPE    - Default: &#x27;strict&#x27;
+
+ - HTML_VALIDATION_IGNORE     - Default: [&#x27;trimming empty &lt;option&gt;&#x27;,
+                                          &#x27;&lt;table&gt; lacks &quot;summary&quot; attribute&#x27;]
+
+ - HTML_VALIDATION_URL_IGNORE - List of regular expressions to check
+                                request.path against when deciding if we should
+                                process the request. Default: [],
+
+ - HTML_VALIDATION_XHTML      - Default: True
+
+ - HTML_VALIDATION_OPTIONS    - Options that get passed to tidy, overrides
+                                previous settings. Default: based on above
+                                settings
+
+For more information about settings use the source and consult tidy&#x27;s
+documentation.
+
+History
+-------
+
+December 19, 2009:
+ - Fix empty HTML_VALIDATION_URL_IGNORE. Thanks .iqqmuT
+
+July 12, 2009:
+ - Ignore ajax request
+ - Add HTML_VALIDATION_URL_IGNORE settings
+
+February 6, 2009:
+ - Initial relase
+&#x27;&#x27;&#x27;
+
+import re
+import tidy
+
+from django.conf import settings
+from django.core.exceptions import MiddlewareNotUsed
+from django.http import HttpResponse, HttpResponseServerError
+from django.template import Context, Template
+
+class HTMLValidationMiddleware(object):
+    &#x27;&#x27;&#x27;
+        Checks that the response is valid HTML with proper Unicode. In the
+        event of a failed check we show an simple page listing the HTML source
+        and which errors need to be fixed.
+    &#x27;&#x27;&#x27;
+
+    # Validation errors to ignore. Can be overridden with VALIDATION_IGNORE setting
+    ignore = [
+        &#x27;trimming empty &lt;option&gt;&#x27;,
+        &#x27;&lt;table&gt; lacks &quot;summary&quot; attribute&#x27;,
+    ]
+
+    # Options for tidy. Can be overridden with HTML_VALIDATION_OPTIONS setting
+    options = {
+        &#x27;doctype&#x27;: getattr(settings, &#x27;HTML_VALIDATION_DOCTYPE&#x27;, &#x27;strict&#x27;),
+        &#x27;output_xhtml&#x27;: getattr(settings, &#x27;HTML_VALIDATION_XHTML&#x27;, True),
+        &#x27;input_encoding&#x27;: getattr(settings, &#x27;HTML_VALIDATION_ENCODING&#x27;, &#x27;utf8&#x27;),
+    }
+
+    def __init__(self):
+        if not settings.DEBUG or not getattr(settings, &#x27;HTML_VALIDATION_ENABLE&#x27;, True):
+            raise MiddlewareNotUsed
+
+        self.options = getattr(settings, &#x27;HTML_VALIDATION_OPTIONS&#x27;, self.options)
+        self.ignore = set(getattr(settings, &#x27;HTML_VALIDATION_IGNORE&#x27;, self.ignore))
+        self.ignore_regexp = self._build_ignore_regexp(getattr(settings, &#x27;HTML_VALIDATION_URL_IGNORE&#x27;, []))
+        self.template = Template(self.HTML_VALIDATION_TEMPLATE.strip())
+
+    def process_response(self, request, response):
+        if not self._should_validate(request, response):
+            return response
+
+        errors = self._validate(response)
+
+        if not errors:
+            return response
+
+        context = self._get_context(response, errors)
+
+        return HttpResponseServerError(self.template.render(context))
+
+    def _build_ignore_regexp(self, urls):
+        if not urls:
+            return None
+
+        urls = [r&#x27;(%s)&#x27; % url for url in urls]
+        return re.compile(r&#x27;(%s)&#x27; % r&#x27;|&#x27;.join(urls))
+
+    def _should_validate(self, request, response):
+        return (&#x27;html&#x27; in response[&#x27;Content-Type&#x27;] and
+                &#x27;disable-validation&#x27; not in request.GET and
+                not request.is_ajax() and
+                (not self.ignore_regexp or 
+                 not self.ignore_regexp.search(request.path)) and
+                request.META[&#x27;REMOTE_ADDR&#x27;] in settings.INTERNAL_IPS and
+                type(response) == HttpResponse)
+
+    def _validate(self, response):
+        errors = tidy.parseString(response.content, **self.options).errors
+        return self._filter_errors(errors)
+
+    def _filter_errors(self, errors):
+        return filter(lambda e: e.message not in self.ignore, errors)
+
+    def _get_context(self, response, errors):
+        lines = []
+        error_dict = dict(map(lambda e: (e.line, e.message), errors))
+
+        for i, line in enumerate(response.content.split(&#x27;\n&#x27;)):
+            lines.append((line, error_dict.get(i + 1, False)))
+
+        return Context({&#x27;errors&#x27;: errors,
+                        &#x27;lines&#x27;: lines,})
+
+    HTML_VALIDATION_TEMPLATE = &quot;&quot;&quot;
+&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.01 Transitional//EN&quot; &quot;http://www.w3.org/TR/html4/loose.dtd&quot;&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+  &lt;meta http-equiv=&quot;content-type&quot; content=&quot;text/html; charset=utf-8&quot;&gt;
+  &lt;title&gt;HTML validation error at {{ request.path_info|escape }}&lt;/title&gt;
+  &lt;meta name=&quot;robots&quot; content=&quot;NONE,NOARCHIVE&quot;&gt;
+  &lt;style type=&quot;text/css&quot;&gt;
+    html * { padding: 0; margin: 0; }
+    body * { padding: 10px 20px; }
+    body * * { padding: 0; }
+    body { font: small sans-serif; background: #eee; }
+    body&gt;div { border-bottom: 1px solid #ddd; }
+    h1 { font-weight: normal; margin-bottom: 0.4em; }
+    table { border: none; border-collapse: collapse; width: 100%; }
+    td, th { vertical-align: top; padding: 2px 3px; }
+    th { width: 6em; text-align: right; color: #666; padding-right: 0.5em; }
+    #info { background: #f6f6f6; }
+    #info th { width: 3em; }
+    #summary { background: #ffc; }
+    #explanation { background: #eee; border-bottom: 0px none; }
+    .meta { margin: 1em 0; }
+    .error { background: #FEE }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div id=&quot;summary&quot;&gt;
+    &lt;h1&gt;HTML validation error&lt;/h1&gt;
+    &lt;p&gt;
+        Your HTML did not validate. If this page contains user content that
+        might be the problem. Please fix the following:
+    &lt;/p&gt;
+    &lt;table class=&quot;meta&quot;&gt;
+      {% for error in errors %}
+        &lt;tr&gt;
+          &lt;th&gt;Line: &lt;a href=&quot;#line{{ error.line }}&quot;&gt;{{ error.line }}&lt;/a&gt;&lt;/th&gt;
+          &lt;td&gt;{{ error.message|escape }}&lt;/td&gt;
+        &lt;/tr&gt;
+      {% endfor %}
+    &lt;/table&gt;
+    &lt;p&gt;
+      If you want to bypass this warning, click &lt;a href=&quot;?disable-validation&quot;&gt;
+      here&lt;/a&gt;. Please note that this warning will persist until you fix the
+      problems mentioned above.
+    &lt;/p&gt;
+  &lt;/div&gt;
+  &lt;div id=&quot;info&quot;&gt;
+    &lt;table&gt;
+      {% for line,error in lines %}
+        &lt;tr{% if error %} class=&quot;error&quot;{% endif %}&gt;
+          &lt;th id=&quot;line{{ forloop.counter }}&quot;&gt;
+            {{ forloop.counter|stringformat:&quot;03d&quot; }}
+          &lt;/th&gt;
+          &lt;td{% if error %} title=&quot;{{ error }}&quot;{% endif %}&gt;
+            &lt;pre&gt;{{ line }}&lt;/pre&gt;
+          &lt;/td&gt;
+        &lt;/tr&gt;
+      {% endfor %}
+    &lt;/table&gt;
+  &lt;/div&gt;
+
+  &lt;div id=&quot;explanation&quot;&gt;
+    &lt;p&gt;
+      You&#x27;re seeing this error because you have not set
+      &lt;code&gt;HTML_VALIDATION_ENABLE = False&lt;/code&gt; in your Django settings file.
+      Change that to &lt;code&gt;False&lt;/code&gt;, and Django will stop validating your
+      HTML.
+    &lt;/p&gt;
+  &lt;/div&gt;
+&lt;/body&gt;
+&lt;/html&gt;&quot;&quot;&quot;
+</pre>

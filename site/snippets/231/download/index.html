@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 231</title>
+<pre># Sphinx Search Engine ORM for Django models
+# search = SphinxSearch([index=&lt;string&gt;, weight=[&lt;int&gt;,], mode=&lt;string&gt;])
+# http://www.sphinxsearch.com/
+
+# settings.py should contain:
+# SPHINX_SERVER = &#x27;localhost&#x27;
+# SPHINX_PORT = 3312
+
+import select, socket
+from struct import *
+from django.conf import settings
+
+# If you don&#x27;t want multiple index support you can comment this line
+# For indexes used in these queries you will need them to all have the
+# same attributes, and an additional content_type attribute which
+# is set as the content_type id of that model
+# e.g.
+# SELECT id, name, 1 as content_type FROM model_myapp
+# SELECT id, name, 2 as content_type FROM model_myotherapp
+# SphinxSearch().query(&#x27;hello&#x27;).on_index(&#x27;model_myapp model_myotherapp&#x27;)
+from django.contrib.contenttypes.models import ContentType
+
+# known searchd commands
+SEARCHD_COMMAND_SEARCH	= 0
+SEARCHD_COMMAND_EXCERPT	= 1
+
+# current client-side command implementation versions
+VER_COMMAND_SEARCH		= 0x107
+VER_COMMAND_EXCERPT		= 0x100
+
+# known searchd status codes
+SEARCHD_OK				= 0
+SEARCHD_ERROR			= 1
+SEARCHD_RETRY			= 2
+SEARCHD_WARNING			= 3
+
+# known match modes
+SPH_MATCH_ALL			= 0
+SPH_MATCH_ANY			= 1
+SPH_MATCH_PHRASE		= 2
+SPH_MATCH_BOOLEAN		= 3
+SPH_MATCH_EXTENDED		= 4
+
+# known sort modes
+SPH_SORT_RELEVANCE		= 0
+SPH_SORT_ATTR_DESC		= 1
+SPH_SORT_ATTR_ASC		= 2
+SPH_SORT_TIME_SEGMENTS	= 3
+SPH_SORT_EXTENDED		= 4
+
+# known attribute types
+SPH_ATTR_INTEGER		= 1
+SPH_ATTR_TIMESTAMP		= 2
+
+# known grouping functions
+SPH_GROUPBY_DAY	 		= 0
+SPH_GROUPBY_WEEK		= 1
+SPH_GROUPBY_MONTH		= 2
+SPH_GROUPBY_YEAR		= 3
+SPH_GROUPBY_ATTR		= 4
+
+class SearchError(Exception):
+	def __init__(self, message):
+		self.message = message
+
+	def __str__(self):
+		return str(self.message)
+
+class ConnectionError(Exception):
+	def __init__(self, message):
+		self.message = message
+
+	def __str__(self):
+		return str(self.message)
+
+class SphinxSearch(object):
+	def __init__(self, index=None, **kwargs):
+		self.init()
+		if index:
+			self._index = index
+		else:
+			self._index = None
+		if &#x27;mode&#x27; in kwargs:
+			self.mode(kwargs[&#x27;mode&#x27;])
+		if &#x27;weights&#x27; in kwargs:
+			self.weights(kwargs[&#x27;weights&#x27;])
+			
+	def init(self):
+		self._select_related 		= False
+		self._select_related_args 	= {}
+		self._filters 				= {}
+		self._excludes				= {}
+		self._extra					= {}
+		self._query 				= &#x27;&#x27;
+		self._offset 				= 0
+		self._limit 				= 20
+		self._min_id 				= 0 # we dont use this currently
+		self._max_id 				= 0xFFFFFFFF # dont use this either
+		self._maxmatches			= 1000
+		self._sort 					= SPH_SORT_RELEVANCE
+		self._sortby 				= &#x27;desc&#x27;
+		self._groupby				= &#x27;&#x27;
+		self._groupfunc				= SPH_GROUPBY_DAY
+		self._groupsort				= &#x27;@group desc&#x27;
+		self._result_cache			= None
+		self._weights				= [100, 1]
+		self._mode					= SPH_MATCH_ALL
+		self._model 				= None
+		
+	def __get__(self, instance, instance_model, **kwargs):
+		if instance != None:
+			raise AttributeError, &quot;Manager isn&#x27;t accessible via %s instances&quot; % type.__name__
+		self.init()
+		self._model = instance_model
+		if not self._index:
+			self._index = self._model._meta.db_table
+		return self
+
+	def __repr__(self):
+		return repr(self._get_data())
+				
+	def __len__(self):
+		return len(self._get_data())
+		
+	def __iter__(self):
+		return iter(self._get_data())
+	
+	def __getitem__(self, k):
+		if not isinstance(k, (slice, int)):
+			raise TypeError
+ 		assert (not isinstance(k, slice) and (k &gt;= 0)) \
+			or (isinstance(k, slice) and (k.start is None or k.start &gt;= 0) and (k.stop is None or k.stop &gt;= 0)), \
+			&quot;Negative indexing is not supported.&quot;
+		if type(k) == slice:
+			if self._offset &lt; k.start or k.stop-k.start &gt; self._limit:
+				self._result_cache = None
+		else:
+			if k not in range(self._offset, self._limit+self._offset):
+				self._result_cache = None
+		if self._result_cache is None:
+			if type(k) == slice:
+				self._offset = k.start
+				self._limit = k.stop-k.start
+				return self._get_results()
+			else:
+				self._offset = k
+				self._limit = 1
+				return self._get_results()[0]
+		else:
+			return self._result_cache[k]
+
+	def _get_data(self):
+		assert(self._index)
+		assert(self._query)
+		# need to find a way to make this work yet
+		if self._result_cache is None:
+			self._result_cache = list(self._get_results())
+		return self._result_cache
+
+	def query(self, string):
+		self._query = string
+		return self
+
+	def mode(self, mode):
+		assert(mode in [SPH_MATCH_ALL, SPH_MATCH_ANY, SPH_MATCH_PHRASE, SPH_MATCH_BOOLEAN, SPH_MATCH_EXTENDED])
+		self._mode = mode
+		return self
+
+	def group_by(self, attribute, func, groupsort=&#x27;@group desc&#x27;):
+		assert(isinstance(attribute, str))
+		assert(func in [SPH_GROUPBY_DAY, SPH_GROUPBY_WEEK, SPH_GROUPBY_MONTH, SPH_GROUPBY_YEAR, SPH_GROUPBY_ATTR] )
+		assert(isinstance(groupsort, str))
+		self._groupby = attribute
+		self._groupfunc = func
+		self._groupsort = groupsort
+		return self
+
+	def weights(self, weights):
+		assert(isinstance(weights, list))
+		for w in weights:
+			assert(isinstance(w, int))
+		self._weights = weights
+
+	# only works on attributes
+	def filter(self, **kwargs):
+		for k,v in kwargs.iteritems():
+			assert(isinstance(k, str))
+			assert(v != None)
+			if not isinstance(v, list):
+				v = [v,]
+			v = [isinstance(value, bool) and value and 1 or 0 or int(value) for value in v]
+			if not k in self._filters:
+				self._filters[k] = []
+			if v not in self._filters[k]:
+				self._filters[k] += v
+		return self
+
+	def on_index(self, index):
+		self._index = index
+		return self
+
+	# this actually does nothing, its just a passthru to
+	# keep things looking/working generally the same
+	def all(self):
+		return self
+
+	# only works on attributes
+	def exclude(self, **kwargs):
+		for k,v in kwargs.iteritems():
+			assert(isinstance(k, str))
+			assert(v != None)
+			if not isinstance(v, list):
+				v = [v,]
+			v = [isinstance(value, bool) and value and 1 or 0 or int(value) for value in v]
+			if not k in self._excludes:
+				self._excludes[k] = []
+			if v not in self._excludes[k]:
+				self._excludes[k] += v
+		return self
+
+	# you cannot order by @weight (it always orders in descending)
+	# keywords are @id, @weight, @rank, and @relevance
+	def order_by(self, *args):
+		sort_by = []
+		for arg in args:
+			sort = &#x27;ASC&#x27;
+			if arg[0] == &#x27;-&#x27;:
+				arg = arg[1:]
+				sort = &#x27;DESC&#x27;
+			if arg == &#x27;id&#x27;:
+				arg = &#x27;@id&#x27;
+			assert(isinstance(arg, str))
+			sort_by.append(&#x27;%s %s&#x27; % (arg, sort))
+		if sort_by:
+			self._sort = SPH_SORT_EXTENDED
+			self._sortby = &#x27;, &#x27;.join(sort_by)
+		return self
+					
+	# pass these thru on the queryset and let django handle it
+	def select_related(self, **kwargs):
+		self._select_related = True
+		self._select_related_args.update(**kwargs)
+		return self
+		
+	# sphinxapi
+	def _connect(self):
+		&quot;&quot;&quot;
+		connect to searchd server
+		&quot;&quot;&quot;
+		try:
+			sock = socket.socket (socket.AF_INET, socket.SOCK_STREAM)
+			sock.connect((settings.SPHINX_SERVER, settings.SPHINX_PORT))
+		except socket.error, msg:
+			if sock:
+				sock.close()
+			raise ConnectionError, &#x27;connection to %s:%s failed (%s)&#x27; % (settings.SPHINX_SERVER, settings.SPHINX_PORT, msg)
+		v = unpack(&#x27;&gt;L&#x27;, sock.recv(4))
+		if v &lt; 1:
+			sock.close()
+			raise SearchError, &#x27;expected searchd protocol version, got %s&#x27; % v
+		# all ok, send my version
+		sock.send(pack(&#x27;&gt;L&#x27;, 1))
+		return sock
+
+	def _get_response(self, sock, client_ver):
+		&quot;&quot;&quot;
+		get and check response packet from searchd server
+		&quot;&quot;&quot;
+		(status, ver, length) = unpack(&#x27;&gt;2HL&#x27;, sock.recv(8))
+		response = &#x27;&#x27;
+		left = length
+		while left &gt; 0:
+			chunk = sock.recv(left)
+			if chunk:
+				response += chunk
+				left -= len(chunk)
+			else:
+				break
+		sock.close()
+
+		# check response
+		read = len(response)
+		if not response or read != length:
+			if length:
+				raise SearchError, &#x27;failed to read searchd response (status=%s, ver=%s, len=%s, read=%s)&#x27; \
+					% (status, ver, length, read)
+			raise SearchError, &#x27;received zero-sized searchd response&#x27;
+
+		# check status
+		if status == SEARCHD_WARNING:
+			wend = 4 + unpack ( &#x27;&gt;L&#x27;, response[0:4] )[0]
+			self._warning = response[4:wend]
+			return response[wend:]
+		elif status == SEARCHD_ERROR:
+			raise SearchError, &#x27;searchd error: &#x27;+response[4:]
+		elif status == SEARCHD_RETRY:
+			raise SearchError, &#x27;temporary searchd error: &#x27;+response[4:]
+		elif status != SEARCHD_OK:
+			raise SearchError, &#x27;unknown status code %d&#x27; % status
+
+		# check version
+		if ver &lt; client_ver:
+			self._warning = &#x27;searchd command v.%d.%d older than client\&#x27;s v.%d.%d, some options might not work&#x27; \
+				% (ver&gt;&gt;8, ver&amp;0xff, client_ver&gt;&gt;8, client_ver&amp;0xff)
+		return response
+
+	def _get_sphinx_results(self):
+		sock = self._connect()
+		if not sock:
+			raise SearchError, &quot;unknown error trying to connect&quot;
+
+		# build request
+		req = [pack(&#x27;&gt;4L&#x27;, self._offset, self._limit, self._mode, self._sort)]
+		req.append(pack(&#x27;&gt;L&#x27;, len(self._sortby)))
+		req.append(self._sortby)
+		req.append(pack(&#x27;&gt;L&#x27;, len(self._query)))
+		req.append(self._query)
+		req.append(pack(&#x27;&gt;L&#x27;, len(self._weights)))
+		for w in self._weights:
+			req.append(pack(&#x27;&gt;L&#x27;, w))
+		req.append(pack(&#x27;&gt;L&#x27;, len(self._index)))
+		req.append(self._index)
+		req.append(pack(&#x27;&gt;L&#x27;, self._min_id))
+		req.append(pack(&#x27;&gt;L&#x27;, self._max_id))
+		# filters
+		req.append(pack(&#x27;&gt;L&#x27;, len(self._filters)+len(self._excludes)))
+		for k,vl in self._filters.iteritems():
+			req.append(pack(&#x27;&gt;L&#x27;, len(k)))
+			req.append(k)
+			req.append(pack(&#x27;&gt;L&#x27;, len(vl)))
+			for v in vl:
+				req.append(pack(&#x27;&gt;L&#x27;, v))
+#			req.append(pack(&#x27;&gt;3L&#x27;, 0, f[&#x27;min&#x27;], f[&#x27;max&#x27;])) -- this seems useless, dont think we need support
+			req.append(pack(&#x27;&gt;L&#x27;, 0))
+		for k,v in self._excludes.iteritems():
+			req.append(pack(&#x27;&gt;L&#x27;, len(k)))
+			req.append(k)
+			req.append(pack(&#x27;&gt;L&#x27;, len(vl)))
+			for v in vl:
+				req.append (pack(&#x27;&gt;L&#x27;, v))
+			req.append(pack(&#x27;&gt;L&#x27;, 1))
+
+		# group-by, max-matches, group-sort
+		req.append(pack(&#x27;&gt;2L&#x27;, self._groupfunc, len(self._groupby)))
+		req.append(self._groupby)
+		req.append(pack(&#x27;&gt;2L&#x27;, self._maxmatches, len(self._groupsort)))
+		req.append(self._groupsort)
+
+		# send query, get response
+		req = &#x27;&#x27;.join(req)
+
+		length = len(req)
+		req = pack(&#x27;&gt;2HL&#x27;, SEARCHD_COMMAND_SEARCH, VER_COMMAND_SEARCH, length)+req
+		sock.send(req)
+		response = self._get_response(sock, VER_COMMAND_SEARCH)
+		if not response:
+			return {}
+
+		# parse response
+		result = {}
+		max_ = len(response)
+
+		# read schema
+		p = 0
+		fields = []
+		attrs = []
+
+		nfields = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+		p += 4
+		while nfields &gt; 0 and p &lt; max_:
+			nfields -= 1
+			length = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+			p += 4
+			fields.append(response[p:p+length])
+			p += length
+
+		nattrs = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+		p += 4
+		while nattrs&gt;0 and p&lt;max_:
+			nattrs -= 1
+			length = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+			p += 4
+			attr = response[p:p+length]
+			p += length
+			type_ = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+			p += 4
+			attrs.append(attr)
+
+		# read match count
+		count = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+		p += 4
+
+		# read matches
+		results = {}
+		results[&#x27;attrs&#x27;] = attrs
+		results[&#x27;matches&#x27;] = []
+		while count&gt;0 and p&lt;max_:
+			count -= 1
+			doc, weight = unpack(&#x27;&gt;2L&#x27;, response[p:p+8])
+			match = {
+				&#x27;doc&#x27;: doc,
+				&#x27;weight&#x27;: weight,
+				&#x27;attrs&#x27;: {},
+			}
+			#p += 8+(len(attrs)*4)
+			p += 8
+			for i in range(len(attrs)):
+				match[&#x27;attrs&#x27;][i] = unpack(&#x27;&gt;L&#x27;, response[p:p+4])[0]
+				p += 4
+			results[&#x27;matches&#x27;].append(match)
+		results[&#x27;total&#x27;], results[&#x27;total_found&#x27;], results[&#x27;time&#x27;], words = \
+			unpack(&#x27;&gt;4L&#x27;, response[p:p+16])
+		results[&#x27;time&#x27;] = &#x27;%.3f&#x27; % (results[&#x27;time&#x27;]/1000.0)
+		sock.close()
+		return results
+
+	def extra(self, **kwargs):
+		self._extra.update(**kwargs)
+		return self
+
+	def count(self):
+		return self._get_sphinx_results()[&#x27;total_found&#x27;]
+
+	def _get_results(self):
+		results = self._get_sphinx_results()
+		if results[&#x27;matches&#x27;] and self._model:
+			qs = self._model.objects.filter(pk__in=[r[&#x27;doc&#x27;] for r in results[&#x27;matches&#x27;]])
+			if self._select_related:
+				qs = qs.select_related(self._select_related_args)
+			if self._extra:
+				qs = qs.extra(**self._extra)
+			queryset = dict([(o.id, o) for o in qs])
+			results = [queryset[k[&#x27;doc&#x27;]] for k in results[&#x27;matches&#x27;] if k[&#x27;doc&#x27;] in queryset]
+		elif results[&#x27;matches&#x27;]:
+			&quot;We did a query without a model, lets see if there&#x27;s a content_type&quot;
+			if &#x27;content_type&#x27; in results[&#x27;attrs&#x27;]:
+				&quot;Now we have to do one query per content_type&quot;
+				x = results[&#x27;attrs&#x27;].index(&#x27;content_type&#x27;)
+				objcache = {}
+				for r in results[&#x27;matches&#x27;]:
+					ct = r[&#x27;attrs&#x27;][x]
+					if ct not in objcache:
+						objcache[ct] = {}
+					objcache[ct][r[&#x27;doc&#x27;]] = None
+				for ct in objcache:
+					qs = ContentType.objects.get(pk=ct).model_class().objects.filter(pk__in=objcache[ct])
+					for o in qs:
+						objcache[ct][o.id] = o
+				results = [objcache[r[&#x27;attrs&#x27;][x]][r[&#x27;doc&#x27;]] for r in results[&#x27;matches&#x27;]]
+			else:
+				results = results[&#x27;matches&#x27;]
+		else:
+			results = []
+		self._result_cache = results	
+		return results</pre>

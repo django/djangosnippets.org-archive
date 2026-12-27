@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2031</title>
+<pre>from feincms.models import ContentProxy
+from feincms.module.page.models import Page
+
+
+class InheritLanguageContentProxy(ContentProxy):
+    def get_content(self, item, attr):
+        try:
+            region = item.template.regions_dict[attr]
+        except KeyError:
+            return []
+
+        def collect_items(obj):
+            contents = obj._content_for_region(region)
+            
+            # if the obj is a translation of another object, try to get the content of it
+            if region.inherited and not contents and hasattr(obj, &#x27;translation_of_id&#x27;) and obj.translation_of_id:
+                return collect_items(obj.translation_of)
+            # go to parent if this model has a parent attribute
+            if region.inherited and not contents and hasattr(obj, &#x27;parent_id&#x27;) and obj.parent_id:
+                return collect_items(obj.parent)
+
+            return contents
+
+        contents = collect_items(item)
+        contents.sort(key=lambda c: c.ordering)
+        return contents
+Page.content_proxy_class = InheritLanguageContentProxy</pre>

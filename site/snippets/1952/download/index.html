@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1952</title>
+<pre>from django.db import models
+from django.conf import settings
+from django.core import serializers
+from django.db.models.query import QuerySet
+
+
+class SerializedObjectField(models.TextField):
+    &#x27;&#x27;&#x27;Model field that stores serialized value of model class instance
+       and returns deserialized model instance
+       
+       &gt;&gt;&gt; from django.db import models
+       &gt;&gt;&gt; import SerializedObjectField
+       
+       &gt;&gt;&gt; class A(models.Model):
+               object = SerializedObjectField(serialize_format=&#x27;json&#x27;)
+               
+       &gt;&gt;&gt; class B(models.Model):
+               field = models.CharField(max_length=10)
+       &gt;&gt;&gt; b = B(field=&#x27;test&#x27;)
+       &gt;&gt;&gt; b.save()
+       &gt;&gt;&gt; a = A()
+       &gt;&gt;&gt; a.object = b
+       &gt;&gt;&gt; a.save()
+       &gt;&gt;&gt; a = A.object.get(pk=1)
+       &gt;&gt;&gt; a.object
+       &lt;B: B object&gt;
+       &gt;&gt;&gt; a.object.__dict__
+       {&#x27;field&#x27;: &#x27;test&#x27;, &#x27;id&#x27;: 1}
+       
+    &#x27;&#x27;&#x27;
+    def __init__(self, serialize_format=&#x27;json&#x27;, *args, **kwargs):
+        self.serialize_format = serialize_format
+        super(SerializedObjectField, self).__init__(*args, **kwargs)
+        
+    def _serialize(self, value):
+        if not value:
+            return &#x27;&#x27;
+        
+        if not isinstance(value, QuerySet):
+            value = [value]
+            
+        return serializers.serialize(self.serialize_format, value)
+ 
+    def _deserialize(self, value):
+        objs = [obj for obj in serializers.deserialize(self.serialize_format,
+                                value.encode(settings.DEFAULT_CHARSET))]
+        
+        if len(objs) == 1:
+            return objs[0].object
+        else:
+            return [obj.object for obj in objs]
+ 
+    def db_type(self):
+        return &#x27;text&#x27;
+ 
+    def pre_save(self, model_instance, add):
+        value = getattr(model_instance, self.attname, None)
+        return self._serialize(value)
+ 
+    def contribute_to_class(self, cls, name):
+        self.class_name = cls
+        super(SerializedObjectField, self).contribute_to_class(cls, name)
+        models.signals.post_init.connect(self.post_init)
+ 
+    def post_init(self, **kwargs):
+        if &#x27;sender&#x27; in kwargs and &#x27;instance&#x27; in kwargs:
+            if kwargs[&#x27;sender&#x27;] == self.class_name and \
+            hasattr(kwargs[&#x27;instance&#x27;], self.attname):
+                value = self.value_from_object(kwargs[&#x27;instance&#x27;])
+                
+                if value:
+                    setattr(kwargs[&#x27;instance&#x27;], self.attname,
+                            self._deserialize(value))
+                else:
+                    setattr(kwargs[&#x27;instance&#x27;], self.attname, None)
+</pre>

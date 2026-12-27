@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2755</title>
+<pre>from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseForbidden, HttpResponseBadRequest
+from django.utils.safestring import mark_safe
+from django.utils.decorators import available_attrs
+from django.utils import simplejson
+from functools import wraps
+
+_ERROR_MSG = &#x27;&lt;!DOCTYPE html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;body&gt;&lt;h1&gt;%s&lt;/h1&gt;&lt;p&gt;%%s&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;&#x27;
+_400_ERROR = _ERROR_MSG % &#x27;400 Bad Request&#x27;
+_403_ERROR = _ERROR_MSG % &#x27;403 Forbidden&#x27;
+_405_ERROR = _ERROR_MSG % &#x27;405 Not Allowed&#x27;
+
+
+&quot;&quot;&quot;
+usage:
+    @ajax_view
+    def foo():
+
+or 
+    @ajax_view(option)
+    def foo():
+&quot;&quot;&quot;
+
+
+def ajax_view(function=None, FormClass=None, method=&quot;GET&quot;, login_required=True, ajax_required=True, json_form_errors=False):    
+    def decorator(view_func):
+        @wraps(view_func, assigned=available_attrs(view_func))
+        def _ajax_view(request, *args, **kwargs):
+            if request.method != method and method != &#x27;REQUEST&#x27;:
+                return HttpResponseNotAllowed(mark_safe(_405_ERROR % (&quot;Request must be a %s.&quot; % method)))
+            if ajax_required and not request.is_ajax():
+                return HttpResponseForbidden(mark_safe(_403_ERROR % &quot;Request must be set via AJAX.&quot;))
+            if login_required and not request.user.is_authenticated():
+                return HttpResponseForbidden(mark_safe(_403_ERROR % &quot;Login required&quot;))
+
+            if FormClass:
+                f = FormClass(getattr(request, method))
+                    
+                if not f.is_valid():
+                    if json_form_errors:
+                        errors = dict((k, [unicode(x) for x in v]) for k,v in f.errors.items())
+                        return HttpResponse(simplejson.dumps({&#x27;error&#x27;: &#x27;form&#x27;, &#x27;errors&#x27;: errors}), &#x27;application/json&#x27;)
+                    else:   
+                        return HttpResponseBadRequest(mark_safe(_400_ERROR % (&#x27;Invalid form&lt;br /&gt;&#x27; + f.errors.as_ul())))
+                request.form = f
+            return view_func(request, *args, **kwargs)
+        return _ajax_view
+            
+    if function:
+        return decorator(function)
+    return decorator</pre>

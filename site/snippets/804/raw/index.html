@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 804</title>
+<pre>from django.conf.urls.defaults import url
+from django.utils.decorators import wraps
+
+def func_to_view(f):
+    @wraps(f)
+    def _dec(request, *a, **kw):
+        kwargs = dict(kw)
+        for k, v in request.REQUEST.items():
+            kwargs[str(k)] = v
+        return f(request, *a, **kwargs)
+    return _dec
+
+class AjaxAPI(object):
+    def url_patterns(self, prefix=&#x27;&#x27;):
+        attrs = ((name, getattr(self, name)) for name in dir(self)
+                 if not name.startswith(&#x27;__&#x27;))
+        methods = ((name, method) for (name, method) in attrs if callable(method))
+
+        res = []
+        for name, method in methods:
+            exported = getattr(method, &#x27;exported&#x27;, False)
+            if not exported: continue
+            if isinstance(exported, basestring):
+                export_name = exported
+            else:
+                export_name = name # Default to exporting by function name
+            res.append(url(&#x27;^%s%s/$&#x27; % (prefix, export_name),
+                           func_to_view(method)))
+        return res
+
+    @staticmethod
+    def export(f, name=True):
+        f.exported = name
+        return f
+</pre>

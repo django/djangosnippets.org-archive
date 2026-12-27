@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Foreign Key list_filter wthout custom FilterSpec</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Foreign Key list_filter wthout custom FilterSpec</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Foreign Key list_filter wthout custom FilterSpec</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/haileris23/">haileris23</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 4, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/foreign-key/">foreign-key</a> <a href="/tags/filterspec/">filterspec</a> <a href="/tags/list-filter/">list-filter</a> <a href="/tags/3400/">3400</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1911/download.txt" download="1911.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1911/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This is some (probably) pretty dodgy code that allows for foreign keys in the admin's list_filter without using a custom FilterSpec. It overrides the django.db.models.options.Options get_field class to handle spanned relationships, i.e. list_filter=('house<strong>room</strong>town',) as seen in http://code.djangoproject.com/ticket/3400
+</p>
+<p>I have only tested this with a double foreign key relationship('house__room'), and it worked. It hasn't been tested in production, and the troubling part of this code  is probably to use of 'deepcopy'. I do add those copies back to the options instance, so there shouldn't be too much runaway copying. 
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32</pre></td><td class="code"><div class="highlight"><pre><span class="k">from</span> <span class="nn">django.db.models.fields</span> <span class="k">import</span> <span class="n">FieldDoesNotExist</span>
+<span class="k">import</span> <span class="nn">copy</span>
+<span class="k">from</span> <span class="nn">django.db.models.fields.related</span> <span class="k">import</span> <span class="n">ForeignKey</span>
+
+<span class="k">def</span> <span class="nf">get_field</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">many_to_many</span><span class="o">=</span><span class="bp">True</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">	Returns the requested field by name. Raises FieldDoesNotExist on error.</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="n">to_search</span> <span class="o">=</span> <span class="n">many_to_many</span> <span class="ow">and</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">fields</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">many_to_many</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">fields</span>
+	<span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s">&#39;_copy_fields&#39;</span><span class="p">):</span>
+		<span class="n">to_search</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_copy_fields</span>
+	<span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">to_search</span><span class="p">:</span>
+		<span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">name</span><span class="p">:</span>
+			<span class="k">return</span> <span class="n">f</span>
+	<span class="k">if</span> <span class="ow">not</span> <span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s">&#39;__&#39;</span><span class="p">)</span> <span class="ow">and</span> <span class="s">&#39;__&#39;</span> <span class="ow">in</span> <span class="n">name</span><span class="p">:</span>
+		<span class="n">f</span> <span class="o">=</span> <span class="bp">None</span> 
+		<span class="n">model</span> <span class="o">=</span> <span class="bp">self</span> 
+		<span class="n">path</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&#39;__&#39;</span><span class="p">)</span> 
+		<span class="k">for</span> <span class="n">field_name</span> <span class="ow">in</span> <span class="n">path</span><span class="p">:</span> 
+			<span class="n">f</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_get_field</span><span class="p">(</span><span class="n">field_name</span><span class="p">)</span>
+			<span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">ForeignKey</span><span class="p">):</span>
+				<span class="n">model</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span><span class="o">.</span><span class="n">_meta</span>
+		<span class="n">f</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+		<span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">name</span>
+		<span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s">&quot;_copy_fields&quot;</span><span class="p">):</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">_copy_fields</span> <span class="o">=</span> <span class="nb">list</span><span class="p">()</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">_copy_fields</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+		<span class="k">return</span> <span class="n">f</span>
+	<span class="k">raise</span> <span class="n">FieldDoesNotExist</span><span class="p">,</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s"> has no field named </span><span class="si">%r</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">object_name</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+
+<span class="nb">setattr</span><span class="p">(</span><span class="n">options</span><span class="o">.</span><span class="n">Options</span><span class="p">,</span> <span class="s">&#39;_get_field&#39;</span><span class="p">,</span> <span class="n">options</span><span class="o">.</span><span class="n">Options</span><span class="o">.</span><span class="n">get_field</span><span class="o">.</span><span class="n">im_func</span><span class="p">)</span>
+<span class="nb">setattr</span><span class="p">(</span><span class="n">options</span><span class="o">.</span><span class="n">Options</span><span class="p">,</span> <span class="s">&#39;get_field&#39;</span><span class="p">,</span> <span class="n">get_field</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2534" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/denilton/">denilton</a> (on April 21, 2010):</dt>
+          <dd class="px-2 pt-2"><p>I have problems in the setattr.   Where i should put that?  In my class Model, doesn´t recognize options. Thanks</p>
+          <p class="px-2"><a href="#c2534">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3064" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/haileris23/">haileris23</a> (on June 10, 2010):</dt>
+          <dd class="px-2 pt-2"><p>I put the setattr call in the admin.py for my app.</p>
+          <p class="px-2"><a href="#c3064">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3293" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/andybak/">andybak</a> (on October 1, 2010):</dt>
+          <dd class="px-2 pt-2"><p>I think he means that you get the error 'name 'options' is not defined'</p>
+<p>Is there a missing 'from django.db.models import options'?</p>
+          <p class="px-2"><a href="#c3293">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3485" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/haileris23/">haileris23</a> (on January 18, 2011):</dt>
+          <dd class="px-2 pt-2"><p>Sorry, yes that import should be there so that options will be recognized</p>
+          <p class="px-2"><a href="#c3485">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3746" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ronnas/">ronnas</a> (on July 27, 2011):</dt>
+          <dd class="px-2 pt-2"><p>i don't really understand how to use it. who calls get_field?</p>
+          <p class="px-2"><a href="#c3746">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c5261" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/rudast/">rudast</a> (on August 21, 2013):</dt>
+          <dd class="px-2 pt-2"><p>how i can use it?  in admin.py how i can use it as field?</p>
+          <p class="px-2"><a href="#c5261">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

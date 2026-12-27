@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2886</title>
+<pre>def get_typed_dictionary_from_request_dict(GET, skip_empty_lists=True, suppress_convert_exception=True):
+    &quot;&quot;&quot;
+    Request GET variables to typed dictionary.
+
+    types:
+    __int -&gt; int() or None
+    __str -&gt; unicode()  or None
+    __bool -&gt; bool()  or None
+    __float -&gt; float()  or None
+
+    __type__list -&gt; [type() if not suppress_convert_exception else None, ..]
+
+    other -&gt; skip
+
+    ex:
+    url?qwe__int__list=2&amp;qwe__int__list=4 =&gt; {u&#x27;qwe&#x27;: [2, 4]}
+    url?qwe__int__list=2&amp;qwe__str__list=4 =&gt; {u&#x27;qwe&#x27;: [u&#x27;4&#x27;, 2]}
+    url?qwe__bool=2 =&gt; {u&#x27;qwe&#x27;: True}
+    url?qwe__bool=t =&gt; {u&#x27;qwe&#x27;: True}
+    url?qwe__bool=0 =&gt; {u&#x27;qwe&#x27;: False}
+    url?qwe__bool=f =&gt; {u&#x27;qwe&#x27;: False}
+    url?qwe__float=2.3 =&gt; {u&#x27;qwe&#x27;: 2.3}
+    &quot;&quot;&quot;
+    def to_bool(str):
+        if str.isdigit():
+            return bool(int(str))
+        elif str.lower() in [&#x27;true&#x27;, &#x27;t&#x27;]:
+            return True
+        elif str.lower() in [&#x27;false&#x27;, &#x27;f&#x27;]:
+            return False
+
+        return len(str) &gt; 0
+
+    rez = dict()
+    for key in GET.keys():
+        real_key = key
+        is_list = key.endswith(&#x27;__list&#x27;)
+        if is_list:
+            key = key[:-6]
+
+        __type = None
+        if key.endswith(&#x27;__int&#x27;):
+            key = key[:-5]
+            __type = int
+        elif key.endswith(&#x27;__str&#x27;):
+            key = key[:-5]
+            __type = unicode
+        elif key.endswith(&#x27;__bool&#x27;):
+            key = key[:-6]
+            __type = to_bool
+        elif key.endswith(&#x27;__float&#x27;):
+            key = key[:-7]
+            __type = float
+
+        if __type and len(key):
+            value = None
+            if is_list:
+                getlist = GET.getlist(real_key)
+                value = []
+                for x in getlist:
+                    typed = None
+                    try:
+                        typed = __type(x)
+                    except ValueError as e:
+                        if not suppress_convert_exception:
+                            raise e
+
+                    value.append(typed)
+
+                if len(value) == 0 and skip_empty_lists:
+                    continue
+
+            else:
+
+                try:
+                    value = __type(GET.get(real_key))
+                except ValueError as e:
+                    if not suppress_convert_exception:
+                        raise e
+
+            if is_list and key in rez:
+                rez[key].extend(value)
+            else:
+                rez[key] = value
+
+    return rez
+</pre>

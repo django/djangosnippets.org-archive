@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 817</title>
+<pre>#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+
+import time
+from django.dispatch import dispatcher
+from django.core.signals import request_started
+from django.test.signals import template_rendered
+from django.conf import settings
+from django.db import connection
+from django.utils.encoding import force_unicode
+from django.utils.safestring import mark_safe
+
+# Frame inspection code credit goes to django-logging (http://code.google.com/p/django-logging/)
+FRAME_INSPECT = True
+if FRAME_INSPECT:
+    import inspect
+    import django
+    from django.contrib import admin
+    _django_path = django.__file__.split(&#x27;__init__&#x27;)[0]
+    _admin_path = admin.__file__.split(&#x27;__init__&#x27;)[0]
+
+USE_PYGMENTS = False
+try:
+    import textwrap
+    from pygments import highlight
+    from pygments.formatters import HtmlFormatter
+    from pygments.lexers import SqlLexer
+    from pygments.lexers import PythonLexer
+    from pygments.styles import get_style_by_name    
+    USE_PYGMENTS = True
+except ImportError:
+    pass
+
+if USE_PYGMENTS:
+    WRAP = 120
+    SQL_STYLE = get_style_by_name(&#x27;colorful&#x27;)
+    PYTHON_STYLE = get_style_by_name(&#x27;friendly&#x27;)
+
+HEIGHT = &#x27;240px&#x27; # or &#x27;100%&#x27; if full height is wished
+
+TEMPLATE = &quot;&quot;&quot;
+&lt;div id=&quot;debug&quot; style=&quot;clear:both;&quot;&gt;
+&lt;a href=&quot;#debugbox&quot;
+    onclick=&quot;this.style.display = &#x27;none&#x27;;   
+        document.getElementById(&#x27;debugbox&#x27;).style.display = &#x27;block&#x27;;
+        return false;&quot;
+    style=&quot;font-size: small; color: red; text-decoration: none; display: block; margin: 12px;&quot;
+&gt;+&lt;/a&gt;
+
+&lt;div style=&quot;display: none;clear: both; border: 1px solid red; padding: 12px; {{ height }} margin: 12px; overflow: auto;&quot;
+     id=&quot;debugbox&quot;&gt;
+
+&lt;p&gt;Server-time taken: {{ server_time|floatformat:&quot;5&quot; }} seconds&lt;/p&gt;
+&lt;p&gt;Templates used:&lt;/p&gt;
+{% if templates %}
+&lt;ol&gt;
+    {% for template in templates %}
+        &lt;li&gt;&lt;strong&gt;{{ template.0 }}&lt;/strong&gt; loaded from &lt;samp&gt;{{ template.1 }}&lt;/samp&gt;&lt;/li&gt;
+    {% endfor %}
+&lt;/ol&gt;
+{% else %}
+    None
+{% endif %}
+&lt;p&gt;Template path:&lt;/p&gt; 
+{% if template_dirs %}
+    &lt;ol&gt;
+    {% for template in template_dirs %}
+        &lt;li&gt;&lt;samp&gt;{{ template }}&lt;/samp&gt;&lt;/li&gt;
+    {% endfor %}
+    &lt;/ol&gt;
+{% else %}
+    None
+{% endif %}
+&lt;p&gt;SQL executed:&lt;/p&gt;
+{% if sql %}
+&lt;ol&gt;
+{% for query in sql %}
+    &lt;li&gt;&lt;pre&gt;{{ query.sql|linebreaksbr }}&lt;/pre&gt;
+        &lt;p&gt;took {{ query.time|floatformat:&quot;3&quot; }} seconds&lt;br/&gt;
+           {% if inspect %}module: &lt;code&gt;{{ query.module }}&lt;/code&gt;&lt;br/&gt;
+                           file: &lt;samp&gt;{{ query.filename }}&lt;/samp&gt;&lt;br/&gt;
+                           line: &lt;code&gt;{{ query.lineno }}&lt;/code&gt;&lt;br/&gt;
+                           function: &lt;code&gt;{{ query.function }}&lt;/code&gt;
+                           
+                           &lt;pre&gt;{{ query.source|linebreaksbr }}&lt;/pre&gt;{% endif %}&lt;/p&gt;
+    &lt;/li&gt;
+{% endfor %}
+&lt;/ol&gt;
+&lt;p&gt;Total SQL time: {{ sql_total }}&lt;/p&gt;
+{% else %}
+    None
+{% endif %}
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&quot;&quot;&quot;
+
+# Monkeypatch instrumented test renderer from django.test.utils - we could use
+# django.test.utils.setup_test_environment for this but that would also set up
+# e-mail interception, which we don&#x27;t want
+from django.test.utils import instrumented_test_render
+from django.template import Template, Context
+if Template.render != instrumented_test_render:
+    Template.original_render = Template.render
+    Template.render = instrumented_test_render
+# MONSTER monkey-patch
+old_template_init = Template.__init__
+def new_template_init(self, template_string, origin=None, name=&#x27;&lt;Unknown Template&gt;&#x27;):
+    old_template_init(self, template_string, origin, name)
+    self.origin = origin
+Template.__init__ = new_template_init
+
+if FRAME_INSPECT:
+    class SqlLoggingList(list):
+            def append(self, object):
+                # Try to find the meaningful frame, rather than just using one from
+                # the innards of the Django DB code.
+                frame = inspect.currentframe().f_back
+                while frame.f_back and frame.f_code.co_filename.startswith(_django_path):
+                    if frame.f_code.co_filename.startswith(_admin_path):
+                        break
+                    frame = frame.f_back
+                object[&#x27;filename&#x27;] = frame.f_code.co_filename
+                object[&#x27;lineno&#x27;] = frame.f_lineno
+                object[&#x27;function&#x27;] = frame.f_code.co_name
+                try:
+                    object[&#x27;module&#x27;] = inspect.getmodule(frame).__name__
+                except:
+                    object[&#x27;module&#x27;] = &quot;unknown&quot;
+                try:
+                    source_lines = inspect.getsourcelines(frame)
+                    object[&#x27;source&#x27;] = highlight_python(source_lines[0][object[&#x27;lineno&#x27;]-source_lines[1]])
+                except:
+                    object[&#x27;source&#x27;] = &quot;N/A&quot;
+                list.append(self, object)
+            
+class DebugFooter(object):
+    
+    def process_request(self, request):
+        self.time_started = time.time()
+        self.templates_used = []
+        self.contexts_used = []
+        self.sql_offset_start = len(connection.queries)
+        if FRAME_INSPECT:
+            connection.queries = SqlLoggingList(connection.queries)
+        dispatcher.connect(
+            self._storeRenderedTemplates, signal=template_rendered
+        )
+        
+    def process_response(self, request, response):
+        # Only include debug info for text/html pages not accessed via Ajax
+        if &#x27;text/html&#x27; not in response[&#x27;Content-Type&#x27;]:
+            return response
+        if request.is_ajax():
+            return response
+        if not settings.DEBUG:
+            return response
+        if response.status_code != 200:
+            return response
+        
+        templates = [
+            (t.name, t.origin and t.origin.name or &#x27;No origin&#x27;)
+            for t in self.templates_used
+        ]
+        sql_queries = connection.queries[self.sql_offset_start:]
+        
+        # Reformat sql queries a bit
+        sql_total = 0.0
+        
+        for query in sql_queries:
+            query[&#x27;sql&#x27;] = highlight_sql(query[&#x27;sql&#x27;])
+            sql_total += float(query[&#x27;time&#x27;])
+        
+        #import pdb; pdb.set_trace()
+        
+        
+        debug_content = Template(TEMPLATE).render(Context({
+            &#x27;server_time&#x27;: time.time() - self.time_started,
+            &#x27;templates&#x27;: templates,
+            &#x27;sql&#x27;: sql_queries,
+            &#x27;sql_total&#x27;: sql_total,
+            &#x27;template_dirs&#x27;: settings.TEMPLATE_DIRS,
+            &#x27;height&#x27;: &#x27;height: %s;&#x27; % (HEIGHT),
+            &#x27;inspect&#x27;: FRAME_INSPECT,
+        }))
+        
+        content = response.content
+        response.content = force_unicode(content).replace(&#x27;&lt;/body&gt;&#x27;, debug_content)
+        
+        #import pdb; pdb.set_trace()
+        return response
+    
+    def _storeRenderedTemplates(self, signal, sender, template, context):
+        self.templates_used.append(template)
+        self.contexts_used.append(context)
+
+def highlight_sql(sql):
+    if USE_PYGMENTS:
+        sql = mark_safe(highlight(textwrap.fill(sql, WRAP),
+                                  SqlLexer(encoding=&#x27;utf-8&#x27;),
+                                  HtmlFormatter(encoding=&#x27;utf-8&#x27;,
+                                                noclasses=True,
+                                                style=SQL_STYLE)
+                                  )
+                        )
+    else:
+        sql = reformat_sql(sql)
+    return sql
+    
+def reformat_sql(sql):
+    sql = sql.replace(&#x27;`,`&#x27;, &#x27;`, `&#x27;)
+    sql = sql.replace(&#x27;` FROM `&#x27;, &#x27;` \n  FROM `&#x27;)
+    sql = sql.replace(&#x27;` WHERE &#x27;, &#x27;` \n  WHERE &#x27;)
+    sql = sql.replace(&#x27; ORDER BY &#x27;, &#x27; \n  ORDER BY &#x27;)
+    return sql
+
+def highlight_python(source):
+    if USE_PYGMENTS:
+        source = mark_safe(highlight(textwrap.fill(source, WRAP),
+                                     PythonLexer(encoding=&#x27;utf-8&#x27;),
+                                     HtmlFormatter(encoding=&#x27;utf-8&#x27;,
+                                                   noclasses=True,
+                                                   style=PYTHON_STYLE)
+                                     )
+                           )
+    return source</pre>

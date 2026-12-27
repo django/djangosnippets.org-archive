@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2126</title>
+<pre># profile_middleware - a middleware that profiles views
+#
+# Inspired by udfalkso&#x27;s http://www.djangosnippets.org/snippets/186/
+# and the Shwagroo Team&#x27;s http://www.djangosnippets.org/snippets/605/
+#
+# Install this by adding it to your MIDDLEWARE_CLASSES.  It is active
+# if you are logged in as a superuser, or always when settings.DEBUG
+# is True.
+#
+# To use it, pass &#x27;profile=1&#x27; as a GET or POST parameter to any HTTP
+# request.
+
+from base64 import b64decode, b64encode
+import cPickle
+from cStringIO import StringIO
+from decimal import Decimal
+import hotshot, hotshot.stats
+import pprint
+import sys
+import tempfile
+
+from django.conf import settings
+from django.core.exceptions import MiddlewareNotUsed
+from django.db import connection, reset_queries
+from django.http import HttpResponse
+from django.utils import html
+
+class StdoutWrapper(object):
+    &quot;&quot;&quot;Simple wrapper to capture and overload sys.stdout&quot;&quot;&quot;
+    def __init__(self):
+        self.stdout = sys.stdout
+        self.stream = StringIO()
+        sys.stdout = self.stream
+
+    def __del__(self):
+        if self.stdout is not None:
+            sys.stdout = self.stdout
+
+    def __str__(self):
+        return self.stream.getvalue()
+
+
+def render_stats(stats, sort, format):
+    &quot;&quot;&quot;
+    Returns a StringIO containing the formatted statistics from _statsfile_.
+
+    _sort_ is a list of fields to sort by.
+    _format_ is the name of the method that pstats uses to format the data.
+    &quot;&quot;&quot;
+    output = StdoutWrapper()
+    if hasattr(stats, &quot;stream&quot;):
+        stats.stream = output.stream
+    stats.sort_stats(*sort)
+    getattr(stats, format)()
+    return output.stream
+
+def render_queries(queries, sort):
+    &quot;&quot;&quot;
+    Returns a StringIO containing the formatted SQL queries.
+
+    _sort_ is a field to sort by.
+    &quot;&quot;&quot;
+    output = StringIO()
+    if sort == &#x27;order&#x27;:
+        print &gt;&gt;output, &quot;     time query&quot;
+        for query in queries:
+            print &gt;&gt;output, &quot; %8s %s&quot; % (query[&quot;time&quot;], query[&quot;sql&quot;])
+        return output
+    if sort == &#x27;time&#x27;:
+        def sorter(x, y):
+            return cmp(x[1][1], y[1][1])
+    elif sort == &#x27;queries&#x27;:
+        def sorter(x, y):
+            return cmp(x[1][0], y[1][0])
+    else:
+        raise RuntimeError(&quot;Unknown sort: %s&quot; % sort)
+    print &gt;&gt;output, &quot;  queries     time query&quot;
+    results = {}
+    for query in queries:
+        try:
+            result = results[query[&quot;sql&quot;]]
+            result[0] += 1
+            result[1] += Decimal(query[&quot;time&quot;])
+        except KeyError:
+            results[query[&quot;sql&quot;]] = [1, Decimal(query[&quot;time&quot;])]
+    results = sorted(results.iteritems(), cmp=sorter, reverse=True)
+    for result in results:
+        print &gt;&gt;output, &quot; %8d %8.3f %s&quot; % (result[1][0],
+                                           result[1][1],
+                                           result[0])
+    return output
+
+
+def pickle_stats(stats):
+    &quot;&quot;&quot;Pickle a pstats.Stats object&quot;&quot;&quot;
+    if hasattr(stats, &quot;stream&quot;):
+        del stats.stream
+    return cPickle.dumps(stats)
+
+def unpickle_stats(stats):
+    &quot;&quot;&quot;Unpickle a pstats.Stats object&quot;&quot;&quot;
+    stats = cPickle.loads(stats)
+    stats.stream = True
+    return stats
+
+
+class RadioButton(object):
+    &quot;&quot;&quot;Generate the HTML for a radio button.&quot;&quot;&quot;
+    def __init__(self, name, value, description=None, checked=False):
+        self.name = name
+        self.value = value
+        if description is None:
+            self.description = value
+        else:
+            self.description = description
+        self.checked = checked
+
+    def __str__(self):
+        checked = &quot;&quot;
+        if self.checked:
+            checked = &quot;checked=&#x27;checked&#x27;&quot;
+        return (&quot;&lt;input &quot;
+                &quot;type=&#x27;radio&#x27; &quot;
+                &quot;name=&#x27;%(name)s&#x27; &quot;
+                &quot;value=&#x27;%(value)s&#x27; &quot;
+                &quot;%(checked)s&gt;&quot;
+                &quot;%(description)s&quot;
+                &quot;&lt;/input&gt;&lt;br /&gt;&quot; %
+                {&#x27;name&#x27;: self.name,
+                 &#x27;value&#x27;: self.value,
+                 &#x27;checked&#x27;: checked,
+                 &#x27;description&#x27;: self.description})
+
+
+class RadioButtons(object):
+    &quot;&quot;&quot;Generate the HTML for a list of radio buttons.&quot;&quot;&quot;
+    def __init__(self, name, checked, values):
+        self.result = []
+        for v in values:
+            description = None
+            if isinstance(v, (list, tuple)):
+                value = v[0]
+                description = v[1]
+            else:
+                value = v
+            select = False
+            if value == checked:
+                select = True
+            self.result.append(RadioButton(name, value, description, select))
+
+    def __str__(self):
+        return &quot;\n&quot;.join([str(button) for button in self.result])
+
+
+stats_template = &quot;&quot;&quot;
+&lt;html&gt;
+    &lt;head&gt;&lt;title&gt;Profile for %(url)s&lt;/title&gt;&lt;/head&gt;
+    &lt;body&gt;
+        &lt;form method=&#x27;post&#x27; action=&#x27;?profile=1&#x27;&gt;
+            &lt;fieldset style=&#x27;float: left&#x27;&gt;
+                &lt;legend style=&#x27;font-weight: bold&#x27;&gt;Sort by&lt;/legend&gt;
+                %(sort_first_buttons)s
+            &lt;/fieldset&gt;
+            &lt;fieldset style=&#x27;float: left&#x27;&gt;
+                &lt;legend style=&#x27;font-weight: bold&#x27;&gt;then by&lt;/legend&gt;
+                %(sort_second_buttons)s
+            &lt;/fieldset&gt;
+            &lt;fieldset style=&#x27;float: left&#x27;&gt;
+                &lt;legend style=&#x27;font-weight: bold&#x27;&gt;Format&lt;/legend&gt;
+                %(format_buttons)s
+            &lt;/fieldset&gt;
+            &lt;div style=&#x27;clear: both&#x27;&gt;&lt;/div&gt;
+            &lt;input type=&#x27;hidden&#x27; name=&#x27;queries&#x27; value=&#x27;%(rawqueries)s&#x27; /&gt;
+            &lt;input type=&#x27;hidden&#x27; name=&#x27;stats&#x27; value=&#x27;%(rawstats)s&#x27; /&gt;
+            &lt;input type=&#x27;hidden&#x27; name=&#x27;show_stats&#x27; value=&#x27;1&#x27; /&gt;
+            &lt;input type=&#x27;submit&#x27; name=&#x27;show_queries&#x27; value=&#x27;Show Queries&#x27; /&gt;
+            &lt;input type=&#x27;submit&#x27; name=&#x27;sort&#x27; value=&#x27;Sort&#x27; /&gt;
+        &lt;/form&gt;
+        &lt;hr /&gt;
+        &lt;pre&gt;%(stats)s&lt;/pre&gt;
+    &lt;/body&gt;
+&lt;/html&gt;
+&quot;&quot;&quot;
+
+sort_categories = ((&#x27;time&#x27;, &#x27;internal time&#x27;),
+                   (&#x27;cumulative&#x27;, &#x27;cumulative time&#x27;),
+                   (&#x27;calls&#x27;, &#x27;call count&#x27;),
+                   (&#x27;pcalls&#x27;, &#x27;primitive call count&#x27;),
+                   (&#x27;file&#x27;, &#x27;file name&#x27;),
+                   (&#x27;nfl&#x27;, &#x27;name/file/line&#x27;),
+                   (&#x27;stdname&#x27;, &#x27;standard name&#x27;),
+                   (&#x27;name&#x27;, &#x27;function name&#x27;))
+
+def display_stats(request, stats, queries):
+    &quot;&quot;&quot;
+    Generate a HttpResponse of functions for a profiling run.
+
+    _stats_ should contain a pstats.Stats of a hotshot session.
+    _queries_ should contain a list of SQL queries.
+    &quot;&quot;&quot;
+    sort = [request.REQUEST.get(&#x27;sort_first&#x27;, &#x27;time&#x27;),
+            request.REQUEST.get(&#x27;sort_second&#x27;, &#x27;calls&#x27;)]
+    format = request.REQUEST.get(&#x27;format&#x27;, &#x27;print_stats&#x27;)
+    sort_first_buttons = RadioButtons(&#x27;sort_first&#x27;, sort[0],
+                                      sort_categories)
+    sort_second_buttons = RadioButtons(&#x27;sort_second&#x27;, sort[1],
+                                       sort_categories)
+    format_buttons = RadioButtons(&#x27;format&#x27;, format,
+                                  ((&#x27;print_stats&#x27;, &#x27;by function&#x27;),
+                                   (&#x27;print_callers&#x27;, &#x27;by callers&#x27;),
+                                   (&#x27;print_callees&#x27;, &#x27;by callees&#x27;)))
+    output = render_stats(stats, sort, format)
+    output.reset()
+    output = [html.escape(unicode(line)) for line in output.readlines()]
+    response = HttpResponse(mimetype=&#x27;text/html; charset=utf-8&#x27;)
+    response.content = (stats_template %
+                        {&#x27;format_buttons&#x27;: format_buttons,
+                         &#x27;sort_first_buttons&#x27;: sort_first_buttons,
+                         &#x27;sort_second_buttons&#x27;: sort_second_buttons,
+                         &#x27;rawqueries&#x27; : b64encode(cPickle.dumps(queries)),
+                         &#x27;rawstats&#x27;: b64encode(pickle_stats(stats)),
+                         &#x27;stats&#x27;: &quot;&quot;.join(output),
+                         &#x27;url&#x27;: request.path})
+    return response
+
+
+queries_template = &quot;&quot;&quot;
+&lt;html&gt;
+    &lt;head&gt;&lt;title&gt;SQL Queries for %(url)s&lt;/title&gt;&lt;/head&gt;
+    &lt;body&gt;
+        &lt;form method=&#x27;post&#x27; action=&#x27;?profile=1&#x27;&gt;
+            &lt;fieldset style=&#x27;float: left&#x27;&gt;
+                &lt;legend style=&#x27;font-weight: bold&#x27;&gt;Sort by&lt;/legend&gt;
+                %(sort_buttons)s
+            &lt;/fieldset&gt;
+            &lt;div style=&#x27;clear: both&#x27;&gt;&lt;/div&gt;
+            &lt;input type=&#x27;hidden&#x27; name=&#x27;queries&#x27; value=&#x27;%(rawqueries)s&#x27; /&gt;
+            &lt;input type=&#x27;hidden&#x27; name=&#x27;stats&#x27; value=&#x27;%(rawstats)s&#x27; /&gt;
+            &lt;input type=&#x27;hidden&#x27; name=&#x27;show_queries&#x27; value=&#x27;1&#x27; /&gt;
+            &lt;input type=&#x27;submit&#x27; name=&#x27;show_stats&#x27; value=&#x27;Show Profile&#x27; /&gt;
+            &lt;input type=&#x27;submit&#x27; name=&#x27;sort&#x27; value=&#x27;Sort&#x27; /&gt;
+        &lt;/form&gt;
+        &lt;hr /&gt;
+        %(num_queries)d SQL queries:
+        &lt;pre&gt;%(queries)s&lt;/pre&gt;
+    &lt;/body&gt;
+&lt;/html&gt;
+&quot;&quot;&quot;
+
+
+def display_queries(request, stats, queries):
+    &quot;&quot;&quot;
+    Generate a HttpResponse of SQL queries for a profiling run.
+
+    _stats_ should contain a pstats.Stats of a hotshot session.
+    _queries_ should contain a list of SQL queries.
+    &quot;&quot;&quot;
+    sort = request.REQUEST.get(&#x27;sort_by&#x27;, &#x27;time&#x27;)
+    sort_buttons = RadioButtons(&#x27;sort_by&#x27;, sort,
+                                ((&#x27;order&#x27;, &#x27;by order&#x27;),
+                                 (&#x27;time&#x27;, &#x27;time&#x27;),
+                                 (&#x27;queries&#x27;, &#x27;query count&#x27;)))
+    output = render_queries(queries, sort)
+    output.reset()
+    output = [html.escape(unicode(line))
+              for line in output.readlines()]
+    response = HttpResponse(mimetype=&#x27;text/html; charset=utf-8&#x27;)
+    response.content = (queries_template %
+                        {&#x27;sort_buttons&#x27;: sort_buttons,
+                         &#x27;num_queries&#x27;: len(queries),
+                         &#x27;queries&#x27;: &quot;&quot;.join(output),
+                         &#x27;rawqueries&#x27; : b64encode(cPickle.dumps(queries)),
+                         &#x27;rawstats&#x27;: b64encode(pickle_stats(stats)),
+                         &#x27;url&#x27;: request.path})
+    return response
+
+
+class ProfileMiddleware(object):
+    &quot;&quot;&quot;
+    Displays hotshot profiling for any view.
+    http://yoursite.com/yourview/?profile=1
+
+    WARNING: It uses hotshot profiler which is not thread safe.
+    &quot;&quot;&quot;
+    def process_request(self, request):
+        &quot;&quot;&quot;
+	Setup the profiler for a profiling run and clear the SQL query log.
+
+	If this is a resort of an existing profiling run, just return
+	the resorted list.
+	&quot;&quot;&quot;
+        def unpickle(params):
+            stats = unpickle_stats(b64decode(params.get(&#x27;stats&#x27;, &#x27;&#x27;)))
+            queries = cPickle.loads(b64decode(params.get(&#x27;queries&#x27;, &#x27;&#x27;)))
+            return stats, queries
+
+        if request.method != &#x27;GET&#x27; and \
+           not (request.META.get(&#x27;HTTP_CONTENT_TYPE&#x27;,
+                                 request.META.get(&#x27;CONTENT_TYPE&#x27;, &#x27;&#x27;)) in
+                [&#x27;multipart/form-data&#x27;, &#x27;application/x-www-form-urlencoded&#x27;]):
+            return
+        if (request.REQUEST.get(&#x27;profile&#x27;, False) and
+            (settings.DEBUG == True or request.user.is_staff)):
+            request.statsfile = tempfile.NamedTemporaryFile()
+            params = request.REQUEST
+            if (params.get(&#x27;show_stats&#x27;, False)
+                and params.get(&#x27;show_queries&#x27;, &#x27;1&#x27;) == &#x27;1&#x27;):
+                # Instantly re-sort the existing stats data
+                stats, queries = unpickle(params)
+                return display_stats(request, stats, queries)
+            elif (params.get(&#x27;show_queries&#x27;, False)
+                  and params.get(&#x27;show_stats&#x27;, &#x27;1&#x27;) == &#x27;1&#x27;):
+                stats, queries = unpickle(params)
+                return display_queries(request, stats, queries)
+            else:
+                # We don&#x27;t have previous data, so initialize the profiler
+                request.profiler = hotshot.Profile(request.statsfile.name)
+                reset_queries()
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        &quot;&quot;&quot;Run the profiler on _view_func_.&quot;&quot;&quot;
+        profiler = getattr(request, &#x27;profiler&#x27;, None)
+        if profiler:
+            # Make sure profiler variables don&#x27;t get passed into view_func
+            original_get = request.GET
+            request.GET = original_get.copy()
+            request.GET.pop(&#x27;profile&#x27;, None)
+            request.GET.pop(&#x27;show_queries&#x27;, None)
+            request.GET.pop(&#x27;show_stats&#x27;, None)
+            try:
+                return profiler.runcall(view_func,
+                                        request, *view_args, **view_kwargs)
+            finally:
+                request.GET = original_get
+
+
+    def process_response(self, request, response):
+        &quot;&quot;&quot;Finish profiling and render the results.&quot;&quot;&quot;
+        profiler = getattr(request, &#x27;profiler&#x27;, None)
+        if profiler:
+            profiler.close()
+            params = request.REQUEST
+            stats = hotshot.stats.load(request.statsfile.name)
+            queries = connection.queries
+            if (params.get(&#x27;show_queries&#x27;, False)
+                and params.get(&#x27;show_stats&#x27;, &#x27;1&#x27;) == &#x27;1&#x27;):
+                response = display_queries(request, stats, queries)
+            else:
+                response = display_stats(request, stats, queries)
+        return response
+</pre>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2995</title>
+<pre>import csv
+from collections import OrderedDict
+from functools import wraps
+
+from django.db.models import FieldDoesNotExist
+from django.http import HttpResponse
+
+from singledispatch import singledispatch  # pip install singledispatch
+
+
+def prep_field(obj, field):
+    &quot;&quot;&quot;
+    (for download_as_csv action)
+    Returns the field as a unicode string. If the field is a callable, it
+    attempts to call it first, without arguments.
+    &quot;&quot;&quot;
+    if &#x27;__&#x27; in field:
+        bits = field.split(&#x27;__&#x27;)
+        field = bits.pop()
+
+        for bit in bits:
+            obj = getattr(obj, bit, None)
+
+            if obj is None:
+                return &quot;&quot;
+
+    attr = getattr(obj, field)
+    output = attr() if callable(attr) else attr
+    return unicode(output).encode(&#x27;utf-8&#x27;) if output is not None else &quot;&quot;
+
+
+@singledispatch
+def download_as_csv(modeladmin, request, queryset):
+    &quot;&quot;&quot;
+    Generic csv export admin action.
+
+    Example:
+
+        class ExampleModelAdmin(admin.ModelAdmin):
+            raw_id_fields = (&#x27;field1&#x27;,)
+            list_display = (&#x27;field1&#x27;, &#x27;field2&#x27;, &#x27;field3&#x27;,)
+            actions = [download_as_csv,]
+            download_as_csv_fields = [
+                &#x27;field1&#x27;,
+                (&#x27;foreign_key1__foreign_key2__name&#x27;, &#x27;label2&#x27;),
+                (&#x27;field3&#x27;, &#x27;label3&#x27;),
+            ],
+            download_as_csv_header = True
+    &quot;&quot;&quot;
+    fields = getattr(modeladmin, &#x27;download_as_csv_fields&#x27;, None)
+    exclude = getattr(modeladmin, &#x27;download_as_csv_exclude&#x27;, None)
+    header = getattr(modeladmin, &#x27;download_as_csv_header&#x27;, True)
+    verbose_names = getattr(modeladmin, &#x27;download_as_csv_verbose_names&#x27;, True)
+
+    opts = modeladmin.model._meta
+
+    def fname(field):
+        if verbose_names:
+            return unicode(field.verbose_name).capitalize()
+        else:
+            return field.name
+
+    # field_names is a map of {field lookup path: field label}
+    if exclude:
+        field_names = OrderedDict(
+            (f.name, fname(f)) for f in opts.fields if f not in exclude
+        )
+    elif fields:
+        field_names = OrderedDict()
+        for spec in fields:
+            if isinstance(spec, (list, tuple)):
+                field_names[spec[0]] = spec[1]
+            else:
+                try:
+                    f, _, _, _ = opts.get_field_by_name(spec)
+                except FieldDoesNotExist:
+                    field_names[spec] = spec
+                else:
+                    field_names[spec] = fname(f)
+    else:
+        field_names = OrderedDict(
+            (f.name, fname(f)) for f in opts.fields
+        )
+
+    response = HttpResponse(mimetype=&#x27;text/csv&#x27;)
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s.csv&#x27; % (
+            unicode(opts).replace(&#x27;.&#x27;, &#x27;_&#x27;)
+        )
+
+    writer = csv.writer(response)
+
+    if header:
+        writer.writerow(field_names.values())
+
+    for obj in queryset:
+        writer.writerow([prep_field(obj, field) for field in field_names.keys()])
+    return response
+
+download_as_csv.short_description = &quot;Download selected objects as CSV file&quot;
+
+
+@download_as_csv.register(basestring)
+def _(description):
+    &quot;&quot;&quot;
+    (overridden dispatcher)
+    Factory function for making a action with custom description.
+
+    Example:
+
+        class ExampleModelAdmin(admin.ModelAdmin):
+            raw_id_fields = (&#x27;field1&#x27;,)
+            list_display = (&#x27;field1&#x27;, &#x27;field2&#x27;, &#x27;field3&#x27;,)
+            actions = [download_as_csv(&quot;Export Special Report&quot;),]
+            download_as_csv_fields = [
+                &#x27;field1&#x27;,
+                (&#x27;foreign_key1__foreign_key2__name&#x27;, &#x27;label2&#x27;),
+                (&#x27;field3&#x27;, &#x27;label3&#x27;),
+            ],
+            download_as_csv_header = True
+    &quot;&quot;&quot;
+    @wraps(download_as_csv)
+    def wrapped_action(modeladmin, request, queryset):
+        return download_as_csv(modeladmin, request, queryset)
+    wrapped_action.short_description = description
+    return wrapped_action</pre>

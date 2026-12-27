@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 98</title>
+<pre>import re
+from django.db import models
+
+class SlugNotCorrectlyPrePopulated(Exception): 
+    pass 
+
+def _string_to_slug(s):    
+    raw_data = s
+    # normalze string as proposed on http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/251871
+    # by Aaron Bentley, 2006/01/02
+    try:
+        import unicodedata        
+        raw_data = unicodedata.normalize(&#x27;NFKD&#x27;, raw_data.decode(&#x27;utf-8&#x27;, &#x27;replace&#x27;)).encode(&#x27;ascii&#x27;, &#x27;ignore&#x27;)
+    except:
+        pass
+    return re.sub(r&#x27;[^a-z0-9-]+&#x27;, &#x27;_&#x27;, raw_data.lower()).strip(&#x27;_&#x27;)
+    
+# as proposed by Archatas (http://www.djangosnippets.org/users/Archatas/)
+def _get_unique_value(model, proposal, field_name=&quot;slug&quot;, instance_pk=None, separator=&quot;-&quot;):
+    &quot;&quot;&quot; Returns unique string by the proposed one.
+    Optionally takes:
+    * field name which can  be &#x27;slug&#x27;, &#x27;username&#x27;, &#x27;invoice_number&#x27;, etc.
+    * the primary key of the instance to which the string will be assigned.
+    * separator which can be &#x27;-&#x27;, &#x27;_&#x27;, &#x27; &#x27;, &#x27;&#x27;, etc.
+    By default, for proposal &#x27;example&#x27; returns strings from the sequence:
+        &#x27;example&#x27;, &#x27;example-2&#x27;, &#x27;example-3&#x27;, &#x27;example-4&#x27;, ...
+    &quot;&quot;&quot;
+    if instance_pk:
+        similar_ones = model.objects.filter(**{field_name + &quot;__startswith&quot;: proposal}).exclude(pk=instance_pk).values(field_name)
+    else:
+        similar_ones = model.objects.filter(**{field_name + &quot;__startswith&quot;: proposal}).values(field_name)
+    similar_ones = [elem[field_name] for elem in similar_ones]
+    if proposal not in similar_ones:
+        return proposal
+    else:
+        numbers = []
+        for value in similar_ones:
+            match = re.match(r&#x27;^%s%s(\d+)$&#x27; % (proposal, separator), value)
+            if match:
+                numbers.append(int(match.group(1)))
+        if len(numbers)==0:
+            return &quot;%s%s2&quot; % (proposal, separator)
+        else:
+            largest = sorted(numbers)[-1]
+            return &quot;%s%s%d&quot; % (proposal, separator, largest + 1)
+
+def _get_fields_and_data(model):
+    opts = model._meta
+    slug_fields = []
+    for f in opts.fields:
+        if isinstance(f, models.SlugField):
+            if not f.prepopulate_from:
+                raise SlugNotCorrectlyPrePopulated , &quot;Slug for %s is not prepopulated&quot; % f.name
+            prepop = []
+            for n in f.prepopulate_from:
+                if not hasattr(model, n):
+                    raise SlugNotCorrectlyPrePopulated , &quot;Slug for %s is to be prepopulated from %s, yet %s.%s does not exist&quot; % (f.name , n , type(model), n)
+                else:
+                    prepop.append(getattr(model, n))
+            slug_fields.append([f , &quot;_&quot;.join(prepop)])
+    return slug_fields
+    
+def slugify(sender, instance, signal, *args, **kwargs):    
+    for slugs in _get_fields_and_data(instance):    
+        original_slug = _string_to_slug(slugs[1])
+        slug = original_slug
+        ct = 0;
+        try:
+            # See if object is new
+            # To prevent altering urls, don&#x27;t update slug on existing objects
+            sender.objects.get(pk=instance._get_pk_val())
+        except:
+            slug = _get_unique_value(instance.__class__, slug, slugs[0].name, separator=&quot;_&quot;)
+            setattr(instance, slugs[0].name, slug)
+
+
+# ===========================
+# To attach it to your model:
+# ===========================
+#
+# dispatcher.connect(_package_.slugify, signal=signals.pre_save, sender=_your_model_)</pre>

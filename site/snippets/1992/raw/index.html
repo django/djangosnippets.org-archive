@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1992</title>
+<pre>from django.forms import BaseForm, Field, HiddenInput
+
+
+class AutoPrefixedForm(BaseForm):
+    &#x27;&#x27;&#x27;A Form type that handles prefixes transparently.
+
+    If a (non empty) prefix is passed, forms of this class have a hidden field
+    named ``self.PREFIX_FIELD_NAME`` (by default &quot;``PREFIX``&quot;) and value the prefix.
+    Additionally, bound forms probe the passed data for this hidden field and set
+    the prefix to it if found (and no prefix was passed explicitly at initialization).
+    &#x27;&#x27;&#x27;
+    PREFIX_FIELD_NAME = &#x27;PREFIX&#x27;
+
+    def __init__(self, *args, **kwargs):
+        super(AutoPrefixedForm, self).__init__(*args, **kwargs)
+        if not self.prefix and self.data:
+            self.prefix = self.data.get(self.PREFIX_FIELD_NAME)
+        if self.prefix:
+            self.fields[self.PREFIX_FIELD_NAME] = Field(widget=HiddenInput,
+                                                        initial=self.prefix)
+
+    def add_prefix(self, field_name):
+        if field_name == self.PREFIX_FIELD_NAME:
+            return field_name
+        return super(AutoPrefixedForm,self).add_prefix(field_name)
+
+
+def autoprefixed(field_name=AutoPrefixedForm.PREFIX_FIELD_NAME):
+    &#x27;&#x27;&#x27;Decorates a Form class so that it handles prefixes transparently, as if
+    subclassing :class:`AutoPrefixedForm`.
+
+    Usage::
+
+        @autoprefixed
+        class MyForm(forms.Form):
+            ...
+
+        or
+
+        @autoprefixed(field_name=&#x27;__prefix__&#x27;)
+        class MyForm(forms.Form):
+            ...
+    &#x27;&#x27;&#x27;
+    if isinstance(field_name, type):
+        return autoprefixed()(field_name)
+    def decorator(cls):
+        if not issubclass(cls, AutoPrefixedForm):
+            cls.__bases__ = (AutoPrefixedForm,) + cls.__bases__
+        cls.PREFIX_FIELD_NAME = field_name
+        return cls
+    return decorator
+
+
+#==== usage ===================
+
+@autoprefixed
+class ContactForm(forms.Form):
+    subject = forms.CharField(max_length=100)
+    message = forms.CharField()
+    sender = forms.EmailField()
+    cc_myself = forms.BooleanField(required=False)
+
+f = ContactForm(prefix=&#x27;bugform&#x27;)
+print f.fields.keys()   # [&#x27;subject&#x27;, &#x27;message&#x27;, &#x27;sender&#x27;, &#x27;cc_myself&#x27;, &#x27;PREFIX&#x27;]
+
+post_data = {
+    &#x27;bugform-subject&#x27;: &#x27;hello&#x27;,
+    &#x27;bugform-message&#x27;: &#x27;Hi there&#x27;,
+    &#x27;bugform-sender&#x27;: &#x27;foo@example.com&#x27;,
+    &#x27;bugform-cc_myself&#x27;: True,
+    &#x27;PREFIX&#x27;: &#x27;bugform&#x27;,
+}
+# don&#x27;t need to pass &#x27;prefix&#x27;
+f = ContactForm(post_data)
+
+print f.prefix        # &#x27;bugform&#x27;
+print f.is_valid()    # True
+print f.cleaned_data  # {&#x27;PREFIX&#x27;: &#x27;bugform&#x27;, &#x27;cc_myself&#x27;: True, &#x27;message&#x27;: u&#x27;Hi there&#x27;,
+                      #  &#x27;sender&#x27;: u&#x27;foo@example.com&#x27;, &#x27;subject&#x27;: u&#x27;hello&#x27;}
+
+</pre>

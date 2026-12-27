@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Cheetah-style comments</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Cheetah-style comments</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Cheetah-style comments</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/olivier/">olivier</a></dd>
+    <dt>Posted:</dt>
+    <dd>July 18, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/django-template/">HTML/template</a></dd>
+    <dt>Version:</dt>
+    <dd>Not specified</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/template/">template</a> <a href="/tags/comments/">comments</a> <a href="/tags/cheetah/">cheetah</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/326/download.txt" download="326.html" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/326/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>For those who find the Django comments syntax tedious, this snippet enables the use of (almost) Cheetah-style comments.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82</pre></div></td><td class="code"><div class="highlight"><pre>&quot;&quot;&quot;
+Custom template loader, enables Cheetah-like comments, saves the pain
+of <span class="cp">{%</span><span class="k">comment</span><span class="cp">%}</span><span class="c"> .. </span><span class="cp">{%</span><span class="k">endcomment</span><span class="cp">%}</span>
+
+This is a template loader, see http://www.djangoproject.com/documentation/templates_python/#loading-templates
+
+Suppose you saved this in :
+    myproject/utils/loaders.py
+
+In settings.py, you should enable it, by adding it at the top of TEMPLATE_LOADERS, like :
+    TEMPLATE_LOADERS = (
+        &#39;myproject.utils.loaders.load_template_source&#39;,
+        &#39;django.template.loaders.filesystem.load_template_source&#39;,
+        ...
+&quot;&quot;&quot;
+import os
+
+from django.conf import settings
+from django.template import TemplateDoesNotExist
+from django.template.loaders.filesystem import get_template_sources
+
+
+#################################
+def _handle_cheetah_comments(filepath):
+    &quot;&quot;&quot;
+    Returns a string with cheetah-style comments stripped.
+    This takes care of :
+    1) ## blah blah
+    2) #*
+       blah blah
+       *#
+    3) display this ## not this
+    
+    Please note that the whole lines starting with #* or *# are removed.
+    This code doesn&#39;t handle :
+    1) *# display this
+    &quot;&quot;&quot;
+    output = []
+    multiline_comment = False
+    for line in open(filepath):
+        sline = line.strip()
+        if sline.startswith(&quot;##&quot;):
+            continue
+        elif sline.startswith(&quot;#*&quot;):
+            multiline_comment = True
+            continue
+        elif sline.startswith(&quot;*#&quot;):
+            multiline_comment = False
+            continue
+        else:
+            if multiline_comment:
+                continue
+            else:
+                output.append(line.split(&quot;##&quot;)[0])
+    # Multiline comments should be closed at the end of the template
+    if multiline_comment:
+        raise Exception, &quot;Multiline comment (#* .. *# syntax) not closed in %s&quot; % filepath
+    return &quot;\n&quot;.join(output)
+
+
+
+############################################################
+def load_template_source(template_name, template_dirs=None):
+    &quot;&quot;&quot;
+    Enables Cheetah-style comments.
+    Almost like http://code.djangoproject.com/browser/django/trunk/django/template/loaders/filesystem.py
+    &quot;&quot;&quot;
+    tried = []
+    for filepath in get_template_sources(template_name, template_dirs):
+        try:
+            # return (open(filepath).read().decode(settings.FILE_CHARSET), filepath)
+            input = _handle_cheetah_comments(filepath).decode(settings.FILE_CHARSET)
+            return (input, filepath)
+        except IOError:
+            tried.append(filepath)
+    if tried:
+        error_msg = &quot;Tried %s&quot; % tried
+    else:
+        error_msg = &quot;Your TEMPLATE_DIRS setting is empty. Change it to point to at least one template directory.&quot;
+    raise TemplateDoesNotExist, error_msg
+
+load_template_source.is_usable = True
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10658/">Bootstrap Accordian</a> by <a href="/users/Netplay4/">Netplay4</a>
+        7 years, 11 months ago
+      </li>
+      
+      <li><a href="/snippets/10546/">Bootstrap theme for django-endless-pagination?</a> by <a href="/users/se210/">se210</a>
+        10 years, 11 months ago
+      </li>
+      
+      <li><a href="/snippets/10545/">Bootstrap theme for django-endless-pagination?</a> by <a href="/users/se210/">se210</a>
+        10 years, 11 months ago
+      </li>
+      
+      <li><a href="/snippets/10541/">Reusable form template with generic view</a> by <a href="/users/roldandvg/">roldandvg</a>
+        11 years ago
+      </li>
+      
+      <li><a href="/snippets/10533/">Pagination Django with Boostrap</a> by <a href="/users/guilegarcia/">guilegarcia</a>
+        11 years, 2 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c364" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/mikeivanov/">mikeivanov</a> (on July 23, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Good idea! Thanks, Oliver!</p>
+          <p class="px-2"><a href="#c364">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

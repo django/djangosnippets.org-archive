@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 330</title>
+<pre># Python Imports
+import new
+
+import django.newforms as forms
+from django.db.models.fields import DecimalField
+
+decimal_delimiter=&quot;,&quot;
+
+class CustomInput(forms.widgets.TextInput):
+    def render(self, name, value, attrs=None):
+        if value and not isinstance(value, basestring):
+            value=self.dbfield.format_number(value).replace(&quot;.&quot;, decimal_delimiter)
+        return forms.widgets.TextInput.render(self, name, value, attrs=attrs)
+        
+class I18NDecimalHTMLField(forms.DecimalField):
+    def __init__(self, *args, **kwargs):
+        self.widget = CustomInput()
+        self.widget.dbfield=self.dbfield
+        forms.DecimalField.__init__(self, *args, **kwargs)
+        
+    def clean(self, value):
+        if not self.required and value in forms.fields.EMPTY_VALUES:
+            return None
+        value = value.strip()
+        value=value.replace(decimal_delimiter, &quot;.&quot;)
+        return forms.DecimalField.clean(self, value)
+
+class I18NDecimalField(DecimalField):
+    def formfield(self, **kwargs):
+
+        # You can only pass a form.Field class. That&#x27;s why I
+        # create a new class here.
+        form_class=new.classobj(&quot;I18NDecimalHTMLField-%d&quot; % self.decimal_places,
+                                (I18NDecimalHTMLField,), globals())
+        form_class.dbfield=self
+        defaults = {
+            &#x27;max_digits&#x27;: self.max_digits,
+            &#x27;decimal_places&#x27;: self.decimal_places,
+            &#x27;form_class&#x27;: form_class
+        }
+        defaults.update(kwargs)
+        return super(DecimalField, self).formfield(**defaults)
+
+    def get_internal_type(self):
+        return &#x27;DecimalField&#x27;
+</pre>

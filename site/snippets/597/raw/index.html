@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 597</title>
+<pre>from django import http
+from django.shortcuts import render_to_response
+from django.conf import settings
+from django.core.cache import cache
+from django.template import RequestContext
+
+import datetime, re
+
+def cache_status(request):
+    try:
+        import memcache
+    except ImportError:
+        raise http.Http404
+
+    if not (request.user.is_authenticated() and request.user.is_staff):
+        raise http.Http404
+    
+    stats = cache._cache.get_stats()   #Beware, using _cache, may change
+    
+    per_server_stats = []
+    for server, server_stats in stats:
+        server_stats[&#x27;server_name&#x27;] = server
+        try:
+            server_stats[&#x27;hit_rate&#x27;] = 100 * float(server_stats[&#x27;get_hits&#x27;]) / float(server_stats[&#x27;cmd_get&#x27;])
+        except Exception, e:
+            server_stats[&#x27;hit_rate&#x27;] = str(e)
+        per_server_stats.append(server_stats)
+    
+    context = dict(per_server_stats=per_server_stats, time=datetime.datetime.now())
+    return render_to_response(&#x27;memcachestatus/index.html&#x27;, context, context_instance=RequestContext(request))</pre>

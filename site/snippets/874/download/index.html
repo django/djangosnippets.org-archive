@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 874</title>
+<pre>def owner_required(Model=None):
+    &quot;&quot;&quot;
+    Usage:
+    
+    @permission_required(&#x27;blogs.change_entry&#x27;)
+    @owner_required(Entry)
+    def manage_entry(request, object_id=None, object=None):
+    
+    @permission_required(&#x27;blogs.delete_entry&#x27;)
+    @owner_required()
+    def entry_delete(*args, **kwargs):
+        kwargs[&quot;post_delete_redirect&quot;] = reverse(&#x27;manage_blogs&#x27;)
+        return delete_object(*args, **kwargs)
+    &quot;&quot;&quot;
+    def _decorator(viewfunc):
+        def _closure(request, *args, **kwargs):
+            user = request.user
+            grant = False
+            model = Model
+            mod_edit = False
+            if &#x27;object_id&#x27; in kwargs:
+                object_id = int(kwargs[&#x27;object_id&#x27;])
+                if model:
+                    mod_edit = True
+                elif &#x27;model&#x27; in kwargs:
+                    model = kwargs[&#x27;model&#x27;]
+                object = get_object_or_404(model, pk=object_id)
+                
+                if user.is_superuser:
+                    grant = True
+                else:
+                    if user.__class__ == model:
+                        grant = object_id == user.id
+                    else:
+                        names = [rel.get_accessor_name() for rel in user._meta.get_all_related_objects() if rel.model == model]
+                        if names:
+                            grant = object_id in [o.id for o in eval(&#x27;user.%s.all()&#x27; % names[0])]
+                if not grant:
+                    response = render_to_response(&quot;403.html&quot;, {&#x27;object&#x27;: object}, context_instance=RequestContext(request))
+                    response.status_code = 403
+                    return response
+                if mod_edit:
+                    kwargs[&#x27;object&#x27;] = object
+                
+            response = viewfunc(request, *args, **kwargs)
+            return response
+        
+        return wraps(viewfunc)(_closure)
+    return _decorator</pre>

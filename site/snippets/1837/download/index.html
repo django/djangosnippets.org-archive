@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1837</title>
+<pre>from django.conf import settings
+from django.utils.encoding import DjangoUnicodeDecodeError
+import logging
+import os.path
+
+LOGFILE = os.path.join(os.path.abspath(os.path.dirname(__file__)), &#x27;../log/custom-error.log&#x27;)
+
+logging.basicConfig(
+    level=logging.NOTSET,
+    format=u&#x27;%(asctime)s %(levelname)-8s %(message)s&#x27;.encode(&#x27;utf-8&#x27;),
+    datefmt=u&#x27;%m-%d %H:%M&#x27;,
+    #change as needed
+#    filename=LOGFILE, 
+    filemode=&#x27;a&#x27;
+)
+logging.getLogger(&#x27;&#x27;).setLevel(logging.NOTSET)
+
+def warning(*arg,**kwargs):
+    logging.warn(*arg,**kwargs)
+
+def desactivateDebug():
+    logging.disable(logging.DEBUG)
+def activateDebug():
+    logging.getLogger(&#x27;&#x27;).setLevel(logging.DEBUG)
+
+class CustomDebug(object):
+    def off(self):
+        desactivateDebug()
+    def on(self):
+        activateDebug()
+    def write(self,prnt):
+        if settings.DEBUG:
+            warning(prnt)
+debug = CustomDebug()
+
+
+class TypeManager(object):
+    &quot;&quot;&quot;
+    @author: Jean Machuca (Dec 16, 2009)
+    &quot;&quot;&quot;
+    class EncodingError(Exception):
+        &quot;&quot;&quot;Especial EncodingError exception. 
+        Occurs when an un-existent charset is present in input string
+        &quot;&quot;&quot;
+        def __init__(self,*arg,**kwargs):
+            super(TypeManager.EncodingError,self).__init__(*arg,**kwargs)
+        
+    def force_unicode(self,s, strings_only=False, errors=&#x27;strict&#x27;):
+        &quot;&quot;&quot; Fix unicode string convertion by tuple charset list
+        Usage: In your settings.py, type:
+        
+        AVAILABLE_ENCODINGS = (&#x27;ascii&#x27;,&#x27;utf-8&#x27;,&#x27;latin-1&#x27;) #for example
+
+	In this example, the string is attempt to be encoded in ascii format, 
+	then, if it fails, is attempt to be encoded in utf-8. For last, if all fails,
+	the latin-1 format is attempt to be encoded.
+
+	The tuple must be ordered for the minor to major character set. Example:
+	The latin-1 charset contains utf-8 and utf-8 contains ascii, then the tuple is 
+	(&#x27;ascii&#x27;,&#x27;utf-8&#x27;,&#x27;latin-1&#x27;). If another charset is needed (as well as &#x27;utf-16&#x27;
+	that contains &#x27;utf-8&#x27; and it&#x27;s bigger than &#x27;latin-1&#x27;) then the tuple is
+	(&#x27;ascii&#x27;,&#x27;utf-8&#x27;,&#x27;latin-1&#x27;,&#x27;utf-16&#x27;)
+	
+	When the correct unicode charsets are setted in settings.AVAILABLE_ENCODINGS, 
+	your unicode problems are fixed !
+
+	Enjoy !
+        
+        &quot;&quot;&quot;
+        
+        u = u&#x27;&#x27;
+        for encoding in settings.AVAILABLE_ENCODINGS:
+            try:
+                u = force_unicode(s, encoding, strings_only, errors)
+                return u
+            except (DjangoUnicodeDecodeError,UnicodeError, UnicodeEncodeError, UnicodeDecodeError),(ex):
+                debug.write( u&#x27;Trying to fix encoding problem: %s&#x27;%str(ex))
+                continue
+
+
+
+class UnicodeFixer(object):
+    &quot;&quot;&quot;
+    @author: Jean Machuca (Dec 16, 2009)
+
+    Django Model Overload for PyAMF encoding fix
+
+    Usage: 
+        In your model:
+        class YourNewModel(UnicodeFixer,models.Model):
+            ...
+    &quot;&quot;&quot;
+    
+    
+    def __repr__(self):
+        &quot;&quot;&quot; repr() function overloaded. PyAMF unicode problems fixing
+        &quot;&quot;&quot;
+
+        try:
+            typeManager = TypeManager()
+            ret = typeManager.force_unicode(unicode(self))
+        except (UnicodeEncodeError, UnicodeDecodeError,UnicodeError), (ex):
+            ret = u&#x27;[BAD UNICODE]&#x27;
+            raise TypeManager.EncodingError (str(ex))
+
+	#Fix all non-converted characters for dumping correctly the string data 
+        from encodings import normalize_encoding
+        return normalize_encoding(ret)
+
+</pre>

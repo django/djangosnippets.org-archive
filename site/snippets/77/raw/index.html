@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 77</title>
+<pre>from django.http import HttpResponse, QueryDict
+from django.conf import settings
+from cursesite.functions.functions import render_template
+
+ALLOWED_BROWSERS = (
+	(&#x27;Firefox&#x27;, 1.5),
+	(&#x27;Opera&#x27;, 9),
+	(&#x27;MSIE&#x27;, 7),
+	(&#x27;Safari&#x27;, 85),
+)
+
+def check_browser(agent):
+	
+	for b in ALLOWED_BROWSERS:
+		loc = agent.find(b[0])
+		if loc != -1:
+			start = loc+len(b[0])+1
+			end = agent.find(&#x27; &#x27;, start)
+			if end != -1:
+				version = agent[start:end]
+			else:
+				version = agent[start:]
+			if version == &#x27;&#x27;:
+				version = &#x27;2.0&#x27;
+			elif version[-1] == &#x27;;&#x27;:
+				version = version[0:-1]
+			version = version.split(&#x27;.&#x27;)
+			version = &quot;%s.%s&quot; % (version[0].split(&#x27;)&#x27;)[0], &#x27;&#x27;.join(version[1:]).split(&#x27;,&#x27;)[0].split(&#x27;+&#x27;)[0].split(&#x27;u&#x27;)[0].split(&#x27;a&#x27;)[0])
+			if float(version) &lt; float(b[1]):
+				valid = False
+			else:
+				valid = True
+			ec = {&#x27;browser_version&#x27;: version, &#x27;browser&#x27;: b[0], &#x27;valid&#x27;: valid}
+			return ec
+
+	return {&#x27;browser&#x27;: agent, &#x27;browser_version&#x27;: &#x27;&#x27;, &#x27;valid&#x27;: True}
+
+class ValidateBrowser(object):
+	def process_response(self, request, response):
+		if &#x27;_verify_browser&#x27; in request.COOKIES or request.META[&#x27;HTTP_USER_AGENT&#x27;] == &#x27;Python-urllib/1.16&#x27; or request.GET.get(&#x27;skipcheck&#x27;, False) or request.META[&#x27;HTTP_USER_AGENT&#x27;].find(&#x27;Googlebot&#x27;) != -1:
+			return response
+			
+		agent = request.META[&#x27;HTTP_USER_AGENT&#x27;]
+		ec = check_browser(agent)	
+		if &#x27;_verified&#x27; in request.GET:
+			ec.update({&#x27;no_cookies&#x27;: True})
+			
+		# Redirect URL
+		if &#x27;PATH_INFO&#x27; in request.META:
+			url = request.META[&#x27;PATH_INFO&#x27;]
+		elif &#x27;REQUEST_URI&#x27; in request.META:
+			url = request.META[&#x27;REQUEST_URI&#x27;]
+		else:
+			url = &#x27;/&#x27;
+		q = QueryDict(request.META[&#x27;QUERY_STRING&#x27;])
+		if &#x27;_verified&#x27; not in q:
+			q = q.copy() # to make it mutable
+			q.update({&#x27;_verified&#x27;: &#x27;1&#x27;})
+		url += &quot;?%s&quot; % q.urlencode()
+		
+		ec.update({&#x27;url&#x27;: url})
+		
+		response = render_template(request, &#x27;browsercheck.html&#x27;, ec)
+		response.set_cookie(&#x27;_verify_browser&#x27;, &#x27;1&#x27;, max_age=60*60*24*30, domain=settings.SESSION_COOKIE_DOMAIN)
+		return response</pre>

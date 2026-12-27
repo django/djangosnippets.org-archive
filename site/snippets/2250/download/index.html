@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2250</title>
+<pre>#Setup Your Log
+import logging
+logging.basicConfig(filename=LOG_FILENAME,level=logging.DEBUG)
+log = logging
+
+#paste this somewhere accessible in your code
+def LogTrace(func=None, redact=[]):
+    import threading
+    import traceback
+    def wrapper(func):
+        def decorator(*args, **kwargs):
+            if not hasattr(LogTrace, &#x27;local&#x27;): LogTrace.local = threading.local()
+            tl = LogTrace.local
+            if not hasattr(tl, &#x27;log_indent&#x27;): tl.log_indent=0
+            funcname = func.__module__ + &quot;.&quot; + func.__name__
+            margs = [str(&quot;&#x27;%s&#x27;&quot;%arg if isinstance(arg, str) else arg) for arg in [(&quot;********&quot; if i in redact else arg) for i, arg in enumerate(args)]] #list all positional arguments
+            margs.extend([&quot;%s=%s&quot;%(key, str(&quot;&#x27;%s&#x27;&quot;%val if isinstance(val, str) else val)) for key, val in [(key, (&quot;********&quot; if key in redact else val)) for key, val in kwargs.items()]]) #list all keyword arguments
+            try:
+                log.debug(&quot;\t&quot;*tl.log_indent + &quot;Entering %s(%s)&quot; % (funcname, &quot;, &quot;.join(margs)))
+                tl.log_indent+=1
+                retval = func(*args, **kwargs)
+                tl.log_indent-=1
+                log.debug(&quot;\t&quot;*tl.log_indent + &quot;Leaving %s = %s&quot; % (funcname, retval))
+                return retval
+            except Exception as e:
+                tl.log_indent-=1
+                file = traceback.extract_tb()[-1][0]
+                line = traceback.extract_tb()[-1][1]
+                clsfunc = e.__class__.__name__
+                log.error(&quot;\t&quot;*tl.log_indent + &quot;Encountered error in %s: %s(%s) [%s:%i]&quot; % (funcname, clsfunc, e.message, file, line))
+                raise e
+        return decorator
+    if func:
+        return wrapper(func)
+    else:
+        return wrapper
+
+#decorate your functions to be traced
+@LogTrace
+def WhatDoesThisFunctionDo():
+   pass
+
+#if some information should be redacted from the log, add it&#x27;s position and name to the list
+@LogTrace(redact=[2,&#x27;password&#x27;,3,&#x27;secret&#x27;)
+def MySensitiveFunction(param1, param2, password, secret):
+    pass
+</pre>

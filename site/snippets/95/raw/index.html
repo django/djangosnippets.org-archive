@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 95</title>
+<pre>#!/usr/bin/env python
+
+&quot;&quot;&quot;Please be aware this code is a stopgap measure that should go away when
+more complete support for file uploading is added to newforms.
+
+This demonstrates one way to do HTTP file upload using Django&#x27;s groovy
+new &quot;newforms&quot; approach.  There isn&#x27;t a FileField-type class for newforms
+yet (as of March 9th, 2007), so you must do some additional work to fetch
+the uploaded content.&quot;&quot;&quot;
+
+
+try:
+    import cStringIO as StringIO
+except ImportError:
+    import StringIO
+import zipfile
+
+from django import http
+from django import newforms as forms
+from django.shortcuts import render_to_response
+from django.contrib.auth.decorators import login_required
+
+# You will probably want to work with one or more of your model classes.
+#from mysite.pix.models import Picture
+
+
+class ZipUploadForm(forms.Form):
+    &quot;&quot;&quot;A django.newforms class that uses a FileInput widget to accept
+    uploaded .ZIP files.&quot;&quot;&quot;
+
+    zip_file = forms.Field(widget=forms.FileInput())
+    owner = forms.CharField(max_length=80)
+
+    def clean_zipfile(self):
+        if &#x27;zip_file&#x27; in self.clean_data:
+            zip_file = self.clean_data[&#x27;zip_file&#x27;]
+            if zip_file.get(&#x27;content-type&#x27;) != &#x27;application/zip&#x27;:
+                msg = &#x27;Only .ZIP archive files are allowed.&#x27;
+                raise forms.ValidationError(msg)
+            else:
+                # Verify that it&#x27;s a valid zipfile
+                zip = zipfile.ZipFile(StringIO(zip_file[&#x27;content&#x27;]))
+                bad_file = zip.testzip()
+                zip.close()
+                del zip
+                if bad_file:
+                    msg = &#x27;&quot;%s&quot; in the .ZIP archive is corrupt.&#x27; % (bad_file,)
+                    raise forms.ValidationError(msg)
+            return zip_file
+
+    def save(self):
+        owner = self.clean_data[&#x27;owner&#x27;]
+        zipdata = self.clean_data[&#x27;zip_file&#x27;][&#x27;content&#x27;]
+        zip = zipfile.ZipFile(StringIO.StringIO(zipdata))
+        for filename in zip.namelist():
+            # Do something here with each file in the .ZIP archive.
+            #
+            # For example, if you expect the archive to contain image
+            # files, you could process each one with PIL, then create
+            # and populate your models.Picture object and save it.
+            #data = zip.read(filename)
+            #pic = Picture(owner, filename, data)
+            #pic.save()
+            pass
+        zip.close()
+
+
+@login_required
+def zip_upload(request, template=&#x27;zipupload.html&#x27;):
+
+    form = None
+
+    # Typically, we&#x27;d do a permissions check here.
+    #if not request.user.has_perm(&#x27;pix.add_picture&#x27;):
+    #    return http.HttpResponseForbidden(&#x27;You cannot add pictures.&#x27;)
+
+    if request.POST:
+        post_data = request.POST.copy()
+        post_data.update(request.FILES)
+        form = ZipUploadForm(post_data)
+        if form.is_valid():
+            success = form.save()
+            return http.HttpResponseRedirect(&#x27;/pix/upload_success/&#x27;)
+    else:
+        form = ZipUploadForm()
+    return render_to_response(template, {&#x27;form&#x27;:form})
+
+
+
+# Example template for &quot;zipupload.html&quot;
+{% extends &quot;base.html&quot; %}
+
+{% block content %}
+  &lt;div class=&quot;content&quot;&gt;
+    &lt;h1&gt;Upload a .Zip file&lt;/h1&gt;
+    &lt;div class=&quot;body&quot;&gt;
+      &lt;p&gt;
+        &lt;form action=&quot;/zip_upload/&quot; method=&quot;post&quot;
+              enctype=&quot;multipart/form-data&quot;&gt;
+          &lt;table&gt;
+            {{ form }}
+          &lt;/table&gt;
+          &lt;input type=&quot;submit&quot; value=&quot;Upload ZIP&quot; /&gt;
+        &lt;/form&gt;
+      &lt;/p&gt;&lt;br /&gt;
+      &lt;p&gt;Some helpful text really should go here.&lt;/p&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+{% endblock %}
+</pre>

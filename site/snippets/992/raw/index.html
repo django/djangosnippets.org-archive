@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 992</title>
+<pre>Mixed code -- Sorry about that.
+urls.py
+===
+#Direct to template: For non-ajax form.
+(r&#x27;afterform/$&#x27;, &#x27;django.views.generic.simple.direct_to_template&#x27;, {&quot;template&quot;: &#x27;contact/afterform.html&#x27;,&quot;extra_content&quot;:{&quot;error&quot;:False} }),
+	
+#Handle contact form. Using a named url: Note use in template below.
+#This url handles contact/ and contact/xhr : The &#x27;xhr&#x27; is a flag to tell the
+#view that this is an ajax POST. I can&#x27;t recall what it stood for :)
+url(r&#x27;contact/(?P&lt;xhr&gt;.*)$&#x27;, &#x27;scents.contact.views.contactForm&#x27;,name=&#x27;contactform&#x27;),
+
+views.py
+===
+from django.shortcuts import render_to_response
+from django.http import HttpResponseRedirect, HttpResponse
+from django import forms
+from django.template import RequestContext
+from django.utils import simplejson
+
+# This describes our &quot;form&quot; - on the server side.
+class ContactForm( forms.Form ):
+	subject = forms.CharField(label = &quot;Subject&quot;,max_length=80)
+	text = forms.CharField(label = &quot;Your query&quot;,widget=forms.Textarea)
+	class Media:
+		# Plug in the javascript we will need:
+		js = (&quot;/media/js/jquery/jquery-1.2.6.pack.js&quot;, &quot;/media/js/jquery/plugins/form/jquery.form.js&quot;)
+
+# The main view:
+def contactForm( request, xhr=&quot;WTF?&quot; ): #The xhr default is being ignored. Weird.
+	# Is this a POST?
+	if request.method == &quot;POST&quot;:
+		form = ContactForm(request.POST)
+		#Check if the &lt;xhr&gt; var had something passed to it.
+		if xhr==&quot;xhr&quot;:
+			# Yup, this is an Ajax request.
+			
+			# Validate the form:
+			clean = form.is_valid()
+
+			# Make some dicts to get passed back to the browser
+			rdict = {&#x27;bad&#x27;:&#x27;false&#x27;}
+			if not clean:
+				rdict.update({&#x27;bad&#x27;:&#x27;true&#x27;})
+				d={}
+				# This was painful, but I can&#x27;t find a better way to extract the error messages:
+				for e in form.errors.iteritems():
+					d.update({e[0]:unicode(e[1])}) # e[0] is the id, unicode(e[1]) is the error HTML.
+				# Bung all that into the dict
+				rdict.update({&#x27;errs&#x27;: d  })
+
+			# Make a json whatsit to send back.
+			json = simplejson.dumps(rdict, ensure_ascii=False)
+
+			# And send it off.
+			return HttpResponse( json, mimetype=&#x27;application/javascript&#x27;)
+		# It&#x27;s a normal submit - non ajax.
+		else:
+			if form.is_valid():
+				# Move on to an okay page:
+				return HttpResponseRedirect(&quot;/scents/afterform/&quot;)
+	else:
+		# It&#x27;s not post so make a new form
+		form = ContactForm()#error_class=DivErrorList)
+	# Get it rollin:
+	return render_to_response(
+		&#x27;contact/contact.html&#x27;,
+		{
+		&quot;form&quot;:form,
+		},
+		context_instance=RequestContext(request)
+		)
+		
+
+contact.html (The template)
+===
+{% extends &quot;base.html&quot; %}
+
+{% block J%}{{form.media}}{% endblock %}
+
+{% block CSS %}forms.css{%endblock%}
+
+
+{% block JQUERY %}
+// prepare the form when the DOM is ready 
+$(document).ready(function() { 
+	// prepare Options Object 
+	var options = { 
+	url: &#x27;{% url contactform &quot;xhr&quot;%}&#x27;, // Here we pass the xhr flag
+        dataType:  &#x27;json&#x27;, 
+	success:   processJson, //What to call after a reply from Django
+	beforeSubmit: beforeForm
+	};
+    // bind form using ajaxForm 
+    $(&#x27;#tf&#x27;).ajaxForm(options); //My form id is &#x27;tf&#x27;
+});
+
+function beforeForm() { 
+	$(&#x27;#bt&#x27;).attr(&quot;disabled&quot;,&quot;disabled&quot;); //Disable the submit button - can&#x27;t click twice
+	$(&#x27;.errorlist&#x27;).remove(); //Get rid of any old error uls
+	$(&#x27;#emsg&#x27;).fadeOut(&#x27;slow&#x27;); //Get rid of the main error message
+	return true; //Might not need this...
+}
+
+#Do stuff with server reply:
+function processJson(data) { 
+// This is the first time I have touched jQuery, so I&#x27;m not sure about my
+// approach. It does work, but perhaps not in the best way.
+	//Do we have any data at all?
+	if (data) {
+		// Build a var. NOTE: Make sure your id name (this is a div) is NOT THE SAME
+		// as any var in javascript -- ie has a fit and barfs errors.
+		e_msg = &quot;We received your form, thank you.&quot;;
+		// Did we set the &#x27;bad&#x27; flag in Django?
+		// Use eval() to turn the stuff in the data object into actual vars.
+		if (eval(data.bad)) {
+			e_msg = &quot;Please check your form.&quot;;
+			errors = eval(data.errs); //Again with the eval :)
+			// This is very nice: Go thru the errors, build an id name and
+			// then access that tag and add the HTML from the Django error
+			$.each(errors,function(fieldname,errmsg)
+			{
+				id = &quot;#id_&quot; + fieldname;
+				$(id).parent().before( errmsg ); //I want the error above the &lt;p&gt; holding the field
+				});
+			// re-enable the submit button, coz user has to fix stuff.
+			$(&#x27;#bt&#x27;).attr(&quot;disabled&quot;,&quot;&quot;);
+		}
+		//Show the message
+		$(&#x27;#emsg&#x27;).text( e_msg ).fadeIn(&quot;slow&quot;);
+	} else {
+		//DON&#x27;T PANIC :D
+		$(&#x27;#emsg&#x27;).text(&quot;Ajax error : no data received. &quot;).fadeIn(&quot;slow&quot;);
+	}
+}
+{% endblock %}
+
+{% block CONTENT %}
+
+&lt;div id=&quot;emsg&quot;&gt;&amp;nbsp;&lt;/div&gt;
+
+&lt;form action=&quot;{% url contactform None %}&quot; method=&quot;post&quot; id=&quot;tf&quot;&gt;
+	&lt;fieldset&gt;
+		{{ form.as_p }} 
+		&lt;input class=&quot;input&quot; type=&quot;submit&quot; value=&quot;Send mail&quot; id=&quot;bt&quot;/&gt;
+	&lt;/fieldset&gt;
+&lt;/form&gt;
+
+{% endblock %}
+
+Conclusion
+===
+Right, that&#x27;s it. I hope. If I didn&#x27;t make any horrible mistakes in writing this small tut then you should be able to reproduce the effect.
+
+HTH
+\d
+</pre>

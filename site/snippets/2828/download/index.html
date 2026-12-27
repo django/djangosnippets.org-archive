@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2828</title>
+<pre>
+import os
+from PIL import Image
+
+from django.db import models
+from django.conf import settings
+from django.contrib.admin.widgets import AdminFileWidget
+from django.utils.translation import ugettext as _
+from django.utils.safestring import mark_safe
+
+
+__all__ = [&#x27;AdminImageWidget&#x27;, &#x27;AdminImageMixin&#x27;]
+
+
+get_thumbnail = None
+
+try:
+    from easy_thumbnails.files import get_thumbnailer
+except ImportError:
+    def thumbnail1(image_path):
+        absolute_url = os.path.join(settings.MEDIA_URL, image_path)
+        return u&#x27;&lt;img src=&quot;%s&quot; alt=&quot;&quot; width=&quot;160&quot; /&gt;&#x27; % absolute_url
+    get_thumbnail = thumbnail1
+else:
+    def thumbnail2(image_path):
+        thumbnailer = get_thumbnailer(image_path)
+        thumbnail_options = {
+            &#x27;size&#x27;: (160, 120), &#x27;autocrop&#x27;: True}
+        t = thumbnailer.get_thumbnail(thumbnail_options)
+        media_url = settings.MEDIA_URL
+        return u&#x27;&lt;img src=&quot;%s%s&quot; alt=&quot;&quot;/&gt;&#x27; % (
+            media_url, t)
+    get_thumbnail = thumbnail2
+
+
+class AdminImageWidget(AdminFileWidget):
+    &quot;&quot;&quot;
+    A FileField Widget that displays an image instead of a file path
+    if the current file is an image.
+    &quot;&quot;&quot;
+    def render(self, name, value, attrs=None):
+        output = []
+        file_name = str(value)
+        if file_name:
+            file_path = &#x27;&#x27;.join((settings.MEDIA_URL, file_name))
+            try:
+                Image.open(os.path.join(settings.MEDIA_ROOT, file_name))
+            except IOError:
+                # Not an image
+                output.append(&#x27;%s &lt;a target=&quot;_blank&quot; href=&quot;%s&quot;&gt;%s&lt;/a&gt; &#x27;
+                              &#x27;&lt;br /&gt;%s &#x27; % (_(&#x27;Currently:&#x27;), file_path,
+                                             file_name, _(&#x27;Change:&#x27;)))
+            else:
+                output.append(&#x27;&lt;a target=&quot;_blank&quot; href=&quot;%s&quot;&gt;%s&lt;/a&gt;&#x27; % (
+                              file_path, get_thumbnail(file_name)))
+        output.append(super(AdminFileWidget, self).render(name, value, attrs))
+        return mark_safe(u&#x27;&#x27;.join(output))
+
+
+class AdminImageMixin(object):
+    &quot;&quot;&quot;
+    This is a mix-in for ModelAdmin subclasses to make ``ImageField``
+    show nicer form widget
+    &quot;&quot;&quot;
+    def formfield_for_dbfield(self, db_field, **kwargs):
+        if isinstance(db_field, models.ImageField):
+            return db_field.formfield(widget=AdminImageWidget)
+        sup = super(AdminImageMixin, self)
+        return sup.formfield_for_dbfield(db_field, **kwargs)
+</pre>

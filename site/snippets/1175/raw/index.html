@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1175</title>
+<pre>from django.core.urlresolvers import reverse
+from django.template import FilterExpression
+from django.template import Library, Node, TemplateSyntaxError, resolve_variable
+from re import split
+from urllib import quote,unquote
+import re
+
+register = Library()
+
+class LinkNode(Node):
+	def __init__(self, viewname, args, kwargs, add_to_current_link=False):
+		self.viewname = viewname
+		self.kwargs = kwargs
+		self.args = args
+		self.add_to_current_link = add_to_current_link
+		
+	def render(self,context):
+		req = resolve_variable(&#x27;request&#x27;,context)
+
+		args = [isinstance(k,FilterExpression) and k.resolve(context) or k for k in self.args]
+		kwargs = req.GET.copy()
+
+		for k,v in self.kwargs.items():
+			if isinstance(v, FilterExpression) and v.token:
+				kwargs[k] = v.resolve(context)
+			elif v:
+				kwargs[k] = v 
+		
+		try:
+			url = not self.add_to_current_link and reverse(viewname=self.viewname, args=args, kwargs=None) or req.path
+		except:
+			url = req.path
+	
+		# check to see if named arguments have been passed
+		query_started = url.find(&#x27;?&#x27;) &gt; -1
+		query_string  = &quot;&quot;
+
+		raw_url = unquote(url)
+
+		for k,values in kwargs.items():
+			if not isinstance(values,list):
+				values = [values]
+			
+			params_added = &quot;&amp;&quot;.join(
+				[quote(k) + &quot;=&quot; + quote(isinstance(v,str) and v or str(v)) for v in values 
+					if v and (not query_started or not re.search(r&quot;\b&quot; + re.escape(k + &quot;=&quot; + v) + r&quot;\b&quot;, raw_url))])
+
+			if params_added: query_string += &quot;&amp;&quot; + params_added
+		
+
+		if not query_started and len(query_string) &gt; 0:
+			query_string = &quot;?&quot; + query_string[1:]
+
+		return url + query_string
+			
+
+def link_persist(parser, token):
+	&quot;&quot;&quot;Url Tag that persists GET variables
+
+	It has the same behaviour as the standard url tag
+	found in django.template.defaulttags.
+
+	But GET variables are passed by default to the &#x27;reverse&#x27; url 
+	method that builds the final url. Specified parameters override
+	GET parameters.
+
+	Usage: {% link_persist viewname arg1, arg2, ... karg1=val1, karg2=val2 ... %}
+
+	This has been tested with Django version 0.96&quot;&quot;&quot;
+
+	bits = token.contents.split(&#x27; &#x27;, 2)
+	if len(bits) &lt; 2:
+		raise TemplateSyntaxError, &quot;&#x27;%s&#x27; takes at least one argument (path to a view)&quot; % bits[0]
+
+	args = []
+	kwargs = {}
+
+	if len(bits) &gt; 2:
+		for arg in bits[2].split(&#x27;,&#x27;):
+			if &#x27;=&#x27; in arg:
+				k, v = arg.split(&#x27;=&#x27;, 1)
+				kwargs[k] = parser.compile_filter(v)
+			else:
+				args.append(parser.compile_filter(arg))
+
+	return LinkNode(bits[1], args, kwargs)
+
+
+def link_add(parser, token):
+	&quot;&quot;&quot;Tag that adds parameters to the current url.
+
+	Usage: {% link_add karg1=val1, karg2=val2 ... %}
+
+	This has been tested with Django version 0.96&quot;&quot;&quot;
+
+	bits = token.contents.split(&#x27; &#x27;, 2)
+
+	args = []
+	kwargs = {}
+	if len(bits) &gt; 1:
+		for arg in bits[1].split(&#x27;,&#x27;):
+			if &#x27;=&#x27; in arg:
+				k, v = arg.split(&#x27;=&#x27;, 1)
+				kwargs[k] = parser.compile_filter(v)
+
+	return LinkNode(None, args, kwargs, True)
+
+
+register.tag(&#x27;link_persist&#x27;, link_persist)
+register.tag(&#x27;link_add&#x27;, link_add)
+</pre>

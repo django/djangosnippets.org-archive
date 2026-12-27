@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 657</title>
+<pre>from BeautifulSoup import BeautifulSoup
+import urllib
+import httplib
+
+GDATA_URL = &#x27;/accounts/ClientLogin&#x27;
+
+class GdataError(Exception):
+    pass
+
+class Gdata:
+    &quot;&quot;&quot;
+    A class to retrieve a users contacts from their Google Account.
+    
+    Dependencies:
+    -------------
+    * BeautifulSoup. 
+    * That&#x27;s it. :-)
+
+    Usage:
+    ------
+    &gt;&gt;&gt; g = Gdata(&#x27;email@example.org&#x27;, &#x27;password&#x27;)
+    &gt;&gt;&gt; g.login()
+    (200, &#x27;OK&#x27;)
+    &gt;&gt;&gt; g.get_contacts()
+    &gt;&gt;&gt; g.contacts
+    [(u&#x27;Persons Name&#x27;, &#x27;name@person.com&#x27;), ...]
+
+
+    &quot;&quot;&quot;
+    def __init__(self, username=&#x27;test@gmail.com&#x27;, password=&#x27;test&#x27;, service=&#x27;cp&#x27;):
+        self.username = username
+        self.password = password
+        self.account_type = &#x27;HOSTED_OR_GOOGLE&#x27;  # Allow both Google Domain and Gmail accounts
+        self.service = service                  # Defaults to cp (contacts)
+        self.source = &#x27;google-data-import&#x27;            # Our application name
+        self.code = &#x27;&#x27;                          # Empty by default, populated by self.login()
+        self.contacts = []                      # Empty list by default, populated by self.get_contacts()
+    
+    def login(self):
+        &quot;&quot;&quot;
+        Login to Google. No arguments.
+        &quot;&quot;&quot;
+        data = urllib.urlencode({
+            &#x27;accountType&#x27;: self.account_type,
+            &#x27;Email&#x27;: self.username,
+            &#x27;Passwd&#x27;: self.password,
+            &#x27;service&#x27;: self.service,
+            &#x27;source&#x27;: self.source
+        })
+        headers = {
+            &#x27;Content-type&#x27;: &#x27;application/x-www-form-urlencoded&#x27;,
+            &#x27;Accept&#x27;: &#x27;text/plain&#x27;
+        }
+        
+        conn = httplib.HTTPSConnection(&#x27;google.com&#x27;)
+        conn.request(&#x27;POST&#x27;, GDATA_URL, data, headers)
+        response = conn.getresponse()
+        if not str(response.status) == &#x27;200&#x27;:
+            raise GdataError(&quot;Couldn&#x27;t log in. HTTP Code: %s, %s&quot; % (response.status, response.reason))
+            
+        d = response.read()
+        
+        self.code = d.split(&quot;\n&quot;)[2].replace(&#x27;Auth=&#x27;, &#x27;&#x27;)
+        return response.status, response.reason
+    
+    def _request(self, max_results=200):
+        &quot;&quot;&quot;
+        Base function for requesting the contacts. We&#x27;ll allow other methods eventually
+        &quot;&quot;&quot;
+        url = &#x27;/m8/feeds/contacts/%s/base/?max-results=%d&#x27; % (self.username, max_results)
+        
+        headers = {&#x27;Authorization&#x27;: &#x27;GoogleLogin auth=%s&#x27; % self.code}
+        
+        conn = httplib.HTTPConnection(&#x27;www.google.com&#x27;)
+        conn.request(&#x27;GET&#x27;, url, headers=headers)
+        response = conn.getresponse()
+        if not str(response.status) == &#x27;200&#x27;:
+            raise GdataError(&quot;Couldn&#x27;t log in. HTTP Code: %s, %s&quot; % (response.status, response.reason))
+        
+        return response.read()
+    
+    def get_contacts(self, max_results=200):
+        &quot;&quot;&quot; Parses the contacts (using BeautifulSoup) from self._request, and then populates self.contacts
+        &quot;&quot;&quot;
+        soup = BeautifulSoup(self._request(max_results))
+        self.contacts = []
+        for entry in soup.findAll(&#x27;title&#x27;):
+            if len(entry.parent.findAll([&#x27;gd:email&#x27;, &#x27;title&#x27;])) == 2:
+                s = entry.parent.findAll([&#x27;gd:email&#x27;, &#x27;title&#x27;])
+                self.contacts.append((s[0].string, s[1].get(&#x27;address&#x27;)))
+        
+        return</pre>

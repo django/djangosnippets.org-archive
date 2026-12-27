@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2798</title>
+<pre>from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.test import TestCase as django_TestCase
+import importlib
+import unittest
+
+class Command(BaseCommand):
+  &quot;&quot;&quot; Command for running quick tests without a separate test database.
+  
+    Subclasses of django.test.Testcase are not supported since they attempt to 
+    flush the database.
+    
+  &quot;&quot;&quot;
+
+  args = &#x27;&lt;application name&gt;&#x27;
+  help = &#x27;Run unittests for specified application without creating test \
+database. Subclasses of django.test.TestCase are not supported.&#x27;
+  
+  INVALED_APP_MSG = &#x27;The first argument must be a valid application name&#x27;
+  NO_TESTS_MSG = &#x27;No tests.py file was found in the application you specified&#x27;
+
+  def handle(self, *args, **kwargs):
+    &quot;&quot;&quot; Required for management command
+    &quot;&quot;&quot;
+    
+    if len(args) == 0:
+      raise CommandError(self.INVALED_APP_MSG)
+    
+    app_name = args[0]
+    
+    self.TestApp(app_name)
+    
+  
+  def TestApp(self, app_name):
+    &quot;&quot;&quot;Run tests for the specified application.&quot;&quot;&quot;
+    
+    if not app_name in settings.INSTALLED_APPS:
+      raise CommandError(self.INVALED_APP_MSG)
+    
+    try:
+      tests = importlib.import_module(&#x27;.&#x27;.join([app_name, &#x27;tests&#x27;]))
+    except:
+      raise CommandError(self.NO_TESTS_MSG)
+    
+    suite = self.LoadNonJangoTestsFromModule(tests)
+    
+    runner = unittest.TextTestRunner(verbosity=2)
+    result = runner.run(suite)   
+    
+    return result
+  
+  def LoadNonJangoTestsFromModule(self, module):
+    &quot;&quot;&quot; Load tests from module which are not subclass of django.test.TestCase
+    &quot;&quot;&quot;
+    
+    tests = []
+    loader = unittest.TestLoader()
+    for name in dir(module):
+      obj = getattr(module, name)
+      
+      if isinstance(obj, type)\
+      and issubclass(obj, unittest.TestCase)\
+      and not issubclass(obj, django_TestCase):
+        tests += loader.loadTestsFromTestCase(obj)
+    
+    return unittest.TestSuite(tests)</pre>

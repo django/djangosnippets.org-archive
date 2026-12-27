@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1009</title>
+<pre>from django.template import RequestContext, loader
+from django.http import HttpResponse, HttpResponseRedirect, Http404
+from django.core.exceptions import ObjectDoesNotExist
+from django import forms
+
+class CreateObjectView(object):
+    &quot;&quot;&quot;
+    Generic view to create instances of a model.
+
+    &quot;&quot;&quot; 
+        
+    def __call__(self, request, model=None, form_class=None,
+                 template_name=None, extra_context=None,
+                 post_save_redirect=None):
+        &quot;&quot;&quot;
+        Create a new object using a ModelForm. Accepts arguments:
+
+        ``request``
+            The HttpRequest object.
+
+        ``model``
+            Model type to create (either this or form_class is
+            required)
+
+        ``form_class``
+            ModelForm subclass to use (either this or model is
+            required)
+
+        ``template_name``
+            name of template to use, or list of templates - defaults
+            to &lt;app_label&gt;/&lt;model_name&gt;_form.html
+
+        ``extra_context``
+            dictionary of items and/or callables to add to template
+            context.
+
+        ``post_save_redirect``
+            URL to redirect to after successful object save. If
+            post_save_redirect is None or an empty string, default is
+            to send to the instances get_absolute_url method or in its
+            absence, the site root.
+
+        &quot;&quot;&quot;
+        self.request = request
+        (self.model, self.form_class) = self.get_model_and_form_class(
+            model, form_class)
+        form = self.get_form(request, self.form_class)
+        if request.method == &#x27;POST&#x27; and form.is_valid():
+            return self.get_redirect(post_save_redirect, self.save_form(form))
+
+        c = self.apply_extra_context(extra_context,
+                                     self.get_context(request,
+                                                      {&#x27;form&#x27;: form}))
+        t = self.get_template(self.model, template_name)
+        return self.get_response(t, c)
+    
+    def get_model_and_form_class(self, _model, form_class):
+        &quot;&quot;&quot;
+        Return a model and form class based on model or form_class
+        argument.
+        
+        &quot;&quot;&quot;
+        if _model is None:
+            try:
+                _model = form_class._meta.model
+            except AttributeError:
+                raise ValueError(&quot;%s requires either model or form_class&quot; %
+                                 (self.__class__.__name__,))
+        if form_class is None:
+            class Meta:
+                model = _model
+            class_name = _model.__name__ + &#x27;Form&#x27;
+            form_class = forms.models.ModelFormMetaclass(
+                class_name, (forms.ModelForm,), {&#x27;Meta&#x27;: Meta})
+        return (_model, form_class)
+
+    def apply_extra_context(self, extra_context, context):
+        &quot;&quot;&quot;
+        Add items from extra_context dict to the given context,
+        calling any callables in extra_context.  Return the updated
+        context.
+
+        &quot;&quot;&quot;
+        extra_context = extra_context or {}
+        for key, value in extra_context.iteritems():
+            if callable(value):
+                context[key] = value()
+            else:
+                context[key] = value
+        return context
+
+    def get_form_kwargs(self, request):
+        &quot;&quot;&quot;
+        Get dictionary of arguments to construct the appropriate
+        ``form_class`` instance.
+
+        &quot;&quot;&quot;
+        if request.method == &#x27;POST&#x27;:
+            return {&#x27;data&#x27;: request.POST, &#x27;files&#x27;: request.FILES}
+        return {}
+
+    def get_form(self, request, form_class):
+        &quot;&quot;&quot;
+        Return the appropriate ``form_class`` instance based on the
+        ``request``.
+
+        &quot;&quot;&quot;
+        return form_class(**self.get_form_kwargs(request))
+
+    def save_instance(self, obj):
+        &quot;&quot;&quot;
+        Save and return model instance.
+
+        &quot;&quot;&quot;
+        obj.save()
+        return obj
+    
+    def save_form(self, form):
+        &quot;&quot;&quot;
+        Save form, returning saved object.
+
+        &quot;&quot;&quot;
+        return self.save_instance(form.save(commit=False))
+    
+    def get_redirect(self, post_save_redirect, obj):
+        &quot;&quot;&quot;
+        Return a HttpResponseRedirect based on ``post_save_redirect``
+        argument and just-saved object ``obj``.
+
+        &quot;&quot;&quot;
+        if not post_save_redirect:
+            if hasattr(obj, &#x27;get_absolute_url&#x27;):
+                post_save_redirect = obj.get_absolute_url()
+            else:
+                post_save_redirect = &quot;/&quot;
+        return HttpResponseRedirect(post_save_redirect)
+
+    def get_template(self, model, template_name):
+        &quot;&quot;&quot;
+        Return a template to use based on ``template_name`` and ``model``.
+
+        &quot;&quot;&quot;
+        template_name = template_name or &quot;%s/%s_form.html&quot; % (
+            model._meta.app_label, model._meta.object_name.lower())
+        if isinstance(template_name, (list, tuple)):
+            return loader.select_template(template_name)
+        else:
+            return loader.get_template(template_name)
+
+    def get_context(self, request, dictionary):
+        &quot;&quot;&quot;
+        Return a context instance with data in ``dictionary``.
+
+        &quot;&quot;&quot;
+        return RequestContext(request, dictionary)
+        
+    def get_response(self, template, context_instance):
+        &quot;&quot;&quot;
+        Return a HttpResponse object based on given request, template,
+        and context.
+
+        &quot;&quot;&quot;
+        return HttpResponse(template.render(context_instance))
+
+
+class UpdateObjectView(CreateObjectView):
+    &quot;&quot;&quot;
+    Generic view to update instances of a model.
+
+    &quot;&quot;&quot;
+    def __call__(self, request, object_id=None, slug=None, slug_field=&#x27;slug&#x27;,
+                 *args, **kwargs):
+        &quot;&quot;&quot;
+        Update an existing object using a ModelForm.  Accepts same
+        arguments as CreateObjectView, and also:
+
+        ``object_id``
+            id of object to update (either this or slug+slug_field is
+            required)
+
+        ``slug``
+            slug of object to update (either this or object_id is
+            required)
+
+        ``slug_field``
+            field to look up slug in (defaults to ``slug``)
+        
+        &quot;&quot;&quot;
+        self.object_id = object_id
+        self.slug = slug
+        self.slug_field = slug_field
+        return super(UpdateObjectView, self).__call__(request, *args, **kwargs)
+    
+    def get_model_and_form_class(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        Wrap parent ``get_model_and_form_class`` and save the model
+        class so we can get to it in get_form_args.
+
+        &quot;&quot;&quot;
+        ret = super(UpdateObjectView, self).get_model_and_form_class(*args,
+                                                                      **kwargs)
+        self.model = ret[0]
+        return ret
+
+    def get_form_kwargs(self, request):
+        instance = self.lookup_object(self.model, self.object_id,
+                                      self.slug, self.slug_field)
+        kwargs = super(UpdateObjectView, self).get_form_kwargs(request)
+        kwargs[&#x27;instance&#x27;] = instance
+        return kwargs
+
+    def lookup_object(self, model, object_id, slug, slug_field):
+        &quot;&quot;&quot;
+        Find and return an object of type ``model`` based on either
+        the given ``object_id`` or ``slug`` and ``slug_field``.
+        
+        &quot;&quot;&quot;
+        lookup_kwargs = {}
+        if object_id:
+            lookup_kwargs[&#x27;%s__exact&#x27; % model._meta.pk.name] = object_id
+        elif slug and slug_field:
+            lookup_kwargs[&#x27;%s__exact&#x27; % slug_field] = slug
+        else:
+            raise ValueError(&quot;%s requires object_id or slug+slug_field&quot;
+                             % (self.__class__.__name__,))
+        try:
+            return model.objects.get(**lookup_kwargs)
+        except ObjectDoesNotExist:
+            raise Http404, &quot;No %s found for %s&quot; % (model._meta.verbose_name,
+                                                   lookup_kwargs)
+        </pre>

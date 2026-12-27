@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2413</title>
+<pre>import re
+from django.template import Library, Node, TemplateSyntaxError
+from django.http import QueryDict
+from django.utils.encoding import smart_str
+
+@register.tag
+def query_string(parser, token):
+    &quot;&quot;&quot;
+    Template tag for creating and modifying query strings.
+
+    Syntax:
+        {% query_string  [&lt;base_querystring&gt;] [modifier]* [as &lt;var_name&gt;] %}
+
+        modifier is &lt;name&gt;&lt;op&gt;&lt;value&gt; where op in {=, +, -}
+
+    Parameters:
+        - base_querystring: literal query string, e.g. &#x27;?tag=python&amp;tag=django&amp;year=2011&#x27;,
+                            or context variable bound to either
+                            - a literal query string,
+                            - a python dict with potentially lists as values, or
+                            - a django QueryDict object
+                            May be &#x27;&#x27; or None or missing altogether.
+        - modifiers may be repeated and have the form &lt;name&gt;&lt;op&gt;&lt;value&gt;.
+                           They are processed in the order they appear.
+                           name is taken as is for a parameter name.
+                           op is one of {=, +, -}.
+                           = replace all existing values of name with value(s)
+                           + add value(s) to existing values for name
+                           - remove value(s) from existing values if present
+                           value is either a literal parameter value 
+                             or a context variable. If it is a context variable
+                             it may also be bound to a list.
+        - as &lt;var name&gt;: bind result to context variable instead of injecting in output
+                         (same as in url tag).
+
+    Examples:
+    1.  {% query_string  &#x27;?tag=a&amp;m=1&amp;m=3&amp;tag=b&#x27; tag+&#x27;c&#x27; m=2 tag-&#x27;b&#x27; as myqs %}
+
+        Result: myqs == &#x27;?m=2&amp;tag=a&amp;tag=c&#x27;
+
+    2.  context = {&#x27;qs&#x27;:   {&#x27;tag&#x27;: [&#x27;a&#x27;, &#x27;b&#x27;], &#x27;year&#x27;: 2011, &#x27;month&#x27;: 2},
+                   &#x27;tags&#x27;: [&#x27;c&#x27;, &#x27;d&#x27;],
+                   &#x27;m&#x27;: 4,}
+
+        {% query_string qs tag+tags month=m %}
+
+        Result: &#x27;?tag=a&amp;tag=b&amp;tag=c&amp;tag=d&amp;year=2011&amp;month=4
+    &quot;&quot;&quot;
+    # matches &#x27;tagname1+val1&#x27; or &#x27;tagname1=val1&#x27; but not &#x27;anyoldvalue&#x27;
+    mod_re = re.compile(r&quot;^(\w+)(=|\+|-)(.*)$&quot;)
+    bits = token.split_contents()
+    qdict = None
+    mods = []
+    asvar = None
+    bits = bits[1:]
+    if len(bits) &gt;= 2 and bits[-2] == &#x27;as&#x27;:
+        asvar = bits[-1]
+        bits = bits[:-2]
+    if len(bits) &gt;= 1:
+        first = bits[0]
+        if not mod_re.match(first):
+            qdict = parser.compile_filter(first)
+            bits = bits[1:]
+    for bit in bits:
+        match = mod_re.match(bit)
+        if not match:
+            raise TemplateSyntaxError(&quot;Malformed arguments to query_string tag&quot;)
+        name, op, value = match.groups()
+        mods.append((name, op, parser.compile_filter(value)))
+    return QueryStringNode(qdict, mods, asvar)
+
+class QueryStringNode(Node):
+    def __init__(self, qdict, mods, asvar):
+        self.qdict = qdict
+        self.mods = mods
+        self.asvar = asvar
+    def render(self, context):
+        mods = [(smart_str(k, &#x27;ascii&#x27;), op, v.resolve(context))
+                for k, op, v in self.mods]
+        if self.qdict:
+            qdict = self.qdict.resolve(context)
+        else:
+            qdict = None
+        # Internally work only with QueryDict
+        qdict = self._get_initial_query_dict(qdict)
+        #assert isinstance(qdict, QueryDict)
+        for k, op, v in mods:
+            qdict.setlist(k, self._process_list(qdict.getlist(k), op, v))                   
+        qstring = qdict.urlencode()
+        if qstring:
+            qstring = &#x27;?&#x27; + qstring
+        if self.asvar:
+            context[self.asvar] = qstring
+            return &#x27;&#x27;
+        else:
+            return qstring
+    def _get_initial_query_dict(self, qdict):
+        if not qdict:
+            qdict = QueryDict(None, mutable=True)
+        elif isinstance(qdict, QueryDict):
+            qdict = qdict.copy()
+        elif isinstance(qdict, basestring):
+            if qdict.startswith(&#x27;?&#x27;):
+                qdict = qdict[1:]
+            qdict = QueryDict(qdict, mutable=True)
+        else:
+            # Accept any old dict or list of pairs.
+            try:
+                pairs = qdict.items()
+            except:
+                pairs = qdict
+            qdict = QueryDict(None, mutable=True)
+            # Enter each pair into QueryDict object:
+            try:
+                for k, v in pairs:
+                    # Convert values to unicode so that detecting 
+                    # membership works for numbers.
+                    if isinstance(v, (list, tuple)):
+                        for e in v:
+                            qdict.appendlist(k,unicode(e))
+                    else:
+                        qdict.appendlist(k, unicode(v))
+            except:
+                # Wrong data structure, qdict remains empty.
+                pass
+        return qdict
+    def _process_list(self, current_list, op, val):
+        if not val:
+            if op == &#x27;=&#x27;:
+                return []
+            else:
+                return current_list
+        # Deal with lists only.
+        if not isinstance(val, (list, tuple)):
+            val = [val]
+        val = [unicode(v) for v in val]
+       # Remove
+        if op == &#x27;-&#x27;:
+            for v in val:
+                while v in current_list:
+                    current_list.remove(v)
+        # Replace
+        elif op == &#x27;=&#x27;:
+            current_list = val
+        # Add
+        elif op == &#x27;+&#x27;:
+            for v in val:
+                current_list.append(v)
+        return current_list
+</pre>

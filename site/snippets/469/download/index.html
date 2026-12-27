@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 469</title>
+<pre>import django.newforms as forms
+from django.db import models
+import os
+
+class DeleteCheckboxWidget(forms.CheckboxInput):
+    def __init__(self, *args, **kwargs):
+        self.show_delete = kwargs.pop(&#x27;show_delete&#x27;)
+        super(DeleteCheckboxWidget, self).__init__(*args, **kwargs)
+    def render(self, name, value, attrs=None):
+        if self.show_delete:
+            return u&#x27;&lt;label for=&quot;%s&quot;&gt;%s %s&lt;/label&gt;&#x27; % (attrs[&#x27;id&#x27;], super(DeleteCheckboxWidget, self).render(name, value, attrs), _(&#x27;Delete&#x27;))
+        else:
+            return u&#x27;&#x27;
+
+class RemovableFileFormWidget(forms.MultiWidget):
+    def __init__(self, show_delete=False):
+        widgets = (forms.FileInput(), DeleteCheckboxWidget(show_delete=show_delete))
+        super(RemovableFileFormWidget, self).__init__(widgets)
+    def decompress(self, value):
+        return [None, None]
+
+class RemovableFileFormField(forms.MultiValueField):
+    widget = RemovableFileFormWidget
+    field = forms.FileField
+    def __init__(self, *args, **kwargs):
+        fields = [self.field(*args, **kwargs), forms.BooleanField(required=False)]
+        if kwargs.get(&#x27;initial&#x27;):
+            self.widget = self.widget(show_delete=True)
+        super(RemovableFileFormField, self).__init__(fields, required=False)
+    def compress(self, data_list):
+        return data_list
+
+class RemovableImageFormField(RemovableFileFormField):
+    field = forms.ImageField
+
+class RemovableFileField(models.FileField):
+    def delete_file(self, instance):
+        if getattr(instance, self.attname):
+            file_name = getattr(instance, &#x27;get_%s_filename&#x27; % self.name)()
+            # If the file exists and no other object of this type references it,
+            # delete it from the filesystem.
+            if os.path.exists(file_name) and \
+                not instance.__class__._default_manager.filter(**{&#x27;%s__exact&#x27; % self.name: getattr(instance, self.attname)}).exclude(pk=instance._get_pk_val()):
+                os.remove(file_name)
+    def get_internal_type(self):
+        return &#x27;FileField&#x27;
+    def save_form_data(self, instance, data):
+        if data:
+            if not data[1]:
+                self.delete_file(instance)
+                super(RemovableFileField, self).save_form_data(instance, data[0])
+            else:
+                self.delete_file(instance)
+                setattr(instance, self.name, None)
+
+    def formfield(self, **kwargs):
+        defaults = {&#x27;form_class&#x27;: RemovableFileFormField}
+        defaults.update(kwargs)
+        return super(RemovableFileField, self).formfield(**defaults)
+
+class RemovableImageField(models.ImageField, RemovableFileField):
+    def formfield(self, **kwargs):
+        defaults = {&#x27;form_class&#x27;: RemovableImageFormField}
+        defaults.update(kwargs)
+        return super(RemovableFileField, self).formfield(**defaults)</pre>

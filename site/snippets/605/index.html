@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Extended Profiling Middleware</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Extended Profiling Middleware</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Extended Profiling Middleware</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/hauser/">hauser</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 17, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/profile/">profile</a> <a href="/tags/hotshot/">hotshot</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>4 (after 4 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/605/download.txt" download="605.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/605/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Modified version of <a href="http://www.djangosnippets.org/snippets/186/">Profiling Middleware</a></p>
+<p>Prints profile results for method, additionally groups results by files and by modules (for django uses top level modules as groups). Works for Windows.</p>
+<p>Usage: append ?prof or &amp;prof= to any URL pointing to django application after adding ProfileMiddleware to middlewares in yours settings.py.</p>
+<p>NOTICE: ProfileMiddleware uses hotshot profiler which is not thread safe.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># Orignal version taken from http://www.djangosnippets.org/snippets/186/</span>
+<span class="c"># Original author: udfalkso</span>
+<span class="c"># Modified by: Shwagroo Team</span>
+
+<span class="kn">import</span> <span class="nn">sys</span>
+<span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">import</span> <span class="nn">re</span>
+<span class="kn">import</span> <span class="nn">hotshot</span><span class="o">,</span> <span class="nn">hotshot.stats</span>
+<span class="kn">import</span> <span class="nn">tempfile</span>
+<span class="kn">import</span> <span class="nn">StringIO</span>
+
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+
+
+<span class="n">words_re</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span> <span class="s">r&#39;\s+&#39;</span> <span class="p">)</span>
+
+<span class="n">group_prefix_re</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span> <span class="s">&quot;^.*/django/[^/]+&quot;</span> <span class="p">),</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span> <span class="s">&quot;^(.*)/[^/]+$&quot;</span> <span class="p">),</span> <span class="c"># extract module path</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span> <span class="s">&quot;.*&quot;</span> <span class="p">),</span>           <span class="c"># catch strange entries</span>
+<span class="p">]</span>
+
+<span class="k">class</span> <span class="nc">ProfileMiddleware</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Displays hotshot profiling for any view.</span>
+<span class="sd">    http://yoursite.com/yourview/?prof</span>
+
+<span class="sd">    Add the &quot;prof&quot; key to query string by appending ?prof (or &amp;prof=)</span>
+<span class="sd">    and you&#39;ll see the profiling results in your browser.</span>
+<span class="sd">    It&#39;s set up to only be available in django&#39;s debug mode, is available for superuser otherwise,</span>
+<span class="sd">    but you really shouldn&#39;t add this middleware to any production configuration.</span>
+
+<span class="sd">    WARNING: It uses hotshot profiler which is not thread safe.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span> <span class="ow">or</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">is_superuser</span><span class="p">)</span> <span class="ow">and</span> <span class="n">request</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;prof&#39;</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">tmpfile</span> <span class="o">=</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">mktemp</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">prof</span> <span class="o">=</span> <span class="n">hotshot</span><span class="o">.</span><span class="n">Profile</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tmpfile</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">process_view</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">callback</span><span class="p">,</span> <span class="n">callback_args</span><span class="p">,</span> <span class="n">callback_kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span> <span class="ow">or</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">is_superuser</span><span class="p">)</span> <span class="ow">and</span> <span class="n">request</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;prof&#39;</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">prof</span><span class="o">.</span><span class="n">runcall</span><span class="p">(</span><span class="n">callback</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="o">*</span><span class="n">callback_args</span><span class="p">,</span> <span class="o">**</span><span class="n">callback_kwargs</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">get_group</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">file</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">group_prefix_re</span><span class="p">:</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span> <span class="nb">file</span> <span class="p">)</span>
+            <span class="k">if</span> <span class="n">name</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">name</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+    <span class="k">def</span> <span class="nf">get_summary</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">results_dict</span><span class="p">,</span> <span class="nb">sum</span><span class="p">):</span>
+        <span class="nb">list</span> <span class="o">=</span> <span class="p">[</span> <span class="p">(</span><span class="n">item</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">item</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">results_dict</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="p">]</span>
+        <span class="nb">list</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span> <span class="n">reverse</span> <span class="o">=</span> <span class="bp">True</span> <span class="p">)</span>
+        <span class="nb">list</span> <span class="o">=</span> <span class="nb">list</span><span class="p">[:</span><span class="mi">40</span><span class="p">]</span>
+
+        <span class="n">res</span> <span class="o">=</span> <span class="s">&quot;      tottime</span><span class="se">\n</span><span class="s">&quot;</span>
+        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">:</span>
+            <span class="n">res</span> <span class="o">+=</span> <span class="s">&quot;</span><span class="si">%4.1f%%</span><span class="s"> </span><span class="si">%7.3f</span><span class="s"> </span><span class="si">%s</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span> <span class="mi">100</span><span class="o">*</span><span class="n">item</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">/</span><span class="nb">sum</span> <span class="k">if</span> <span class="nb">sum</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span> <span class="n">item</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">item</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">res</span>
+
+    <span class="k">def</span> <span class="nf">summary_for_files</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">stats_str</span><span class="p">):</span>
+        <span class="n">stats_str</span> <span class="o">=</span> <span class="n">stats_str</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">)[</span><span class="mi">5</span><span class="p">:]</span>
+
+        <span class="n">mystats</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="n">mygroups</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="nb">sum</span> <span class="o">=</span> <span class="mi">0</span>
+
+        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">stats_str</span><span class="p">:</span>
+            <span class="n">fields</span> <span class="o">=</span> <span class="n">words_re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">s</span><span class="p">);</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">fields</span><span class="p">)</span> <span class="o">==</span> <span class="mi">7</span><span class="p">:</span>
+                <span class="n">time</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">fields</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+                <span class="nb">sum</span> <span class="o">+=</span> <span class="n">time</span>
+                <span class="nb">file</span> <span class="o">=</span> <span class="n">fields</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;:&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">file</span> <span class="ow">in</span> <span class="n">mystats</span><span class="p">:</span>
+                    <span class="n">mystats</span><span class="p">[</span><span class="nb">file</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+                <span class="n">mystats</span><span class="p">[</span><span class="nb">file</span><span class="p">]</span> <span class="o">+=</span> <span class="n">time</span>
+
+                <span class="n">group</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_group</span><span class="p">(</span><span class="nb">file</span><span class="p">)</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">mygroups</span><span class="p">:</span>
+                    <span class="n">mygroups</span><span class="p">[</span> <span class="n">group</span> <span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>
+                <span class="n">mygroups</span><span class="p">[</span> <span class="n">group</span> <span class="p">]</span> <span class="o">+=</span> <span class="n">time</span>
+
+        <span class="k">return</span> <span class="s">&quot;&lt;pre&gt;&quot;</span> <span class="o">+</span> \
+               <span class="s">&quot; ---- By file ----</span><span class="se">\n\n</span><span class="s">&quot;</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_summary</span><span class="p">(</span><span class="n">mystats</span><span class="p">,</span><span class="nb">sum</span><span class="p">)</span> <span class="o">+</span> <span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">+</span> \
+               <span class="s">&quot; ---- By group ---</span><span class="se">\n\n</span><span class="s">&quot;</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_summary</span><span class="p">(</span><span class="n">mygroups</span><span class="p">,</span><span class="nb">sum</span><span class="p">)</span> <span class="o">+</span> \
+               <span class="s">&quot;&lt;/pre&gt;&quot;</span>
+
+    <span class="k">def</span> <span class="nf">process_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">DEBUG</span> <span class="ow">or</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">is_superuser</span><span class="p">)</span> <span class="ow">and</span> <span class="n">request</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;prof&#39;</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">prof</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+            <span class="n">out</span> <span class="o">=</span> <span class="n">StringIO</span><span class="o">.</span><span class="n">StringIO</span><span class="p">()</span>
+            <span class="n">old_stdout</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span> <span class="o">=</span> <span class="n">out</span>
+
+            <span class="n">stats</span> <span class="o">=</span> <span class="n">hotshot</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tmpfile</span><span class="p">)</span>
+            <span class="n">stats</span><span class="o">.</span><span class="n">sort_stats</span><span class="p">(</span><span class="s">&#39;time&#39;</span><span class="p">,</span> <span class="s">&#39;calls&#39;</span><span class="p">)</span>
+            <span class="n">stats</span><span class="o">.</span><span class="n">print_stats</span><span class="p">()</span>
+
+            <span class="n">sys</span><span class="o">.</span><span class="n">stdout</span> <span class="o">=</span> <span class="n">old_stdout</span>
+            <span class="n">stats_str</span> <span class="o">=</span> <span class="n">out</span><span class="o">.</span><span class="n">getvalue</span><span class="p">()</span>
+
+            <span class="k">if</span> <span class="n">response</span> <span class="ow">and</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="ow">and</span> <span class="n">stats_str</span><span class="p">:</span>
+                <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;&lt;pre&gt;&quot;</span> <span class="o">+</span> <span class="n">stats_str</span> <span class="o">+</span> <span class="s">&quot;&lt;/pre&gt;&quot;</span>
+
+            <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">=</span> <span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="p">)[:</span><span class="mi">40</span><span class="p">])</span>
+
+            <span class="n">response</span><span class="o">.</span><span class="n">content</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">summary_for_files</span><span class="p">(</span><span class="n">stats_str</span><span class="p">)</span>
+
+            <span class="n">os</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tmpfile</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">response</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c741" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/udfalkso/">udfalkso</a> (on February 25, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Very cool, thanks!</p>
+          <p class="px-2"><a href="#c741">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c819" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/freejoe76/">freejoe76</a> (on April 1, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Python 2.4 throws an invalid syntax error on the "if" in line 57 :
+             res += "%4.1f%% %7.3f %s\n" % ( 100*item[0]/sum if sum else 0, item[0], item[1] )</p>
+          <p class="px-2"><a href="#c819">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c878" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/hans/">hans</a> (on April 28, 2008):</dt>
+          <dd class="px-2 pt-2"><p>This might expose my lack of understanding of this, but how come my application code doesn't show up in the profile?</p>
+          <p class="px-2"><a href="#c878">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c917" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/andrew/">andrew</a> (on May 14, 2008):</dt>
+          <dd class="px-2 pt-2"><p>To handle views with alternative mimetypes (such as XML), you should assign to response['content-type'] on line 112</p>
+          <p class="px-2"><a href="#c917">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c918" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/andrew/">andrew</a> (on May 14, 2008):</dt>
+          <dd class="px-2 pt-2"><p>To simultaneous profile SQL queries (in DEBUG mode):</p>
+<ul>
+<li>
+<p>with your other imports, add</p>
+<p><code>from django.db import connection</code></p>
+<p><code>import pprint</code></p>
+</li>
+<li>
+<p>in process_request, add:</p>
+<p><code>connection.queries = []</code></p>
+</li>
+<li>
+<p>in process_response, add:</p>
+<p><code>response.content += '\n%d SQL Queries:\n' % len(connection.queries)</code></p>
+<p><code>response.content += pprint.pformat(connection.queries)</code></p>
+</li>
+</ul>
+          <p class="px-2"><a href="#c918">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1417" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/kedare/">kedare</a> (on October 16, 2008):</dt>
+          <dd class="px-2 pt-2"><p>I get this error when i go to the admin area with this middleware:
+'WSGIRequest' object has no attribute 'user'</p>
+          <p class="px-2"><a href="#c1417">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1495" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/peterbe/">peterbe</a> (on November 19, 2008):</dt>
+          <dd class="px-2 pt-2"><p>For this to work with &gt;= 1.0 you need to change the multiple occurances of 'request.has_key' to this:</p>
+<pre><code>'prof' in request.GET
+</code></pre>
+          <p class="px-2"><a href="#c1495">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1809" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Krystal/">Krystal</a> (on April 14, 2009):</dt>
+          <dd class="px-2 pt-2"><p>You can replace the tiercary operator mentionned above with </p>
+<pre><code>res += "%4.1f%% %7.3f %s\n" % ( sum and 100*item[0]/sum or 0, item[0], item[1] )
+</code></pre>
+<p>So it run on python 2.4</p>
+<p>And to have a (little) more info on SQL request, you could extend the code of andrew with this :</p>
+<pre><code>response.content += '\n%d SQL Queries in %.3f seconds :\n' %(
+    len(connection.queries), sum([ float(i.get('time', 0)) for i in connection.queries ]))
+response.content += pprint.pformat(connection.queries)
+</code></pre>
+<p>in the process_response file.</p>
+          <p class="px-2"><a href="#c1809">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1839" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Krystal/">Krystal</a> (on April 27, 2009):</dt>
+          <dd class="px-2 pt-2"><p>And don't forget to put the SQL request debug code in </p><pre><p></p></pre>
+          <p class="px-2"><a href="#c1839">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1981" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/adamlofts/">adamlofts</a> (on June 24, 2009):</dt>
+          <dd class="px-2 pt-2"><p>I've found this snippet a bit weird in that it reuses the old response object. This works fine except when the content type is not html, e.g. looking at XML output. A quick fix to this problem is to add:</p>
+<pre><code>response['Content-Type'] = 'text/html'
+</code></pre>
+<p>to the end of process_response()</p>
+          <p class="px-2"><a href="#c1981">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

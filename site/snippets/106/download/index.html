@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 106</title>
+<pre>#!/usr/bin/env python
+
+import re
+import sys
+import optparse
+import subprocess
+from unipath import FSPath as Path # http://cheeseshop.python.org/pypi/Unipath
+
+PYTHONS = [&quot;2.3&quot;, &quot;2.4&quot;, &quot;2.5&quot;]
+DBS = [&quot;postgres&quot;, &quot;mysql&quot;, &quot;sqlite&quot;]
+
+p = optparse.OptionParser()
+p.add_option(&quot;-p&quot;, &quot;--python&quot;, action=&quot;append&quot;)
+p.add_option(&quot;-d&quot;, &quot;--db&quot;, action=&quot;append&quot;)
+p.add_option(&quot;-v&quot;, &quot;--verbose&quot;, action=&quot;store_true&quot;)
+p.set_defaults(python=[], db=[], verbose=False)
+options, args = p.parse_args()
+
+if not options.python: options.python = PYTHONS
+if not options.db: options.db = DBS
+
+sys.path.append(Path(__file__).parent)
+
+for py in options.python:
+    for db in options.db:
+        if options.verbose:
+            print &quot;#&quot;*80
+            print &quot;Runing tests using Python %s / %s:&quot; % (py, db)
+        pipe = subprocess.Popen(
+            [&quot;python%s&quot; % py, &quot;runtests.py&quot;, &quot;--settings=testsettings.%s&quot; % db] + args, 
+            stdout  = subprocess.PIPE, 
+            stderr  = subprocess.STDOUT, 
+            cwd     = Path(__file__).parent.child(&quot;django.trunk&quot;).child(&quot;tests&quot;),
+        )
+        out, err = pipe.communicate()
+        if options.verbose:
+            print out
+        else:
+            outlines = out.split(&quot;\n&quot;)
+            failures = [l for l in outlines if re.match(&quot;^(FAIL|ERROR): &quot;, l)]
+            lastline = out.split(&quot;\n&quot;)[-2]
+            print &quot;Python %s / %s: %s&quot; % (py, db, lastline)
+            if failures:
+                for f in failures:
+                    print &quot;\t%s&quot; % f
+                print
+</pre>

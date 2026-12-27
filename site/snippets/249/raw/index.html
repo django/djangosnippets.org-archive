@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 249</title>
+<pre>import pycurl
+from BeautifulSoup import BeautifulSoup, SoupStrainer, BeautifulStoneSoup
+from urlparse import urlparse
+
+def get_doc(url):
+    try:
+        c = pycurl.Curl()
+
+        c.setopt(pycurl.URL, url)
+        import StringIO
+        b = StringIO.StringIO()
+        c.setopt(pycurl.WRITEFUNCTION, b.write)
+        c.setopt(pycurl.TIMEOUT, 5)
+        c.setopt(pycurl.CONNECTTIMEOUT, 5)
+        c.setopt(pycurl.MAXREDIRS, 5)
+        #c.setopt(pycurl.PROXY, &#x27;localhost:7654&#x27;) # ssh tunnelling
+        #c.setopt(pycurl.PROXYTYPE, pycurl.PROXYTYPE_SOCKS5)
+
+        c.perform()
+        c.close()
+        return b.getvalue()
+    except:
+        return None
+
+def get_domain(d):
+    pos = d.rfind(&#x27;.&#x27;, 0, d.rfind(&#x27;.&#x27;))
+    if pos &gt; 0:
+        return d[pos+1:]
+    else:
+        return d
+
+BSPs = (
+    &#x27;Blogger&#x27;, # 0
+    &#x27;Live Spaces&#x27;, # 1
+    &#x27;LiveJournal&#x27;, # 2
+    &#x27;WordPress&#x27;, # 3
+    &#x27;AOL Journal&#x27;, # 4
+    &#x27;XANGA&#x27;, # 5
+    &#x27;Typepad&#x27;, # 6
+    &#x27;MySpace&#x27;, # 7
+    &#x27;Movable Type&#x27;, # 8
+)
+
+DomainName2BSPMap = {
+    &#x27;blogspot.com&#x27;:BSPs[0],
+    &#x27;live.com&#x27;:BSPs[1],
+    &#x27;livejournal.com&#x27;:BSPs[2],
+    &#x27;wordpress.com&#x27;:BSPs[3],
+    &#x27;aol.com&#x27;:BSPs[4],
+    &#x27;xanga.com&#x27;:BSPs[5],
+    &#x27;typepad.com&#x27;:BSPs[6],
+    &#x27;myspace.com&#x27;:BSPs[7],
+}
+
+BSPMetaGeneratorMap = {
+    &#x27;blogger&#x27;:BSPs[0],
+    &#x27;wordpress&#x27;:BSPs[3],
+    &#x27;typepad&#x27;:BSPs[6],
+    &#x27;movable type&#x27;:BSPs[8],
+    &#x27;movabletype&#x27;:BSPs[8],
+    &#x27;live spaces&#x27;:BSPs[1],
+}
+
+def guess(url):
+    &#x27;&#x27;&#x27;Guess blog platform according a url.
+
+    1. If url match domain pattern, return;
+    2. If meta generator match, return;
+    3. If RSD engine name match, return;
+    4. Else return Other.
+
+    REF:
+        http://cyber.law.harvard.edu/blogs/gems/tech/rsd.html
+    &#x27;&#x27;&#x27;
+    url = url.lower()
+    t = urlparse(url)
+    domain = get_domain(t[1])
+    if DomainName2BSPMap.has_key(domain):
+        return DomainName2BSPMap[domain]
+
+    html = get_doc(url)
+    if html:
+        metaStrainer = SoupStrainer(&#x27;meta&#x27;, attrs={&#x27;name&#x27;:&#x27;generator&#x27;})
+        metas = [meta for meta in BeautifulSoup(html, parseOnlyThese=metaStrainer)]
+        if metas:
+            generator = metas[0][&#x27;content&#x27;].lower()
+            for k, v in BSPMetaGeneratorMap.iteritems():
+                if k in generator:
+                    return v
+
+        linkStrainer = SoupStrainer(&#x27;link&#x27;, title=&quot;RSD&quot;)
+        links = [link for link in BeautifulSoup(html, parseOnlyThese=linkStrainer)]
+        if links:
+            rsd_url = str(links[0][&#x27;href&#x27;])
+            rsd = get_doc(rsd_url)
+            if rsd:
+                soup = BeautifulStoneSoup(rsd)
+                try:
+                    enginename = soup.rsd.service.enginename.string.lower()
+                    for k, v in BSPMetaGeneratorMap.iteritems():
+                        if k in enginename:
+                            return v
+
+                except AttributeError:
+                    pass
+    return &#x27;Other&#x27;
+
+if __name__ == &#x27;__main__&#x27;:
+    urls = [
+    &#x27;http://www.boingboing.net/&#x27;, # Movable Type
+    &#x27;http://www.engadget.com/&#x27;, # Other
+    &#x27;http://www.gizmodo.com/&#x27;,
+    &#x27;http://www.techcrunch.com/&#x27;, # WordPress
+    &#x27;http://www.huffingtonpost.com/&#x27;,
+    &#x27;http://www.lifehacker.com/&#x27;,
+    &#x27;http://arstechnica.com/&#x27;,
+    &#x27;http://postsecret.blogspot.com/&#x27;,
+    &#x27;http://www.dailykos.com/&#x27;,
+    &#x27;http://michellemalkin.com/&#x27;,
+    &#x27;http://www.tmz.com/&#x27;,
+    &#x27;http://www.ilemoned.com/&#x27;, # WordPress
+    &#x27;http://headrush.typepad.com/&#x27;,
+    &#x27;http://thinkprogress.org/&#x27;,
+    &#x27;http://googleblog.blogspot.com/&#x27;,
+    &#x27;http://sethgodin.typepad.com/&#x27;,
+    &#x27;http://yanxi.bokewu.com/&#x27;,
+    &#x27;http://www.crooksandliars.com/&#x27;,
+    &#x27;http://www.kotaku.com/&#x27;,
+    &#x27;http://www.beppegrillo.it/&#x27;, # Movable Type
+
+    &#x27;http://rateyourstudents.blogspot.com/&#x27;,
+    &#x27;http://ninas72.spaces.live.com/&#x27;,
+    &#x27;http://eshm.livejournal.com/&#x27;,
+    &#x27;http://blogs4brownback.wordpress.com/&#x27;,
+    &#x27;http://journals.aol.com/dailypulseblog/citizenjournalism/&#x27;,
+    &#x27;http://www.xanga.com/MonchiKi&#x27;,
+    &#x27;http://etherbrian.typepad.com/&#x27;,
+    &#x27;http://www.myspace.com/nathanfillion&#x27;,
+    ]
+
+    for url in urls:
+        print url, guess(url)
+</pre>

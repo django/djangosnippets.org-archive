@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1805</title>
+<pre>from django import forms
+from django.utils.translation import ugettext_lazy as _
+from google.appengine.api import images
+
+# Django&#x27;s built-in ImageField doesn&#x27;t work on AppEngine because
+# it relies on unavailable PIL APIs. Here&#x27;s my own version that works.
+
+def image_bytes_are_valid(image_bytes):
+    try:
+        test_image = images.Image(image_bytes)
+        # Unfortunately the only way to validate image bytes on AppEngine is to
+        # perform a transform. Lame.
+        ignored_output = test_image.execute_transforms(images.PNG)
+    except images.Error:
+        return False
+    return True
+
+class AppEngineImageField(forms.FileField):
+    default_error_messages = {
+        &#x27;invalid_image&#x27;: _(u&quot;Upload a valid image. The file you uploaded was either not an image or was a corrupted image.&quot;),
+    }
+    
+    def clean(self, data, initial=None):
+        raw_file = super(AppEngineImageField, self).clean(data, initial)
+        if raw_file is None:
+            return None
+        elif not data and initial:
+            return initial
+            
+        if hasattr(data, &#x27;read&#x27;):
+            bytes = data.read()
+        else:
+            try:
+                bytes = data[&#x27;content&#x27;]
+            except:
+                bytes = None
+        
+        if bytes is None:
+            raise forms.ValidationError(self.error_messages[&#x27;invalid_image&#x27;])
+        
+        if (len(bytes) &gt; 0) and (not image_bytes_are_valid(bytes)):
+            raise forms.ValidationError(self.error_messages[&#x27;invalid_image&#x27;])
+        
+        if hasattr(raw_file, &#x27;seek&#x27;) and callable(raw_file.seek):
+            raw_file.seek(0)
+            
+        return raw_file
+        
+                
+                </pre>

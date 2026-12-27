@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1542</title>
+<pre>from django.template import NodeList,Template,Context,Variable,Library,Node,Variable,loader
+from django.template import TemplateSyntaxError,VariableDoesNotExist
+import math
+register=Library()
+
+class TableNode(Node):
+	def __init__(self, cellvar, sequence, cols, cellnodes):
+		self.cellvar=cellvar
+		self.sequence=sequence
+		self.cols=cols
+		self.cellnodes=cellnodes
+	
+	def __iter__(self):
+		for node in self.cellnodes: yield node
+	
+	def get_nodes_by_type(self,nodetype):
+		nodes=[]
+		if isinstance(self,nodetype): nodes.append(self)
+		nodes.extend(self.cellnodes.get_nodes_by_type(nodetype))
+		return nodes
+	
+	def render(self,context):
+		nodelist=NodeList()
+		if context.has_key(&#x27;parenttable&#x27;): parenttable=context[&#x27;parenttable&#x27;]
+		else: parenttable={}
+		context.push()
+		try: values=self.sequence.resolve(context,True)
+		except VariableDoesNotExist: values=[]
+		if not values: values=[]
+		if not hasattr(values,&#x27;__len__&#x27;):values=list(values)
+		len_values=len(values)
+		innernodelist=NodeList()
+		totalrows=int(math.ceil(float(len_values)/float(self.cols)))
+		rowcount=0
+		for i, item in enumerate(values):
+			loopctx={
+				&#x27;counter0&#x27;:i,
+				&#x27;counter&#x27;:i+1,
+				&#x27;rowcounter0&#x27;:(i/self.cols),
+				&#x27;rowcounter&#x27;:((i/self.cols)+1),
+				&#x27;firstrow&#x27;:(i&lt;self.cols),
+				&#x27;lastrow&#x27;:(i&gt;len_values-self.cols),
+				&#x27;firstcell&#x27;:(i==0),
+				&#x27;lastcell&#x27;:(i==len_values-1),
+				&#x27;evencol&#x27;:(i%2)==0,
+				&#x27;oddcol&#x27;:(i%2)==1,
+				&#x27;parenttable&#x27;:parenttable,
+			}
+			context[self.cellvar]=item
+			loopctx[&#x27;oddrow&#x27;]=False
+			loopctx[&#x27;evenrow&#x27;]=False
+			loopctx[&#x27;lastcellinrow&#x27;]=False
+			loopctx[&quot;startrow&quot;]=False
+			loopctx[&quot;endrow&quot;]=False
+			if totalrows==1 and i==len_values-1: loopctx[&#x27;lastcellinrow&#x27;]=True
+			elif i==(len_values-1): loopctx[&#x27;lastcellinrow&#x27;]=True
+			if i % self.cols==0:
+				nodelist.append(innernodelist.render(context))
+				innernodelist=NodeList()
+				loopctx[&quot;startrow&quot;]=True
+				if (rowcount+1)%2==0:
+					loopctx[&quot;oddrow&quot;]=False
+					loopctx[&quot;evenrow&quot;]=True
+				else:
+					loopctx[&quot;oddrow&quot;]=True
+					loopctx[&quot;evenrow&quot;]=False
+			elif (i+1) % self.cols==0:
+				loopctx[&#x27;lastcellinrow&#x27;]=True
+				loopctx[&quot;endrow&quot;]=True
+				rowcount+=1
+			context[&#x27;table&#x27;]=loopctx
+			for node in self.cellnodes: innernodelist.append(node.render(context))
+		if innernodelist and len(innernodelist)&gt;0: nodelist.append(innernodelist.render(context))
+		context.pop()
+		return nodelist.render(context)
+
+@register.tag(name=&quot;table&quot;)
+def do_table(parser,token):
+	&quot;&quot;&quot;
+	Tag to help rendering tables. Replicates the django for tag,
+	but add&#x27;s in more helpers specific to tables.
+	
+	{{table.counter0}}
+	{{table.counter}}
+	{{table.rowcounter0}}
+	{{table.rowcounter}}
+	{{table.startrow}}
+	{{table.endrow}}
+	{{table.oddrow}}
+	{{table.evenrow}}
+	{{table.firstrow}}
+	{{table.lastrow}}
+	{{table.firstcell}}
+	{{table.lastcell}}
+	{{table.lastcellinrow}}
+	{{table.evencol}}
+	{{table.oddcol}}
+	{{table.parenttable}}
+	
+	EX:
+	(this is a some what more complicated example, which
+	hopefully illustrates this tags use better):
+	&lt;table width=&quot;100%&quot;&gt;
+		{% table genre artist.genres.all 5 %}
+			{% if table.startrow %}
+				{% if table.oddrow %}
+				&lt;tr class=&quot;highlight&quot;&gt;
+				{% else %}
+				&lt;tr&gt;
+				{% endif %}
+			{% endif %}
+			{% if table.lastcellinrow %}
+				&lt;td class=&quot;{% if table.oddrow %}highlightableCell {% endif %}cellAutoAdjust removeableGenre&quot;&gt;
+			{% else %}
+				&lt;td class=&quot;{% if table.oddrow %}highlightableCell {% endif %}left cellAutoAdjust removeableGenre&quot;&gt;
+			{% endif %}
+				&lt;div class=&quot;options displayNone&quot;&gt;&lt;/div&gt;
+				{{genre.name}}
+				&lt;/td&gt;
+			{% if table.endrow %}
+			&lt;/tr&gt;
+			{% endif %}
+		{% endtable %}
+	&lt;/table&gt;
+	&quot;&quot;&quot;
+	bits=token.contents.split()
+	cellvar=bits[1]
+	sequence=parser.compile_filter(bits[2])
+	cols=int(bits[3])
+	cellnodes=parser.parse((&#x27;endtable&#x27;,))
+	parser.delete_first_token()
+	return TableNode(cellvar,sequence,cols,cellnodes)</pre>

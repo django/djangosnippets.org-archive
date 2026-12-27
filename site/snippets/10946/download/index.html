@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10946</title>
+<pre># models.py
+from django.db import models
+
+class Project(models.Model):
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    company_name = models.CharField(max_length=200)
+    website = models.URLField()
+    date_posted = models.DateField(auto_now_add=True)
+
+# forms.py
+from django import forms
+
+class ScraperForm(forms.Form):
+    keywords = forms.CharField(label=&#x27;Keywords&#x27;, max_length=200)
+    websites = forms.CharField(label=&#x27;Websites&#x27;, max_length=200)
+
+# views.py
+from django.shortcuts import render
+from .models import Project
+from .forms import ScraperForm
+import requests
+from bs4 import BeautifulSoup
+from django.utils import timezone
+
+def scrape_projects(request):
+    if request.method == &#x27;POST&#x27;:
+        form = ScraperForm(request.POST)
+        if form.is_valid():
+            keywords = form.cleaned_data[&#x27;keywords&#x27;].split()
+            websites = form.cleaned_data[&#x27;websites&#x27;].split()
+            for website in websites:
+                url = website.strip()
+                response = requests.get(url)
+                soup = BeautifulSoup(response.content, &#x27;html.parser&#x27;)
+                for keyword in keywords:
+                    projects = soup.find_all(string=lambda text: text and keyword.lower() in text.lower())
+                    for project in projects:
+                        # Extract project information
+                        title = project.find(&#x27;h2&#x27;).text.strip()
+                        description = project.find(&#x27;p&#x27;).text.strip()
+                        company_name = project.find(&#x27;span&#x27;, class_=&#x27;company-name&#x27;).text.strip()
+                        website = url
+                        date_posted = timezone.now()
+                        # Save project to database
+                        project_obj = Project(title=title, description=description, company_name=company_name, website=website, date_posted=date_posted)
+                        project_obj.save()
+            projects = Project.objects.all()
+            return render(request, &#x27;projects.html&#x27;, {&#x27;projects&#x27;: projects})
+    else:
+        form = ScraperForm()
+    return render(request, &#x27;index.html&#x27;, {&#x27;form&#x27;: form})</pre>

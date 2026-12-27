@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2261</title>
+<pre>from django.contrib.admin.filterspecs import FilterSpec
+from django.contrib.admin.filterspecs import RelatedFilterSpec
+
+
+class FKFilterSpec(RelatedFilterSpec):
+    def __init__(self, f, request, params, model, model_admin):
+        filter_by_key = f.name+&#x27;_fk_filter_by&#x27;
+        filter_by_val = getattr(model_admin, filter_by_key, None)
+        if filter_by_val != None:
+            self.fk_filter_on = True
+            # we call FilterSpec constructor, not RelatedFilterSpec
+            # constructor; RelatedFilterSpec constructor will try to          
+            # get all the pk values on the related models, which we
+            # won&#x27;t need.
+            FilterSpec.__init__(self, f, request, params, model, model_admin)
+            filter_name_key = f.name+&#x27;_fk_filter_name&#x27;
+            filter_name_val = getattr(model_admin, filter_name_key, None)
+            if filter_name_val == None:
+                self.lookup_title = f.verbose_name
+            else:
+                self.lookup_title = f.verbose_name+&#x27; &#x27;+filter_name_val
+            self.lookup_kwarg = f.name+&#x27;__&#x27;+filter_by_val+&#x27;__exact&#x27;
+            self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+            values_list = f.rel.to.objects.values_list(filter_by_val, flat=True).distinct()
+            self.lookup_choices = list(values_list)
+        else:
+            RelatedFilterSpec.__init__(self, f, request, params, model, model_admin)
+            self.fk_filter_on = False
+            filter_related_key = f.name+&#x27;_fk_filter_related_only&#x27;
+            filter_related_val = getattr(model_admin, filter_related_key, False)
+            filter_nf_key = f.name+&#x27;_fk_filter_name_field&#x27;
+            filter_nf_val = getattr(model_admin, filter_nf_key, &#x27;pk&#x27;)
+            if filter_related_val:
+                values_list = model_admin.queryset(request).distinct().values_list(f.name+&#x27;__pk&#x27;,f.name+&#x27;__&#x27;+filter_nf_val).order_by(f.name+&#x27;__&#x27;+filter_nf_val).distinct()
+                self.lookup_choices = list(values_list)
+
+
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val is None,
+               &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg]),
+               &#x27;display&#x27;: _(&#x27;All&#x27;)}
+        if self.fk_filter_on:
+            for val in self.lookup_choices:
+                yield {&#x27;selected&#x27;: smart_unicode(val) == self.lookup_val,
+                       &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: val}),
+                       &#x27;display&#x27;: val}
+        else:
+            for pk_val,val in self.lookup_choices:
+                yield {&#x27;selected&#x27;: self.lookup_val == smart_unicode(pk_val),
+                       &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: pk_val}),
+                       &#x27;display&#x27;: val}
+
+FilterSpec.filter_specs.insert(0, (lambda f: bool(f.rel), FKFilterSpec))</pre>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1169</title>
+<pre>from django.db.models import CharField, TextField
+from django.utils.html import linebreaks
+
+MARKUP_CHOICES = (
+	(&#x27;html&#x27;, &#x27;Plain HMTL&#x27;),
+	(&#x27;plain&#x27;, &#x27;Plain Text&#x27;),
+)
+
+try:
+	from markdown import markdown
+	MARKUP_CHOICES += ((&#x27;markdown&#x27;, &#x27;Markdown&#x27;),)
+except ImportError:
+	pass
+
+try:
+	from textile import textile
+	MAKRUP_CHOICES += ((&#x27;textile&#x27;, &#x27;Textile&#x27;),)
+except ImportError:
+	pass
+
+class MarkupTextField(TextField):
+	&quot;&quot;&quot;
+	A TextField taht automatically implements DB-cached makup translation.
+	
+	Supports: Markdown, Plain HTML, Plain Text, and Textile.
+	&quot;&quot;&quot;
+	def __init__(self, *args, **kwargs):
+		super(MarkupTextField, self).__init__(*args, **kwargs)
+	
+	def contribute_to_class(self, cls, name):
+		self._html_field = &quot;%s_html&quot; % name
+		self._markup_choices = &quot;%s_markup_choices&quot; % name
+		TextField(editable=False, blank=True, null=True).contribute_to_class(cls, self._html_field)
+		CharField(choices=MARKUP_CHOICES, max_length=10, blank=True, null=True).contribute_to_class(cls, self._markup_choices)
+		super(MarkupTextField, self).contribute_to_class(cls, name)
+	
+	def pre_save(self, model_instance, add):
+		value = getattr(model_instance, self.attname)
+		markup = getattr(model_instance, self._markup_choices)
+		if markup == &#x27;markdown&#x27;:
+			html = markdown(value)
+		elif markup == &#x27;plain&#x27;:
+			html = linebreaks(value, autoescape=True)
+		elif markup == &#x27;textile&#x27;:
+			html = textile(value)
+		else:
+			html = value
+		setattr(model_instance, self._html_field, html)
+		return value
+	
+	def __unicode__(self):
+		return self.attname</pre>

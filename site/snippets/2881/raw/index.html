@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2881</title>
+<pre>from optparse import make_option
+import os
+from django.core.management import BaseCommand
+import configobj
+from django.db.models import get_app, get_model
+
+class Command(BaseCommand):
+    &quot;&quot;&quot;
+    Creates django models from config files
+    &quot;&quot;&quot;
+    help = &quot;&quot;&quot;[-a appname ]&lt;config filename&gt;
+
+Create models based on a config file.
+The format is:
+[&lt;applabel&gt;.&lt;model&gt;]
+[[fields]]
+field1 = value
+field2 = value
+[[children]]
+[[[&lt;applabel&gt;.&lt;model&gt;]]]
+fk_field = &lt;fieldname&gt;
+[[[[fields]]]]
+field1 = value
+field2 = value
+&quot;&quot;&quot;
+    option_list = BaseCommand.option_list + (
+        make_option(&#x27;-a&#x27;, &#x27;--app&#x27;,
+                    action=&#x27;store&#x27;,
+                    dest=&#x27;app&#x27;,
+                    default = &#x27;&lt;default app label&gt;&#x27;,
+                    help=&#x27;application to get the config file from&#x27;),
+        )
+
+    def get_config(self, app_label, config_filename):
+        if not config_filename.endswith(&#x27;.cfg&#x27;):
+            config_filename += &#x27;.cfg&#x27;
+        app_module = get_app(app_label)
+        if hasattr(app_module, &#x27;__path__&#x27;):
+            app_path = app_module.__path__
+        else:
+            app_path = app_module.__file__
+        filename = os.path.join(os.path.dirname(app_path),
+                                &#x27;config&#x27;,
+                                config_filename)
+        return configobj.ConfigObj(filename)
+
+    def create_object(self, model, cfg, parent=None):
+        app_label, modelname = model.split(&#x27;.&#x27;)
+        ModelClass = get_model(app_label, modelname)
+        kwargs = {}
+        if parent is not None:
+            kwargs[cfg[&#x27;fk_field&#x27;]] = parent
+        kwargs.update(cfg[&#x27;fields&#x27;])
+        obj, new = ModelClass.objects.get_or_create(**kwargs)
+        if not new:
+            self.stdout.write(&#x27;%s object with fields %s already exists: id %d&#x27; % (
+                model, str(cfg[&#x27;fields&#x27;]), obj.pk))
+        return obj
+
+    def handle(self, *args, **options):
+        if not args:
+            print &quot;The config file is required&quot;
+            return
+        config = self.get_config(options[&#x27;app&#x27;], args[0])
+        for model, cfg in config.items():
+            obj = self.create_object(model, cfg)
+            for childmodel, ccfg in cfg[&#x27;children&#x27;].items():
+                child = self.create_object(childmodel, ccfg, parent=obj)
+</pre>

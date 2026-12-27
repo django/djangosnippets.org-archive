@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2288</title>
+<pre>&#x27;&#x27;&#x27;
+Semi-Portable recaptcha integration with django forms
+Contact: Filip Sobalski &lt;pinkeen@gmail.com&gt;
+
+- Add two variables to your app settings, **RECAPTCHA_PUBKEY** and **RECAPTCHA_PRIVKEY**
+- Derive forms you want to have a captcha from the provided ReCaptchaForm class (how to get it working with ModelForm? any ideas?)
+- * If you override the form&#x27;s clean method make sure you firstly call the ReCaptchaForm&#x27;s clean method *
+- In your view, upon receiving the form data initialize the form object like this:
+form = YouCaptchaFormClass(remoteip=request.META[&#x27;REMOTE_ADDR&#x27;], data=request.POST) (or request.GET of course) - this is because reCaptcha needs the user&#x27;s remote ip.
+&#x27;&#x27;&#x27;
+
+from django import forms
+from django.utils.safestring import mark_safe
+
+import settings
+
+
+import urllib
+import urllib2
+
+
+class DummyWidget(forms.Widget):
+	is_hidden = True
+
+	def render(self, name, value, attrs=None):
+		return &#x27;&#x27;
+		
+class DummyField(forms.Field):
+	
+	widget = DummyWidget
+	
+	def clean(self, value):
+		return value
+
+
+class ReCaptchaWidget(forms.TextInput):
+	
+	def get_recaptcha_widget_html(self, field_name):
+                &#x27;&#x27;&#x27; Template for this probably would be an overkill &#x27;&#x27;&#x27;
+		widget = u&#x27;&#x27;
+		widget += u&#x27;&lt;div class=&quot;recaptcha_box&quot; id=&quot;fdiv_%s&quot;&gt;&lt;/div&gt;&#x27; % field_name
+		widget += u&#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;http://www.google.com/recaptcha/api/js/recaptcha_ajax.js&quot;&gt;&lt;/script&gt;&#x27;
+		widget += u&#x27;&lt;script type=&quot;text/javascript&quot;&gt;&#x27;
+		widget += u&#x27;Recaptcha.create(&quot;%s&quot;, &quot;fdiv_%s&quot;, {theme: &quot;white&quot;, callback: Recaptcha.focus_response_field});&#x27; % (settings.RECAPTCHA_PUBKEY, field_name)
+		widget += u&#x27;&lt;/script&gt;&#x27;
+		
+		return widget
+		
+		
+	
+	def render(self, name, value, attrs=None):
+		return mark_safe(self.get_recaptcha_widget_html(name))
+		
+class ReCaptchaResponseField(forms.Field):
+	
+	widget = ReCaptchaWidget
+		
+class ReCaptchaForm(forms.Form):
+	recaptcha_response_field = ReCaptchaResponseField(label=&#x27;Prove you are human&#x27;)
+	recaptcha_challenge_field = DummyField()
+	
+	def __init__(self, remoteip=None, *args, **kwargs):
+		super(ReCaptchaForm, self).__init__(*args, **kwargs)
+		self.remoteip = remoteip
+                &#x27;&#x27;&#x27; This is a trick that makes the captcha the last field &#x27;&#x27;&#x27;
+		response_field = self.fields.pop(&#x27;recaptcha_response_field&#x27;)
+		self.fields.insert(len(self.fields), &#x27;recaptcha_response_field&#x27;, response_field)
+		
+		
+	
+	def clean(self):
+		cleaned_data = self.cleaned_data
+		
+		challenge = cleaned_data.get(&#x27;recaptcha_challenge_field&#x27;)
+		response = cleaned_data.get(&#x27;recaptcha_response_field&#x27;)
+
+		if challenge and response:
+			result = self.verify_captcha(challenge, response)
+			
+			if not result:
+				self._errors[&#x27;recaptcha_response_field&#x27;] = self.error_class([u&#x27;Incorrect answer, try again.&#x27;])
+				del cleaned_data[&#x27;recaptcha_response_field&#x27;]
+			
+		return cleaned_data
+		
+	def verify_captcha(self, challenge, response):
+		url = &#x27;http://www.google.com/recaptcha/api/verify&#x27;
+
+		values = {
+			&#x27;privatekey&#x27;: settings.RECAPTCHA_PRIVKEY, 
+			&#x27;remoteip&#x27; : self.remoteip, 
+			&#x27;challenge&#x27; : challenge, 
+			&#x27;response&#x27; : response
+		}
+
+		vrequest = urllib2.Request(url, urllib.urlencode(values))
+		vresponse = urllib2.urlopen(vrequest)
+		result = vresponse.read().split(&#x27;\n&#x27;)
+		
+		if result[0] == &#x27;true&#x27;:
+			return True
+			
+		return False
+		
+		
+</pre>

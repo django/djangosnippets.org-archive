@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1495</title>
+<pre>from django.db import models
+from django.utils.text import compress_string
+from django.db.models.signals import post_init
+
+def uncompress_string(s):
+    &#x27;&#x27;&#x27;helper function to reverse django.utils.text.compress_string&#x27;&#x27;&#x27;
+    import cStringIO, gzip
+    try:
+        zbuf = cStringIO.StringIO(s)
+        zfile = gzip.GzipFile(fileobj=zbuf)
+        ret = zfile.read()
+        zfile.close()
+    except:
+        ret = s
+    return ret
+
+
+class CompressedTextField(models.TextField):
+    &#x27;&#x27;&#x27;transparently compress data before hitting the db and uncompress after fetching&#x27;&#x27;&#x27;
+
+    def get_db_prep_save(self, value):
+        if value is not None:
+            value = compress_string(value) 
+        return models.TextField.get_db_prep_save(self, value)
+ 
+    def _get_val_from_obj(self, obj):
+        if obj:
+            return uncompress_string(getattr(obj, self.attname))
+        else:
+            return self.get_default() 
+    
+    def post_init(self, instance=None, **kwargs):
+        value = self._get_val_from_obj(instance)
+        if value:
+            setattr(instance, self.attname, value)
+
+    def contribute_to_class(self, cls, name):
+        super(CompressedTextField, self).contribute_to_class(cls, name)
+        post_init.connect(self.post_init, sender=cls)
+    
+    def get_internal_type(self):
+        return &quot;TextField&quot;
+                
+    def db_type(self):
+        from django.conf import settings
+        db_types = {&#x27;mysql&#x27;:&#x27;longblob&#x27;,&#x27;sqlite3&#x27;:&#x27;blob&#x27;}
+        try:
+            return db_types[settings.DATABASE_ENGINE]
+        except KeyError:
+            raise Exception, &#x27;%s currently works only with: %s&#x27;%(self.__class__.__name__,&#x27;,&#x27;.join(db_types.keys()))</pre>

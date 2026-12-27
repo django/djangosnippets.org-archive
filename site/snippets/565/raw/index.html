@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 565</title>
+<pre>from django import newforms as forms
+from openid.consumer.discover import discover, DiscoveryFailure
+from openid.fetchers import HTTPFetchingError
+from openid.yadis import xri
+
+
+def identifierScheme(identifier):
+    &quot;&quot;&quot;Wrap openid.yadis.xri.identifierScheme to keep URI/URL consistent.&quot;&quot;&quot;
+    scheme = xri.identifierScheme(identifier)
+    if scheme == &#x27;XRI&#x27;:
+        return scheme
+    return &#x27;URL&#x27;
+
+
+class OpenIDField(forms.CharField):
+    &quot;&quot;&quot;Field to normalize and validate an OpenID.
+
+    Adds &#x27;http://&#x27; prefix to URLs that don&#x27;t have a scheme, appends trailing &#x27;/&#x27;
+    if no path is provided, strips URL fragments and follows HTTP redirects.
+
+    Strips &#x27;xri://&#x27; prefix from XRIs.
+
+    http://openid.net/specs/openid-authentication-2_0.html#normalization
+
+    &quot;&quot;&quot;
+    default_error_messages = {
+        &#x27;discovery&#x27;: u&quot;This %s doesn&#x27;t appear to be an OpenID.&quot;,
+        &#x27;invalid&#x27;: u&#x27;Enter a valid OpenID.&#x27;,
+        &#x27;invalid_link&#x27;: u&#x27;This URL appears to be a broken link.&#x27;,
+        &#x27;required&#x27;: u&#x27;Enter an OpenID.&#x27;
+    }
+
+    def __init__(self, max_length=255, *args, **kwargs):
+        super(OpenIDField, self).__init__(max_length, *args, **kwargs)
+
+    def clean(self, value):
+        value = super(OpenIDField, self).clean(value)
+
+        if value in forms.fields.EMPTY_VALUES:
+            return u&#x27;&#x27;
+
+        scheme = identifierScheme(value)
+
+        if scheme == &#x27;XRI&#x27; and value.startswith(&#x27;xri://&#x27;):
+            value = value[6:]
+
+        try:
+            claimed_id, endpoints = discover(value)
+        except DiscoveryFailure:
+            # resource not found
+            raise forms.ValidationError(self.error_messages[&#x27;invalid_link&#x27;])
+        except HTTPFetchingError:
+            # server not found or invalid URL
+            raise forms.ValidationError(self.error_messages[&#x27;invalid&#x27;])
+        else:
+            # valid URL/XRI with no OpenID endpoints
+            if not endpoints:
+                raise forms.ValidationError(
+                    self.error_messages[&#x27;discovery&#x27;] % scheme
+                )
+            self.endpoints = endpoints
+
+        return claimed_id
+
+    def widget_attrs(self, widget):
+        # CSS hook for http://openid.net/logos/
+        return {&#x27;class&#x27;: &#x27;openid&#x27;}
+
+</pre>

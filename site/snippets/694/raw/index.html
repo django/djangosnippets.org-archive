@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 694</title>
+<pre>import re
+
+CONTENT_TYPE_RE = re.compile(r&#x27;=&quot;application\/xhtml\+xml&#x27;)
+HTML_RE = re.compile(r&#x27;html&#x27;, re.I)
+
+class XhtmlMortifierMiddleware(object):
+    &quot;&quot;&quot;
+    This middleware converts responses set with the application/xhtml+xml
+    content-type to text/html if the user-agent does not accept XHTML responses.
+    Other kind of responses are being ignored.
+
+    Make sure the XhtmlMortifierMiddleware appears after the GZipMiddleware in
+    the MIDDLEWARE_CLASSES list in settings.py.
+    &quot;&quot;&quot;
+
+    def _accepts_xhtml(self, request):
+        if &quot;/xhtml+xml&quot; in request.META.get(&quot;HTTP_ACCEPT&quot;, &quot;&quot;).lower():
+            return True
+        else:
+            return False
+
+    def process_response(self, request, response):
+        if not HTML_RE.search(response[&quot;Content-Type&quot;]) or \
+                response.has_header(&#x27;Location&#x27;):
+            return response
+        if self._accepts_xhtml(request) and not \
+                response[&quot;Content-Type&quot;].split(&quot;;&quot;)[0] == &quot;text/html&quot;:
+            response[&quot;Content-Type&quot;] = &quot;application/xhtml+xml; charset=utf-8&quot;
+        else:
+            response[&quot;Content-Type&quot;] = &quot;text/html; charset=utf-8&quot;
+            response.content = CONTENT_TYPE_RE.sub(&#x27;=&quot;text/html&#x27;, \
+                response.content, 1)
+            response[&#x27;Content-Length&#x27;] = str(int(response[&#x27;Content-Length&#x27;]) - 12)
+        return response
+</pre>

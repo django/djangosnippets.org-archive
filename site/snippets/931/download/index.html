@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 931</title>
+<pre>from django import template
+from django.utils import simplejson
+import urllib
+
+register = template.Library()
+
+class PledgieParserNode(template.Node):
+    def __init__(self, var_name, pledgie_id=None, pledgie_id_var_name=None):
+        self.pledgie_id = pledgie_id
+        self.pledgie_id_var_name = pledgie_id_var_name
+        self.var_name = var_name
+
+    def render(self, context):
+        if self.pledgie_id_var_name:
+            try:
+                url = &quot;http://pledgie.com/campaigns/%d.json&quot; % context[self.pledgie_id_var_name]
+            except KeyError:
+                raise template.TemplateSyntaxError, &quot;the variable \&quot;%s\&quot; can&#x27;t be found in the context&quot; % self.pledgie_id_var_name
+        else:
+            url = &quot;http://pledgie.com/campaigns/%d.json&quot; % self.pledgie_id
+        
+        data = urllib.urlopen(url).read()
+        
+        context[self.var_name] = simplejson.loads(data)
+        
+        return &#x27;&#x27;
+
+import re
+
+@register.tag(name=&quot;get_pledgie_campaign_details&quot;)
+def get_pledgie_campaign_details(parser, token):
+    # This version uses a regular expression to parse tag contents.
+    try:
+        # Splitting by None == splitting by spaces.
+        tag_name, arg = token.contents.split(None, 1)
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires arguments&quot; % token.contents.split()[0]
+    
+    m = re.search(r&#x27;(.*?) as (\w+)&#x27;, arg)
+    if not m:
+        raise template.TemplateSyntaxError, &quot;%r tag had invalid arguments&quot; % tag_name
+    pledgie_id, var_name = m.groups()
+    
+    if pledgie_id[0] == pledgie_id[-1] and pledgie_id[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+        try:
+            pledgie_id = int(pledgie_id[1:-1])
+        except ValueError:
+            raise template.TemplateSyntaxError, &quot;the pledgie id should be an integer...&quot; 
+        
+        return PledgieParserNode(var_name, pledgie_id=pledgie_id)
+    else:
+        return PledgieParserNode(var_name, pledgie_id_var_name=pledgie_id)
+
+
+# this also uses snippet http://www.djangosnippets.org/snippets/852/ !!
+
+&quot;&quot;&quot;
+{% load cache %}
+{% load rss %}
+{% load pledgie %}
+
+{% cache 300 pledgie_cache %}
+	{% get_pledgie_campaign_details &quot;1174&quot; as pledgie %}
+	{{ pledgie.amount_raised }}{{ pledgie.currency }} {% if pledgie.goal %}({{ pledgie.percent_towards_goal }}%) of {{ pledgie.goal }}{{ pledgie.currency }}{% endif %} raised for {{ pledgie.title }}
+
+	{% get_rss &quot;http://pledgie.com/campaigns/1174/donations_feed.xml&quot; as pledgie_rss %}
+	&lt;h1&gt;Latest 10 donators&lt;/h1&gt;
+	&lt;ul&gt;
+		{% for entry in pledgie_rss.entries|slice:&quot;:10&quot; %}
+		&lt;li&gt;{{ entry.title }}&lt;/li&gt;
+		{% endfor %}
+	&lt;/ul&gt;
+{% endcache %}
+&quot;&quot;&quot;</pre>

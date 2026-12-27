@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10474</title>
+<pre>#
+# models.py
+#
+
+from django.db import connection, models
+ 
+ 
+class PrefetchIDMixin(object):
+    def prefetch_id(self):
+        # &lt;https://djangosnippets.org/snippets/2731/&gt;
+        cursor = connection.cursor()
+        cursor.execute(
+            &quot;SELECT nextval(&#x27;{0}_{1}_{2}_seq&#x27;::regclass)&quot;.format(
+                self._meta.app_label.lower(),
+                self._meta.object_name.lower(),
+                self._meta.pk.name,
+            )
+        )
+        row = cursor.fetchone()
+        cursor.close()
+        self.pk = row[0]
+ 
+ 
+class Master(PrefetchIDMixin, models.Model):
+    name = models.CharField(max_length=20)
+    main_thing = models.OneToOneField(&#x27;Detail&#x27;, related_name=&#x27;main_thing_of&#x27;)
+ 
+ 
+class Detail(models.Model):
+    name = models.CharField(max_length=20)
+    master = models.ForeignKey(&#x27;Master&#x27;)
+    def __unicode__(self): return self.name
+
+
+#
+# tests.py
+#
+
+from django.test import TestCase
+from django.db import transaction
+from .models import Master, Detail
+ 
+ 
+class CircularReference(TestCase):
+    def test_adding_with_circular_reference(self):
+        # Postgres will defer validation of foreign key constraints 
+        # until the end of the transaction
+        with transaction.atomic():
+            m = Master(name=&#x27;Zardoz&#x27;)
+ 
+            # NOT NULL constraints can&#x27;t be defered in postgres, so
+            # foreign key fields need to be populated beforehand
+            # &lt;http://postgresql.nabble.com/DEFERRABLE-NOT-NULL-constraint-tp5743655p5743779.html&gt;
+            m.prefetch_id()
+            Detail.objects.create(master=m, name=&#x27;gun&#x27;)
+            m.main_thing = Detail.objects.create(master=m, name=&#x27;Zed&#x27;)
+ 
+            m.save()
+        
+        m = Master.objects.get()
+        self.assertQuerysetEqual(
+            m.detail_set.order_by(&#x27;name&#x27;).all(),
+            [&#x27;&lt;Detail: gun&gt;&#x27;, &#x27;&lt;Detail: Zed&gt;&#x27;])
+        self.assertEqual(m.main_thing, Detail.objects.get(name=&#x27;Zed&#x27;))
+</pre>

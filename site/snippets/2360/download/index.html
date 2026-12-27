@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2360</title>
+<pre>&quot;&quot;&quot;
+Django 1.2 template tag that supports {% elif %} branches.
+
+Usage:
+
+    {% if user.nick == &quot;guest&quot; %}
+      Hello guest!
+    {% elif user.nick == &quot;admin&quot; or user.is_admin %}
+      Hello admin!
+    {% elif user %}
+      You are registered user
+    {% else %}
+      Login to site
+    {% endif %}
+
+Use it without any change in the django template!
+
+Register new template tag:
+
+ # in Django:
+     from django.template import Library
+     register = Library()
+     do_if = register.tag(&quot;if&quot;, do_if)
+
+ # in Google App Engine:
+     from google.appengine.ext.webapp.template import create_template_register
+     register = create_template_register()
+     register.tag(&quot;if&quot;, do_if)
+
+@author: Anton Danilchenko (http://gaeframework.com)
+&quot;&quot;&quot;
+
+from django.template import Library
+from django.template import Node, VariableDoesNotExist
+from django.template.defaulttags import TemplateIfParser
+
+register = Library()
+
+
+class IfBranch(object):
+    def __init__(self, var, node_list):
+        self.var = var
+        self.node_list = node_list
+
+
+class IfNode(Node):
+    def __init__(self, branches):
+        self.branches = branches
+
+    def __repr__(self):
+        return &quot;&lt;If node&gt;&quot;
+
+    def __iter__(self):
+        for n in self.branches:
+            for node in n:
+                yield node
+
+    def render(self, context):
+        for n in self.branches:
+            var = n.var
+            if var != True:
+                try:
+                    var = var.eval(context)
+                except VariableDoesNotExist:
+                    var = None
+            if var:
+                return n.node_list.render(context)
+                break
+        return &quot;&quot;
+
+
+def do_if(parser, token):
+    class Enders(list):
+        def __contains__(self, val):
+            return val.startswith(&#x27;elif&#x27;) or val in (&#x27;else&#x27;, &#x27;endif&#x27;)
+    
+    enders = Enders()
+    branches = []
+    
+    while True:
+        contents = token.split_contents()
+        bits = contents[1:]
+        if contents[0] in (&quot;if&quot;, &quot;elif&quot;):
+            var = TemplateIfParser(parser, bits).parse()
+            nodelist = parser.parse(enders)
+            next_token = parser.next_token()
+            branches.append(IfBranch(var, nodelist))
+            token = next_token
+        elif token.contents == &#x27;else&#x27;:
+            nodelist = parser.parse((&#x27;endif&#x27;,))
+            parser.delete_first_token()
+            branches.append(IfBranch(True, nodelist))
+            break
+        elif token.contents == &#x27;endif&#x27;:
+            break
+
+    return IfNode(branches)
+</pre>

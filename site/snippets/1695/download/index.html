@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1695</title>
+<pre>from django import forms
+from django.db import models
+from django.utils.text import capfirst
+
+
+&quot;&quot;&quot;
+CharField based Tag field.
+&quot;&quot;&quot;
+
+
+
+class TagField(models.CharField):
+
+    __metaclass__ = models.SubfieldBase
+
+    def __init__(self, choices, separator=None, *args, **kwds):
+        self.separator = separator or &#x27;\t&#x27;
+        kwds[&#x27;choices&#x27;] = choices
+        kwds[&#x27;max_length&#x27;] = sum((len(c[0]) for c in choices)) + len(choices)
+        super(TagField, self).__init__(*args, **kwds)
+
+    def to_python(self, value):
+        if isinstance(value, unicode):
+            tags = value.split(self.separator)
+            return [{&#x27;title&#x27;:c[1], &#x27;slug&#x27;: c[0]} for c in self.choices if c[0] in tags]
+        return value
+
+    def get_db_prep_save(self, value):
+        data = []
+        slug_list = []
+        title_list = []
+        try:
+            slug_list = [v[&#x27;slug&#x27;] for v in value]
+        except TypeError:
+            title_list = value
+        for slug, title in self.choices:
+            if slug_list and slug in slug_list \
+                    or title in title_list:
+                data.append(slug)
+                continue
+        return self.separator.join(data)
+
+    def formfield(self, form_class=None, **kwargs):
+        defaults = {
+                &#x27;required&#x27;: not self.blank,
+                &#x27;label&#x27;: capfirst(self.verbose_name),
+                &#x27;help_text&#x27;: self.help_text
+            }
+        form_class = form_class or TagFormField
+        defaults[&#x27;choices&#x27;] = self.get_choices(include_blank=False)
+        defaults[&#x27;coerce&#x27;] = self.to_python
+        for k in kwargs.keys():
+            if k not in (&#x27;choices&#x27;, &#x27;label&#x27;, &#x27;help_text&#x27;, &#x27;error_messages&#x27;):
+                del kwargs[k]
+        defaults.update(kwargs)
+        return form_class(**defaults)
+
+
+class TagCheckboxSelect(forms.widgets.CheckboxSelectMultiple):
+    def __init__(self, *args, **kwds):
+        super(TagCheckboxSelect, self).__init__(*args, **kwds)
+
+    def render(self, name, value, attrs=None, choices=()):
+        data = []
+        if value:
+            data = [v[&#x27;slug&#x27;] for v in value]
+        return super(TagCheckboxSelect, self).render(name, data, attrs, choices)
+
+
+class TagFormField(forms.ChoiceField):
+
+    widget = TagCheckboxSelect
+    field = TagField
+
+    def __init__(self, *args, **kwds):
+        kwds.pop(&#x27;coerce&#x27;, None)
+        super(TagFormField, self).__init__(*args, **kwds)
+
+    def clean(self, value):
+        if not value:
+            raise forms.ValidationError(&#x27;Choose at least one tag&#x27;)
+        data = []
+        for choice in self.choices:
+            if choice[0] in value:
+                data.append(choice[1])
+                continue
+        return data
+</pre>

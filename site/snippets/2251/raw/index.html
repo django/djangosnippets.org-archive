@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2251</title>
+<pre>from django.db import models
+from django.utils import simplejson as json
+from django.conf import settings
+from datetime import datetime
+import time
+
+class JSONEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, datetime):
+            return obj.strftime(&#x27;%Y-%m-%d %H:%M:%S&#x27;)
+        elif isinstance(obj, datetime.date):
+            return obj.strftime(&#x27;%Y-%m-%d&#x27;)
+        elif isinstance(obj, datetime.time):
+            return obj.strftime(&#x27;%H:%M:%S&#x27;)
+        return json.JSONEncoder.default(self, obj)
+
+class JSONDecoder(json.JSONDecoder):
+    def decode(self, json_string):
+        json_data = json.loads(json_string)
+        for key in json_data.keys():
+            try:
+                json_data[key] = datetime.fromtimestamp(time.mktime(time.strptime(json_data[key], &quot;%Y-%m-%d %H:%M:%S&quot;)))
+            except TypeError:
+                # It&#x27;s not a datetime/time object
+                pass
+        return json_data
+
+class JSONField(models.TextField):
+    def _dumps(self, data):
+        return JSONEncoder().encode(data)
+
+    def _loads(self, str):
+        return JSONDecoder().decode(str)
+
+    def db_type(self):
+        return &#x27;text&#x27;
+
+    def pre_save(self, model_instance, add):
+        value = getattr(model_instance, self.attname, None)
+        return self._dumps(value)
+
+    def contribute_to_class(self, cls, name):
+        self.class_name = cls
+        super(JSONField, self).contribute_to_class(cls, name)
+        models.signals.post_init.connect(self.post_init)
+
+        def get_json(model_instance):
+            return self._dumps(getattr(model_instance, self.attname, None))
+        setattr(cls, &#x27;get_%s_json&#x27; % self.name, get_json)
+
+        def set_json(model_instance, json):
+            return setattr(model_instance, self.attname, self._loads(json))
+        setattr(cls, &#x27;set_%s_json&#x27; % self.name, set_json)
+
+    def post_init(self, **kwargs):
+        if &#x27;sender&#x27; in kwargs and &#x27;instance&#x27; in kwargs:
+            if kwargs[&#x27;sender&#x27;] == self.class_name and hasattr(kwargs[&#x27;instance&#x27;], self.attname):
+                value = self.value_from_object(kwargs[&#x27;instance&#x27;])
+                if (value):
+                    setattr(kwargs[&#x27;instance&#x27;], self.attname, self._loads(value))
+                else:
+                    setattr(kwargs[&#x27;instance&#x27;], self.attname, None)
+
+class SampleModel(models.Model):
+    first_name = models.CharField(max_length=50)
+    last_name = models.CharField(max_length=50)
+    data = JSONField(null=True, blank=True)
+
+data = {&#x27;pets&#x27;: None, &#x27;children&#x27;: [&#x27;Benjamin&#x27;, &#x27;Clare&#x27;, &#x27;Joshua&#x27;], &#x27;some_date&#x27;: datetime(2010, 02, 01)}
+# Test decode / encode
+decode = JSONEncoder().encode(data)
+encode = JSONDecoder().decode(decode)
+
+# Save model
+sample = SampleModel(first_name=&#x27;Patrick&#x27;, last_name=&#x27;Altman&#x27;)
+sample.data = data
+sample.save()</pre>

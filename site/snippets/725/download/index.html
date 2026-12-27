@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 725</title>
+<pre>from django.http import HttpResponseForbidden
+from django.contrib.auth.models import User
+
+# SETUP THE VARS! all comma sep lists
+# some vars you should override
+allow_ips = &#x27;192.168.1.%&#x27; # ipaddr list, % is wildcard
+allow_users = &#x27;admin&#x27; # by username or id num
+deny_ips = &#x27;%.%.%.%&#x27;
+deny_users = &#x27;AnonymousUser&#x27;
+order = &#x27;allow,deny&#x27; # either &#x27;allow,deny&#x27; &#x27;deny,allow&#x27; or any ONE of the choices
+# a var you could override
+forbid = HttpResponseForbidden(&quot;&quot;&quot;
+    &lt;html&gt;
+    &lt;head&gt;
+        &lt;title&gt;403 Forbidden&lt;/title&gt;
+    &lt;/head&gt;
+    &lt;body&gt;
+        &lt;h1&gt;403 Forbidden&lt;/h1&gt;
+        &lt;p&gt;This resource is unavailable at this time from this computer.&lt;/p&gt;
+    &lt;/body&gt;
+    &lt;/html&gt;&quot;&quot;&quot;)
+    
+splits = lambda x: x.replace(&#x27; &#x27;,&#x27;&#x27;).split(&#x27;,&#x27;)
+vsplits = lambda x: x.replace(&#x27;%&#x27;,&#x27;&#x27;).split(&#x27;.&#x27;)
+
+def getIP(req):
+    ip = req.META[&#x27;REMOTE_ADDR&#x27;]
+    # forwarded proxy fix for webfaction
+    if (not ip or ip == &#x27;127.0.0.1&#x27;) and req.META.has_key(&#x27;HTTP_X_FORWARDED_FOR&#x27;):
+        ip = req.META[&#x27;HTTP_X_FORWARDED_FOR&#x27;]
+    return ip 
+
+def cmpIP(x,y): 
+    # Returns boolean whether or not the ip matterns match, % is a wildcard  
+    print x,y 
+    x = vsplits(x); y = vsplits(y)
+    for i in range(4): 
+        if x[i] and y[i] and x[i] != y[i]:
+            return False
+    return True
+    
+def cmpU(x,y):
+    # Do a similar cmp on users
+    if x == &#x27;%&#x27;: return True
+    u = &#x27;AnonymousUser&#x27;
+    try: u = User.objects.get(pk=int(x))
+    except: 
+        try: u = User.objects.get(username=x)
+        except: pass
+    return u == str(y)
+    
+def action(xset,yval,mode=&#x27;ip&#x27;):
+    # Determine action on a user set and ip set
+    print xset,yval,mode
+    if mode == &#x27;user&#x27;:
+        for x in xset:
+            if x and cmpU(x,yval):
+                return True
+    elif mode == &#x27;ip&#x27;:                
+        for x in xset:
+            if x and cmpIP(x,yval):
+                return True
+    return False
+    
+class BanWare(object):
+    def process_request(self, request):    
+        # gather some info
+        user = None
+        if hasattr(request, &#x27;user&#x27;):
+            user = request.user
+        elif request.session.has_key(&#x27;_auth_user_id&#x27;):
+            user = request.session[&#x27;_auth_user_id&#x27;]                 
+        ip = getIP(request)
+
+        allow = lambda:  action(splits(allow_users), user, mode=&#x27;user&#x27;) or \
+             action(splits(allow_ips), ip)
+        deny = lambda: action(splits(deny_users), user, mode=&#x27;user&#x27;) or \
+            action(splits(deny_ips), ip)
+
+        # depending on order, 1 if request is allowed, 0 if its denied
+        ra = None
+        opts = filter(None,splits(order)[:2])
+        print opts
+        print allow(),deny()
+        if opts:
+            for opt in opts:
+                if opt==&#x27;allow&#x27; and allow():
+                    ra = 1
+                elif opt==&#x27;deny&#x27; and deny():
+                    ra = 0
+        else:
+            if allow(): ra = 1
+            elif deny(): ra = 0
+        if not ra:
+            # delete sessions when denied
+            for k in request.session.keys():
+                del request.session[k]
+            return forbid
+</pre>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2636</title>
+<pre>&#x27;&#x27;&#x27;
+Created on Dec 28, 2011
+
+@author: givity
+
+The manage.py reboot function deletes all database data 
+recreates tables via syncdb (populating with fixtures)
+&#x27;&#x27;&#x27;
+
+import os
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
+# http://stackoverflow.com/questions/1007481/how-do-i-replace-whitespaces-with-underscore-and-vice-versa
+from django.template.defaultfilters import slugify
+
+# https://docs.djangoproject.com/en/dev/topics/auth/
+from django.contrib.auth.models import User
+
+class Command(BaseCommand):
+        
+    help = &#x27;Deletes all data across all apps listed in settings.INSTALLED_APPS, then recreates the database via syncdb (with population from fixtures)&#x27;
+
+    def handle(self, *args, **options):
+        self.stdout.write(&#x27;beginning reboot...\n&#x27;)
+        
+        # reset the db
+        try:
+            
+            # use the DATABASES.default.user as the user/pass for recreated superuser, etc.
+            if &#x27;default&#x27; in settings.DATABASES:
+                username = settings.DATABASES[&#x27;default&#x27;][&#x27;USER&#x27;]
+                self.stdout.write(&#x27;username found in settings.DATABASES: %s\n&#x27; % username)
+            elif hasattr(settings, &#x27;PROJECT_NAME&#x27;):
+                username = slugify(settings.PROJECT_NAME)
+                self.stdout.write(&#x27;username found in settings.PROJECT_NAME: %s\n&#x27; % username)
+            else:
+                username = &#x27;root&#x27;
+                self.stdout.write(&#x27;username not found in settings via (DATABASES[default] or PROJECT_NAME), reverting to: %s\n&#x27; % username)
+            
+            # we need a domain name for setting up a root email
+            if hasattr(settings, &#x27;PROJECT_DOMAIN&#x27;):
+                domain = settings.PROJECT_DOMAIN
+                self.stdout.write(&#x27;domain found in settings.PROJECT_DOMAIN: %s\n&#x27; % domain)
+            else:
+                domain = &#x27;example.com&#x27;
+                self.stdout.write(&#x27;domain not found in settings via (PROJECT_DOMAIN), reverting to: %s\n&#x27; % domain)
+            
+            
+            # dump db with django-extensions
+            self.stdout.write(&#x27;reset_db... &#x27;)
+            os.system(&#x27;python manage.py reset_db --router=default --noinput&#x27;)
+            self.stdout.write(&#x27;done!\n&#x27;)
+            
+            # TODO: do something with the apps?
+            for app in settings.INSTALLED_APPS:
+                # split the actual app name from a package.class.app syntax
+                
+                if &#x27;.&#x27; in app:
+                    app = app.rsplit(&#x27;.&#x27;)[-1]
+                else:
+                    pass # app does not need to stripped out of package.app.syntax
+            
+            # sync data and use fixtures to pop db with presets
+            os.system(&#x27;python manage.py syncdb --noinput --verbosity 0&#x27;)
+            
+            # create the super user
+            os.system(&#x27;python manage.py createsuperuser --username=%s --email=%s@%s --noinput&#x27; % (username, username, domain))
+            
+            # set the password
+            user = User.objects.get(username=username)
+            user.set_password(username)
+            user.save()
+            self.stdout.write(&#x27;setting superuser username:password [%s:%s]... done!\n&#x27; % (username, username))
+            
+            # create the super user
+            os.system(&#x27;python manage.py loaddata user_profile.json&#x27;)
+            
+            
+            # run the server!
+            os.system(&#x27;python manage.py runserver&#x27;)
+            
+        except:
+            raise CommandError(&#x27;process terminated.&#x27;)
+
+        
+        
+        
+</pre>

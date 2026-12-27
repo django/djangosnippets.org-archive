@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10559</title>
+<pre>&quot;&quot;&quot;
+&gt;&gt;&gt; from blog.models import Gallery
+&gt;&gt;&gt; 
+&gt;&gt;&gt; Gallery.objects.all()[0].file_type()
+&#x27;&lt;img height=&quot;40&quot; width=&quot;60&quot; src=&quot;gallery/2016/03/17/dhclient.png&quot;/&gt;&#x27;
+&gt;&gt;&gt; 
+&gt;&gt;&gt; Gallery.objects.all()[0].field_uploaded.url
+&#x27;gallery/2016/03/17/dhclient.png&#x27;
+&gt;&gt;&gt; 
+&gt;&gt;&gt; Gallery.objects.all()[0].get_absolute_url()
+&#x27;&lt;a href=&quot;http://127.0.0.1:8000/gallery/2016/03/17/dhclient.png&quot; target=&quot;_blank&quot;&gt;http://127.0.0.1:8000/gallery/2016/03/17/dhclient.png&lt;/a&gt;&#x27;
+&gt;&gt;&gt; 
+&gt;&gt;&gt;
+&quot;&quot;&quot;
+
+### ==================
+### models.py
+### ==================
+
+from django.db import models
+
+class Gallery(models.Model):
+    title = models.CharField(max_length=200, help_text=&quot;Type title of file or image&quot;)
+    created = models.DateTimeField(auto_now_add=True)
+    modified = models.DateTimeField(auto_now=True)
+    
+    TIPE = (
+                (&#x27;image&#x27;,&#x27;Image&#x27;),
+                (&#x27;file&#x27;,&#x27;File or Documents&#x27;)
+            )
+
+    type_for_file = models.CharField(max_length=200, choices=TIPE, default=&#x27;image&#x27;, help_text=&quot;Please Choice only One Field, Image or Files&quot;)
+    field_uploaded = models.FileField(upload_to=&#x27;gallery/%Y/%m/%d/&#x27;)
+
+    IMAGES = [&#x27;.jpg&#x27;, &#x27;.png&#x27;, &#x27;.jpeg&#x27;, &#x27;.gif&#x27;]
+
+    def file_type(self):
+        if self.type_for_file == &#x27;image&#x27;:
+            import os
+            fx = str(os.path.splitext(str(self.field_uploaded.url))[1])
+            if fx in self.IMAGES:
+                return (&#x27;&lt;img height=&quot;40&quot; width=&quot;60&quot; src=&quot;%s&quot;/&gt;&#x27; % self.field_uploaded.url)
+        elif self.type_for_file == &#x27;file&#x27;:
+            return &#x27;&lt;img height=&quot;40&quot; width=&quot;45&quot; src=&quot;/static/asset/icons/file-icon.png&quot;/&gt;&#x27;
+    file_type.short_description = &#x27;Type&#x27;
+    file_type.allow_tags = True
+
+    domain = &#x27;http://127.0.0.1:8000/&#x27;
+
+    def get_absolute_url(self):
+        return &#x27;&lt;a href=&quot;&#x27;+self.domain+self.field_uploaded.url+&#x27;&quot; target=&quot;_blank&quot;&gt;&#x27;+self.domain+self.field_uploaded.url+&#x27;&lt;/a&gt;&#x27;
+    get_absolute_url.short_description = &#x27;Absolute Url&#x27;
+    get_absolute_url.allow_tags = True
+
+    def save(self, *args, **kwargs):
+        super(Gallery, self).save(*args, **kwargs)
+        if not self.file_type():
+            raise Exception(&#x27;Could not uploaded- is the file type valid?&#x27;)
+
+    def __unicode__(self):
+        return self.title
+
+    class Meta:
+        verbose_name = &quot;Gallery Entry&quot;
+        verbose_name_plural = &quot;Gallery and Files&quot;
+        ordering = [&quot;-created&quot;]
+
+
+### ==================
+### admin.py
+### ==================
+
+from django.contrib import admin
+from . import models
+
+class GalleryAdmin(admin.ModelAdmin):
+    list_display = (&quot;file_type&quot;, &quot;title&quot;, &quot;get_absolute_url&quot;, &quot;created&quot;)
+    search_fields= [&#x27;title&#x27;]
+    list_filter = [&#x27;created&#x27;]
+    list_per_page = 5
+
+admin.site.register(models.Gallery, GalleryAdmin)</pre>

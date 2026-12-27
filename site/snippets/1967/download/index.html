@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1967</title>
+<pre>&quot;&quot;&quot;
+Views and functions for serving static files. These are only to be used
+during development, and SHOULD NOT be used in a production setting.
+
+file: static_fallback.py
+&quot;&quot;&quot;
+
+import mimetypes
+import os
+import posixpath
+import urllib
+import urllib2
+
+import django
+
+from django.conf import settings
+from django.http import Http404, HttpResponse
+
+def serve(request, path, document_root=None, show_indexes=False, cache=True,
+          fallback_server=None):
+    &quot;&quot;&quot;
+    Serve static files using Django&#x27;s static file function but if it returns a
+    404, then attempt to find the file on the fallback_server. Optionally and by
+    default, cache the file locally.
+    
+    To use, put a URL pattern such as::
+
+        (r&#x27;^(?P&lt;path&gt;.*)$&#x27;, &#x27;static_fallback.serve&#x27;, {&#x27;document_root&#x27; : &#x27;/path/to/my/files/&#x27;})
+
+    in your URLconf. You must provide the ``document_root`` param (required by 
+    Django). You may also set ``show_indexes`` to ``True`` if you&#x27;d like to 
+    serve a basic index of the directory. These parameters are passed through
+    directly to django.views.static.serve. You should see the doc_string there 
+    for details.
+    
+    Passing cache to True (default) copies the file locally.
+    
+    Be sure to set settings.FALLBACK_STATIC_URL to something like:
+    
+    FALLBACK_STATIC_URL = &#x27;http://myprodsite.com&#x27;
+    
+    Alternatively, you can also tell it the fallback server as a parameter
+    sent in the URLs.
+    
+    Author: Ed Menendez (ed@menendez.com)
+    Concept: Johnny Dobbins
+    &quot;&quot;&quot;
+    
+    # This was mostly copied from Django&#x27;s version. We need the filepath for 
+    # caching and it also serves as an optimization. If the file is not found
+    # then there&#x27;s no reason to go through the Django process.
+    try:
+        fallback_server = settings.FALLBACK_STATIC_URL
+    except AttributeError:
+        print u&quot;You&#x27;re using static_fallback.serve to serve static content &quot; + \
+               &quot;however settings.FALLBACK_STATIC_URL has not been set.&quot;
+    
+    # Save this for later to pass to Django.
+    original_path = path
+    
+    path = posixpath.normpath(urllib.unquote(path))
+    path = path.lstrip(&#x27;/&#x27;)
+    newpath = &#x27;&#x27;
+    for part in path.split(&#x27;/&#x27;):
+        if not part:
+            # Strip empty path components.
+            continue
+        drive, part = os.path.splitdrive(part)
+        head, part = os.path.split(part)
+        if part in (os.curdir, os.pardir):
+            # Strip &#x27;.&#x27; and &#x27;..&#x27; in path.
+            continue
+        newpath = os.path.join(newpath, part).replace(&#x27;\\&#x27;, &#x27;/&#x27;)
+    if newpath and path != newpath:
+        return HttpResponseRedirect(newpath)                    # RETURN
+    fullpath = os.path.join(document_root, newpath)
+    # End of the &quot;mostly from Django&quot; section.
+
+    try:
+        # Don&#x27;t bother trying the Django function if the file isn&#x27;t there.
+        if not os.path.isdir(fullpath) and not os.path.exists(fullpath):
+            raise Http404, &#x27;&quot;%s&quot; does not exist&#x27; % fullpath     # RAISE
+        else:
+            # Pass through cleanly to Django&#x27;s verson
+            return django.views.static.serve(                   # RETURN
+                        request, original_path, document_root, show_indexes)
+    except Http404:
+        if fallback_server:
+            # Attempt to find it on the remote server.
+            fq_url = &#x27;%s%s&#x27; % (fallback_server, request.path_info)
+            try:
+                contents = urllib2.urlopen(fq_url).read()
+            except urllib2.HTTPError:
+                # Naive to assume a 404 - ed
+                raise Http404, &#x27;&quot;%s&quot; does not exist&#x27; % fq_url   # RAISE
+            else:
+                # Found the doc. Return it to response.
+                mimetype = mimetypes.guess_type(fq_url)
+                response = HttpResponse(contents, mimetype=mimetype)
+                
+                # Do we need to cache the file?
+                if cache:
+                    f = open(fullpath, &#x27;wb+&#x27;)
+                    f.write(contents)
+                    f.close()
+                
+                # Success! We have the file. Send it back.
+                return response                                 # RETURN
+        else:
+            # No fallback_server was defined. So, it&#x27;s really a 404 now.
+            raise Http404                                       # RAISE
+</pre>

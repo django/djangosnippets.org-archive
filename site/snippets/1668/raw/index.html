@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1668</title>
+<pre># -*- coding: utf-8 -*-
+from django.conf.urls.defaults import patterns,url
+from types import FunctionType
+from django.core.urlresolvers import RegexURLPattern
+
+
+def urlmapper(view_path,*args,**kwargs):
+    &#x27;&#x27;&#x27;
+    This method creates urlpatterns based on view functions that have &#x27;request&#x27; as their first parameter.
+
+    Usage:
+        urlpatterns = urlmapper(&#x27;path.to.views&#x27;[, custom_url_patterns][, url_prefix][, url_name_prefix][, slug_names][, int_names])
+
+    3 types of url scheme can be created automaticaly:
+        plain:
+            http://.../list_articles/ &gt;&gt;&gt; def list_articles(request):
+        integer
+            http://.../show_article/3565/ &gt;&gt;&gt; def show_article(request, id):
+        slug
+            http://.../show_articel/title_of_article/ &gt;&gt;&gt; def show_article(request, slug):
+
+    ** Variable names should be listed in the related lists: (default values can be seen bellow)
+            urlpatterns = urlmapper(&#x27;path.to.views&#x27;,slug_names=[&#x27;my_slug_name&#x27;]) &gt;&gt;&gt; def show_article(request, my_slug_name)
+
+    ** Custom url patterns can be appended just like normal patterns method:        
+            urlpatterns += urlmapper(&#x27;path.to.views&#x27;,
+                    url(r&#x27;^custom_url/(?P&lt;custom_var_name&gt;\d+)/$&#x27;, view, name=&#x27;custom_url_name&#x27;),
+                    (r&#x27;^another_url/$&#x27;, &#x27;another_view&#x27;),
+                    )
+        note: These custom mapped views will be excluded from automapping.
+        
+    ** Urls can be prefixed with &#x27;url_prefix&#x27; keyword parameter:
+            urlpatterns = urlmapper(&#x27;support.views&#x27;,url_prefix=&#x27;members/&#x27;)
+
+    ** Url pattern names can be prefixed with &#x27;url_name_prefix&#x27; keyword parameter:
+            urlpatterns = urlmapper(&#x27;support.views&#x27;,url_name_prefix=&#x27;sup_&#x27;)
+
+    ** Keyword arguments should follow any possible custom urlpatterns:
+            urlpatterns = urlmapper(&#x27;path.to.views&#x27;,
+                    (r&#x27;^another_url/$&#x27;, &#x27;another_view&#x27;),url(r&#x27;^surl/$&#x27;, vi,name=&#x27;viii&#x27;),
+                    url_prefix=&#x27;members/&#x27;,url_name_prefix=&#x27;sup_&#x27;)
+        
+
+    &#x27;&#x27;&#x27;
+    slug_names=kwargs.get(&#x27;slug_names&#x27;,[&#x27;slug&#x27;,&#x27;key&#x27;,&#x27;name&#x27;])
+    int_names=kwargs.get(&#x27;int_names&#x27;,[&#x27;id&#x27;,&#x27;pk&#x27;,&#x27;no&#x27;])
+    pfx=kwargs.get(&#x27;url_name_prefix&#x27;,&#x27;&#x27;)
+    url_prefix=kwargs.get(&#x27;url_prefix&#x27;,&#x27;&#x27;)
+    custom_urls=[type(u)==RegexURLPattern and u.callback or u[1] for u in args]
+    ul=[]
+    exec  &#x27;import %s as mdl&#x27; % view_path
+    for name, obj in mdl.__dict__.iteritems():
+        if hasattr(obj, &#x27;view_func&#x27;):
+            obj=obj.view_func
+        elif hasattr(obj, &#x27;__closure__&#x27;) and obj.__closure__:
+            obj=obj.__closure__[0].cell_contents
+        if type(obj)!=FunctionType or name in custom_urls: continue        
+        fc=getattr(obj,&#x27;func_code&#x27;)
+        if fc.co_varnames[0]==&#x27;request&#x27;:
+            url_name=&#x27;%s%s&#x27;%(pfx,name)
+            if fc.co_argcount==1:
+                ul.append(url(r&#x27;^%s%s/$&#x27;%(url_prefix,name),name,name=url_name))
+            elif fc.co_argcount==2:
+                if fc.co_varnames[1] in int_names:
+                    ul.append(url(r&#x27;^%s%s/(?P&lt;%s&gt;\d+)/$&#x27;%(url_prefix,name,fc.co_varnames[1]), name,name=url_name) )
+                elif fc.co_varnames[1] in slug_names:
+                    ul.append(url(r&#x27;^%s%s/(?P&lt;%s&gt;[\w-]+)/?$&#x27;%(url_prefix,name,fc.co_varnames[1]), name,name=url_name) )
+    up=[]
+    for p in ul+list(args): up.extend(patterns(view_path,p))
+    return up</pre>

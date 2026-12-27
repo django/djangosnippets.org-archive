@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 718</title>
+<pre># This code needs to be in management.py
+from django.contrib.auth import models as auth_models
+# Related ticket http://code.djangoproject.com/ticket/4748
+def alter_django_auth_permissions(sender, **kwargs):
+    if not auth_models.Permission in kwargs[&#x27;created_models&#x27;]:
+        return
+    SIZE_NAME=128
+    cursor=connection.cursor()
+    cursor.execute(&quot;SELECT * FROM auth_permission LIMIT 1&quot;)
+    
+    for desc in cursor.description:
+        # See http://www.python.org/dev/peps/pep-0249/
+        name, type_code, display_size, internal_size, precision, scale, null_ok = desc
+        if not name==&#x27;name&#x27;:
+            continue
+        if internal_size&lt;SIZE_NAME:
+            logging.info(&#x27;auth_permission: Column &quot;name&quot; gets altered. Old: %d new: %d&#x27; % (
+                    internal_size, SIZE_NAME))
+            cursor.execute(&#x27;&#x27;&#x27;ALTER TABLE auth_permission ALTER COLUMN &quot;name&quot; type VARCHAR(%s)&#x27;&#x27;&#x27;,
+                           [SIZE_NAME])
+        break
+    else:
+        raise Exception(&#x27;table auth_permission has not column &quot;name&quot;&#x27;)
+django.db.models.signals.post_syncdb.connect(alter_django_auth_permissions)
+    </pre>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1221</title>
+<pre># -*- coding: utf-8 -*-
+import string
+
+from django import template
+from django.conf import settings
+from django.template import resolve_variable
+
+
+register = template.Library()
+
+class MenuNode(template.Node):
+    def __init__(self, file_path, params):
+        self.file_path = file_path
+        self.params = params
+
+    def render(self, context):
+        self.file_path = resolve_variable(self.file_path, context)
+        if not self.file_path.startswith(&#x27;/&#x27;):
+            self.file_path = settings.MEDIA_URL+self.file_path
+        file_type = self.file_path.split(&#x27;.&#x27;)[-1:][0].lower()
+        params = {&#x27;file_path&#x27;: self.file_path}
+        if file_type == &#x27;css&#x27;:
+            tpl = string.Template(&#x27;&lt;link href=&quot;$file_path&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; media=&quot;$optimal&quot; /&gt;&#x27;)
+            try:
+                params[&#x27;optimal&#x27;] = self.params[:1][0] or u&#x27;screen&#x27;
+            except IndexError:
+                params[&#x27;optimal&#x27;] = u&#x27;screen&#x27;
+        elif file_type == &#x27;js&#x27;:
+            tpl = string.Template(&#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;$file_path&quot;&gt;&lt;/script&gt;&#x27;)
+        elif file_type in [&#x27;png&#x27;, &#x27;jpg&#x27;, &#x27;jpeg&#x27;, &#x27;gif&#x27;]:
+            tpl = string.Template(&#x27;&lt;img src=&quot;$file_path&quot; alt=&quot;$alt&quot; title=&quot;$alt&quot; $optional/&gt;&#x27;)
+            try:
+                params[&#x27;alt&#x27;] = self.params[:1][0]
+            except IndexError:
+                template.TemplateSyntaxError, &#x27;static tag using for images require ALT text parameter&#x27;
+            try:
+                #params[&#x27;optional&#x27;] = self.params[1:][0]
+                dim = self.params[1:][0].split(&#x27;x&#x27;)
+                params[&#x27;optional&#x27;] = &#x27;width=&quot;%s&quot; height=&quot;%s&quot;&#x27; % (dim[0], dim[1])
+            except IndexError:
+                params[&#x27;optional&#x27;] = u&#x27;&#x27;
+        return tpl.substitute(**params)
+
+@register.tag
+def static(parser, token):
+    &quot;&quot;&quot;
+    {% static file_name_from_context [media] %} -&gt; 
+        &lt;link href=&quot;/some/file_name/from_context.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; media=&quot;[media]&quot; /&gt;
+
+    {% static &quot;css/styles.css&quot; [media] %} -&gt; 
+        &lt;link href=&quot;{{ MEDIA_URL }}css/styles.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; media=&quot;[media]&quot; /&gt;
+
+    {% static &quot;/css/styles.css&quot; [media] %} -&gt; 
+        &lt;link href=&quot;/css/styles.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; media=&quot;[media]&quot; /&gt;
+    
+    {% static &quot;js/script.js&quot; %} -&gt; 
+        &lt;script type=&quot;text/javascript&quot; src=&quot;{{ MEDIA_URL }}js/script.js&quot;&gt;&lt;/script&gt;
+    
+    {% static &quot;img/image.(png|jpg|jpeg|gif)&quot; &quot;alt&quot; [[H]x[W]] %} -&gt; 
+        &lt;img src=&quot;{{ MEDIA_URL }}img/image.(png|jpg|jpeg|gif)&quot; alt=&quot;alt&quot; title=&quot;alt&quot; [height=&quot;H&quot; width=&quot;W&quot;] /&gt;
+
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    tag = bits.pop(0)
+    try:
+        file_path = bits.pop(0)
+    except IndexError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires at least one param&quot; % tag
+    return MenuNode(file_path, bits)</pre>

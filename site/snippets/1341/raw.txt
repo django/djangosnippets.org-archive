@@ -1,0 +1,54 @@
+from django.template import Library, Node
+from django.template import TemplateSyntaxError, TemplateDoesNotExist, Variable
+from django.template.loader_tags import IncludeNode
+from django.template.loader import get_template
+from django.conf import settings
+
+register = Library()
+
+class ConstantLanguageIncludeNode(Node):
+    def __init__(self, template_path):
+        self.template_path = template_path
+
+    def render(self, context):
+        try: 
+            t = get_template('%s.%s' % (self.template_path, context['LANGUAGE_CODE']))
+        except TemplateDoesNotExist, KeyError:
+            t = get_template(self.template_path)
+        except:
+            if settings.TEMPLATE_DEBUG:
+                raise
+            return ''
+        return t.render(context)        
+            
+def do_language_include(parser, token):
+    """
+    Looks up for a template based on the template-name plus the current users language code.
+    Loads the template and renders it with the current context.
+
+    Example::
+
+        {% langinclude "foo/some_include.html" %}
+        
+    Based on the users LANGUAGE_CODE, assumed we have 'de', it tries to render the
+    template 'foo/some_include.html.de'. If that doesn't exists, it renders the 
+    template 'foo/some_include.html'. This is the default behavior of the include-Tag.
+    
+    Basically this is a shortcut for the following code, just with a fallback for the
+    default template::
+    
+        {% ifequal LANGUAGE_CODE "de" %}
+            {% include "foo/some_include.html.de" %}
+        {% else %}
+            {% include "foo/some_include.html" %}
+        {% endifequal %}
+    """
+    bits = token.contents.split()
+    if len(bits) != 2:
+        raise TemplateSyntaxError, "%r tag takes one argument: the name of the template to be included" % bits[0]
+    path = bits[1]
+    if path[0] in ('"', "'") and path[-1] == path[0]:
+        return ConstantLanguageIncludeNode(path[1:-1])
+    return IncludeNode(bits[1])
+
+register.tag('langinclude', do_language_include)

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 290</title>
+<pre>from django.db import connection
+from django.conf import settings
+import os
+
+def terminal_width():
+    &quot;&quot;&quot;
+    Function to compute the terminal width.
+    WARNING: This is not my code, but I&#x27;ve been using it forever and
+    I don&#x27;t remember where it came from.
+    &quot;&quot;&quot;
+    width = 0
+    try:
+        import struct, fcntl, termios
+        s = struct.pack(&#x27;HHHH&#x27;, 0, 0, 0, 0)
+        x = fcntl.ioctl(1, termios.TIOCGWINSZ, s)
+        width = struct.unpack(&#x27;HHHH&#x27;, x)[1]
+    except:
+        pass
+    if width &lt;= 0:
+        try:
+            width = int(os.environ[&#x27;COLUMNS&#x27;])
+        except:
+            pass
+    if width &lt;= 0:
+        width = 80
+    return width
+
+class SqlPrintingMiddleware(object):
+    &quot;&quot;&quot;
+    Middleware which prints out a list of all SQL queries done
+    for each view that is processed.  This is only useful for debugging.
+    &quot;&quot;&quot;
+    def process_response(self, request, response):
+        indentation = 2
+        if len(connection.queries) &gt; 0 and settings.DEBUG:
+            width = terminal_width()
+            total_time = 0.0
+            for query in connection.queries:
+                nice_sql = query[&#x27;sql&#x27;].replace(&#x27;&quot;&#x27;, &#x27;&#x27;).replace(&#x27;,&#x27;,&#x27;, &#x27;)
+                sql = &quot;\033[1;31m[%s]\033[0m %s&quot; % (query[&#x27;time&#x27;], nice_sql)
+                total_time = total_time + float(query[&#x27;time&#x27;])
+                while len(sql) &gt; width-indentation:
+                    print &quot;%s%s&quot; % (&quot; &quot;*indentation, sql[:width-indentation])
+                    sql = sql[width-indentation:]
+                print &quot;%s%s\n&quot; % (&quot; &quot;*indentation, sql)
+            replace_tuple = (&quot; &quot;*indentation, str(total_time))
+            print &quot;%s\033[1;32m[TOTAL TIME: %s seconds]\033[0m&quot; % replace_tuple
+        return response</pre>

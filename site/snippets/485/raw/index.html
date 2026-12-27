@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 485</title>
+<pre>#!/usr/bin/python
+#
+# This tool is used for obfuscate the django project sources
+#
+
+import sys
+import os
+import os.path
+import tempfile
+import re
+import compileall
+
+# Source files path
+src_dir = &#x27;/path/to/sources&#x27;
+# Path to save obfuscated sources
+dst_dir = &#x27;/path/to/results&#x27;
+
+###################################
+
+def process_dir(dir):
+    # recursive function
+    # processing the files, subdirs, create the directory in dst_dir path
+
+    print &#x27;Processing directory %s&#x27; % dir
+
+    d_dir = dst_dir + dir[len(src_dir):]
+    if 1 != os.path.isdir(d_dir):
+        try:
+            os.mkdir(d_dir)
+        except:
+            print &quot;\nCould not create the dir: &quot; + d_dir
+            sys.exit(1)
+
+    for f in get_py_files(dir):
+        process_file(dir + &#x27;/&#x27; + f)
+
+    for d in get_sub_dirs(dir):
+        process_dir(dir + &#x27;/&#x27; + d)
+
+def process_file(f):
+    # 1. parsing the python source file specified(f), getting the &#x27;@transaction&#x27; decorators and save them in dictionary (mapped by def names)
+    # 2. obfuscate the code
+    # 3. set the &#x27;@transaction&#x27; decorators at their places
+    # 4. save the results in dst_dir path
+
+    print &#x27;Processing file %s&#x27; % f
+
+    fd = open(f,&#x27;r&#x27;)
+    ln = fd.readlines()
+    fd.close()
+    ln_tmp = []
+
+    trans_defs = {}
+
+    for i in range(0,len(ln)):
+
+        m = re.search(&#x27;^\s*#&#x27;, ln[i])
+        if m != None:
+            continue
+
+        ln[i] = re.sub(&quot;\r?&quot;, &#x27;&#x27;, ln[i])
+
+        if ln[i][0:12] == &#x27;@transaction&#x27;:
+            if ln[i+1][0:3] != &#x27;def&#x27;:
+                print &#x27;\nError at line %i: transaction directive without DEF&#x27; % i
+                sys.exit(1)
+            else:
+
+                m = re.search(&#x27;def ([\w\d\_]+)&#x27;, ln[i+1])
+                if m == None or m.group(1) == None:
+                    print &#x27;\nError at line %i: transaction directive without DEF&#x27; % i
+                    sys.exit(1)
+                else:
+                    trans_defs[m.group(1)] = re.sub(&quot;\n$&quot;, &#x27;&#x27;, ln[i])
+        else:
+            ln_tmp.append(ln[i])
+
+    tmp_fd, tmp_name = tempfile.mkstemp()
+    os.write(tmp_fd, &#x27;&#x27;.join(ln_tmp))
+    obfuscated_code = set_trans_defs(get_obfuscated_data(tmp_name), trans_defs)
+    d_file = dst_dir + f[len(src_dir):]
+    fd = open(dst_dir + f[len(src_dir):], &#x27;w&#x27;)
+    fd.write(obfuscated_code)
+    fd.close()
+    os.close(tmp_fd)
+
+def get_py_files(dir):
+    # get all python source files from the path specified(dir)
+    return filter( lambda x: (1 == os.path.isfile(dir + &#x27;/&#x27; +x)) and (x[len(x)-3:] == &#x27;.py&#x27;), os.listdir(dir))
+
+def get_sub_dirs(dir):
+    # get sub dirs from the path specified(dir)
+    # dir - path
+    return filter( lambda x: 1 == os.path.isdir(src_dir + &#x27;/&#x27; +x), os.listdir(dir))
+
+def get_obfuscated_data(f):
+    # create the pipe with PYOBFUSCATE util and read its output
+    # f - path to python source file
+    return os.popen(&#x27;pyobfuscate &#x27; + f).read()
+
+def set_trans_defs(data,trans_defs):
+    # put the &#x27;@transaction..&#x27; decorators at their places (according to methods names)
+    ln_new = []
+    for ln in data.split(&quot;\n&quot;):
+        if ln[0:3] == &#x27;def&#x27;:
+            m = re.search(&#x27;def ([\w\d\_]+)&#x27;, ln)
+            if m.group(1) in trans_defs:
+                ln_new.append(trans_defs[m.group(1)])
+        ln_new.append(ln)
+    return &quot;\n&quot;.join(ln_new)
+
+if __name__ == &#x27;__main__&#x27;:
+    # starting process from the source root dir
+    process_dir(src_dir)
+    # compile all sources
+    compileall.compile_dir(dst_dir)
+</pre>

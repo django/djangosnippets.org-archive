@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1993</title>
+<pre>###################################### YOUR_SITE.YOUR_APP.models.py ######################################
+
+from django.core.mail import send_mail
+import smtplib
+
+class QueuedEmail(models.Model):
+	&quot;&quot;&quot;
+	DATABASE EMAIL QUEUE --
+	QueuedEmail stashes your sites&#x27; messages in a table, so you don&#x27;t have to wait on
+	synchronous calls to django.core.mail.send_mail. Mail stays in the database after
+	sending for as long as you leave them there, which provides a paper trail and
+	a basis for analytics. I wrote it for use with an invitation-only site, where
+	the flushqueuedemail.py script is run with a cron job.
+	
+	USAGE EXAMPLE --
+	This simple bit here will queue a new message from within any python code:
+	
+	def some_view_function(request):
+		(...)
+		invitation = FSQueuedEmail(
+			toaddress=invite.sentto,
+			subject=&quot;Welcome&quot;,
+			body=u&#x27;&#x27;&#x27;
+			Hello,
+		
+			Welcome to the site, %s. Your username is %s.
+		
+			Regards,
+			The Management
+			&#x27;&#x27;&#x27; % (
+				request.user.get_full_name(),
+				request.user.username,
+			)
+		)
+		invitation.save()
+		(...)
+	
+	You can pass either an instance of django.contrib.auth.models.User in the &#x27;to&#x27; param, or use
+	a string with an email address in it with &#x27;toaddress&#x27;. One can easily integrate templating,
+	or compose emails programmatically, or embed the email text for quick development and testing.
+	
+	Add this model to your site, and flush the queue with the attached command-line tool (or write your
+	own, it&#x27;s like one query and one loop, and hey it could be smaller.)
+	
+	Enjoy!
+	
+	-fish2000
+	
+	&quot;&quot;&quot;
+	class Meta:
+		abstract = False
+		verbose_name = &quot;queued email message&quot;
+		verbose_name_plural = &quot;queued email messages&quot;
+	status = models.IntegerField(verbose_name=&quot;Status&quot;,
+		editable=True,
+		null=False,
+		default=0,
+		choices=(
+			(-1, &#x27;SMTP Fail&#x27;),
+			(0, &#x27;Queued&#x27;),
+			(1, &#x27;Sent OK&#x27;),
+			(2, &#x27;Unexpected Error&#x27;),
+		))
+	createdate = models.DateTimeField(&#x27;Created on&#x27;,
+		default=datetime.now,
+		blank=True,
+		editable=False)
+	modifydate = models.DateTimeField(&#x27;Last modified on&#x27;,
+		default=datetime.now,
+		blank=True,
+		editable=False)
+	senddate = models.DateTimeField(&#x27;Send after&#x27;,
+		default=datetime.now,
+		blank=True,
+		editable=True)
+	subject = models.CharField(verbose_name=&quot;Subject&quot;,
+		default=&quot;&quot;,
+		unique=False,
+		blank=True,
+		max_length=255)
+	body = models.TextField(verbose_name=&quot;Body&quot;,
+		default=&quot;&quot;,
+		unique=False,
+		blank=True)
+	to = models.ForeignKey(User,
+		default=None,
+		unique=False,
+		blank=True,
+		null=True,
+		verbose_name=&quot;To (User)&quot;)
+	toaddress = models.EmailField(verbose_name=&quot;To (Additional address or addresses)&quot;,
+		default=None,
+		unique=False,
+		blank=True,
+		null=True,
+		max_length=255)
+	def save(self, force_insert=False, force_update=False):
+		self.modifydate = datetime.now()
+		super(QueuedEmail, self).save(force_insert, force_update)
+	def sendit(self):
+		if self.senddate &lt; datetime.now():
+			if self.subject and self.body:
+				if self.toaddress:
+					try:
+						self.status = send_mail(
+							# one can insert [sitename] or somesuch 
+							# at the start of the subject here
+							&quot;%s&quot; % self.subject,
+							self.body,
+							settings.EMAIL_HOST_USER,
+							[self.toaddress]
+						)
+					except smtplib.SMTPException:
+						self.status = -1
+						self.save()
+					else:
+						self.save()
+				elif self.to and self.to.email:
+					try:
+						self.status = send_mail(
+							&quot;%s&quot; % self.subject, 
+							self.body,
+							settings.EMAIL_HOST_USER,
+							[self.to.email]
+						)
+					except smtplib.SMTPException:
+						self.status = -1
+						self.save()
+					else:
+						self.save()
+		return self.status
+
+
+###################################### flushqueuedemail.py ######################################
+
+#!/usr/bin/env python
+# encoding: utf-8
+
+import sys, os, getopt
+from django.core.management import setup_environ
+import settings
+setup_environ(settings)
+
+from django.db.models import Q
+from YOUR_SITE.models import QueuedEmail
+
+class Usage(Exception):
+	def __init__(self, msg):
+		self.msg = msg
+
+def main(argv=None):
+	if argv is None:
+		argv = sys.argv
+	try:
+		try:
+			opts, args = getopt.getopt(argv[1:], &quot;hv&quot;, [&quot;help&quot;, &quot;verbose&quot;])
+		except getopt.error, msg:
+			raise Usage(msg)
+		for option, value in opts:
+			if option in (&quot;-v&quot;, &quot;--verbose&quot;):
+				verbose = True
+			if option in (&quot;-h&quot;, &quot;--help&quot;):
+				raise Usage(&quot;QueuedEmail queue flush tool. Use -v for verbose.&quot;)
+	except Usage, err:
+		print &gt;&gt; sys.stderr, sys.argv[0].split(&quot;/&quot;)[-1] + &quot;: &quot; + str(err.msg)
+		print &gt;&gt; sys.stderr, &quot;\t for help use --help&quot;
+		return 2
+	
+	mailqueue = FSQueuedEmail.objects.filter(
+		Q(status=0) &amp; (Q(to__isnull=False) | Q(toaddress__isnull=False) &amp; Q(subject__isnull=False))
+	)
+	
+	if verbose:
+		print &quot;###\t Mail queue contains %s items to be sent.\n&quot; % len(mailqueue)
+	
+	for qm in mailqueue:
+		if verbose:
+			print &quot;###\t Sending message...&quot;
+			print &quot;---\t TO:\t\t\t %s&quot; % qm.to
+			print &quot;---\t TOADDRESS:\t\t %s&quot; % qm.toaddress
+			print &quot;---\t SUBJECT:\t\t %s&quot; % qm.subject
+		
+		# output will be 1 if sending was successful
+		# messages will be saved to the DB with the
+		# same number for their status.
+		if qm.sendit() == 1:
+			if verbose:
+				print &quot;---\t Mail sent OK\n&quot;
+			else:
+				print &quot;###\t MAIL FAIL\n&quot;
+
+if __name__ == &quot;__main__&quot;:
+	sys.exit(main())
+
+</pre>

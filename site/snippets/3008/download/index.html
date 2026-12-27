@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3008</title>
+<pre>#
+# Copy from django source template admin/change_form.html to your app template dir
+# And replace the block 
+# &quot;./your_app/templates/admin/change_form.html&quot;
+
+{% block object-tools %}
+  {% if change %}{% if not is_popup %}
+  &lt;ul class=&quot;object-tools&quot;&gt;
+  {% for button in buttons %}
+     &lt;li&gt;&lt;a {% if button.confirm %} onclick=&quot;return confirm(&#x27;{{ button.confirm }}&#x27;)&quot; {% endif %} 
+        href=&quot;./{{ button.url }}/&quot;&gt;{{ button.textname }}&lt;/a&gt;&lt;/li&gt;
+  {% endfor %}
+  &lt;li&gt;&lt;a href=&quot;history/&quot; class=&quot;historylink&quot;&gt;History&lt;/a&gt;&lt;/li&gt;
+  {% if has_absolute_url %}&lt;li&gt;&lt;a href=&quot;../../../r/{{ content_type_id }}/{{ object_id }}/&quot; class=&quot;viewsitelink&quot;&gt;View on site&lt;/a&gt;&lt;/li&gt;{% endif%}
+  &lt;/ul&gt;
+  {% endif %}{% endif %}
+{% endblock %}
+
+
+#
+# Add this code to your models.py
+#
+
+def _ban_user(request, id):
+    from django.http.response import HttpResponse
+    return HttpResponse(u&#x27;User %s Banned! :)&#x27; % id)
+
+class MyUserAdmin(UserAdmin):
+    buttons = [
+        {
+         &#x27;url&#x27;: &#x27;_ban_action&#x27;,
+         &#x27;textname&#x27;: &#x27;Ban user&#x27;,
+         &#x27;func&#x27;: _ban_user,
+         &#x27;confirm&#x27;: u&#x27;Do you want ban this user?&#x27;
+        },
+    ]
+
+    def change_view(self, request, object_id, form_url=&#x27;&#x27;, extra_context={}):
+        extra_context[&#x27;buttons&#x27;] = self.buttons
+        return super(MyUserAdmin, self).change_view(request, object_id, form_url, extra_context=extra_context)
+
+    def get_urls(self):
+        from django.conf.urls import patterns, url, include
+        urls = super(MyUserAdmin, self).get_urls()
+        my_urls = list( (url(r&#x27;^(.+)/%(url)s/$&#x27; % b, self.admin_site.admin_view(b[&#x27;func&#x27;])) for b in self.buttons) )
+        return my_urls + urls
+        
+
+# Enjoy!</pre>

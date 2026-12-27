@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2487</title>
+<pre># Forms.py:
+
+from django import forms
+class MyForm(forms.Form):
+    field1 = forms.IntegerField()
+    field2 = forms.IntegerField()
+    
+    def __init__(self, *args, **kwargs):
+        highlight_field = kwargs.pop(&#x27;highlight&#x27;)    #pass the fieldname-to-highlight as kwarg
+        super(MyForm, self).__init__(*args, **kwargs)
+        self.fields[highlight_field].css = &quot;highlight&quot;
+
+    # first part done. Now you have the css-attribute attached to your field.
+
+
+# templatetags\form_manipulation_filters.py:
+&quot;&quot;&quot;
+We need an own template-filter to access the css-attribute. We can&#x27;t just use
+   {{ field.css }} in the template, since {{ field
+&quot;&quot;&quot;
+from django.conf import settings
+from django import template
+
+register = template.Library()
+
+@register.filter(name=&#x27;css&#x27;)
+def css(field):
+    try:
+        css = field.form.fields[field.name].css
+        return css
+    except AttributeError:
+        return settings.TEMPLATE_STRING_IF_INVALID
+css.is_safe = True
+
+# form_snippet.html:
+&quot;&quot;&quot;
+This snippet can be included inside a &lt;form&gt; like:
+    &lt;form method=&quot;POST&quot; action=&quot;&quot;&gt;
+	{% with form=myform %}
+	{% include &quot;form_snippet.html&quot; %}
+	{% endwith %}
+	&lt;input type=&quot;submit&quot; value=&quot;Submit&quot;&gt;&lt;/td&gt;
+    &lt;/form&gt;
+&quot;&quot;&quot;
+{% load form_manipulation_filters %}
+{% csrf_token %}
+
+{{ form.non_field_errors }}
+
+{% for field in form.hidden_fields %}
+    &lt;div class=&quot;formfield&quot;&gt;
+        {{ field }}
+    &lt;/div&gt;
+{% endfor %}
+
+{% for field in form.visible_fields %}
+    &lt;div class=&quot;formfield {{ field|css }}&quot;&gt;
+        {{ field }}
+        {{ field.help_text }}
+	{{ field.errors }}   {# errors are after the field #}
+    &lt;/div&gt;
+{% endfor %}</pre>

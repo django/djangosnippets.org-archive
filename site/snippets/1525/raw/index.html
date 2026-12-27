@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1525</title>
+<pre># Currency.py
+&quot;&quot;&quot;
+Currency = Decimal + Babel
+
+&gt;&gt;&gt; Currency()
+Decimal(&quot;0.00&quot;)
+&quot;&quot;&quot;
+
+from decimal import *
+from babel.numbers import format_decimal, format_currency, parse_decimal, parse_number, get_decimal_symbol, get_group_symbol, get_currency_symbol, NumberFormatError
+from django.conf import settings
+from django.utils.translation import ugettext_lazy as _
+
+default_error_messages = {
+    &#x27;decimal_symbol&#x27;: _(u&#x27;Ensure that there is only one decimal symbol (%s).&#x27;),
+    &#x27;invalid_format&#x27;: _(u&#x27;Invalid currency format. Please use the format 9%s999%s00&#x27;)
+}
+
+TWOPLACES = Decimal(10) ** -2
+
+def _getSymbols(value):
+    retVal = &#x27;&#x27;
+    for x in value:
+        if x &lt; u&#x27;0&#x27; or x &gt; u&#x27;9&#x27;:
+            retVal += x
+    return retVal
+
+def _getCodes():
+    l_currency_language_code = &#x27;en_US&#x27;
+    l_currency_code = &#x27;USD&#x27;
+    try:
+        l_currency_language_code = settings.CURRENCY_LANGUAGE_CODE
+        l_currency_code = &#x27;&#x27;
+    except AttributeError:
+        pass
+    try:
+        l_currency_code = settings.CURRENCY_CODE
+    except AttributeError:
+        pass
+
+    return (l_currency_language_code, l_currency_code)
+
+
+def parse_value(value):
+    &quot;&quot;&quot;
+    Accepts a string value and attempts to parce it as a currency value.
+
+    Returns the extracted numeric value converted to a string
+    &quot;&quot;&quot;
+    l_currency_language_code, l_currency_code = _getCodes()
+
+    curSym = get_currency_symbol(l_currency_code, l_currency_language_code)
+    grpSym = get_group_symbol(locale=l_currency_language_code.lower())
+    decSym = get_decimal_symbol(locale=l_currency_language_code.lower())
+
+    # Convert the Official characters into what comes from the keyboard.
+    #   This section may need to grow over time.
+    #   - Character 160 is a non-breaking space, which is different from a typed space
+    if ord(grpSym) == 160:
+        value = value.replace(u&#x27; &#x27;, grpSym)
+
+    allSym = _getSymbols(value)
+    invalidSym = allSym.replace(curSym, &#x27;&#x27;).replace(grpSym, &#x27;&#x27;).replace(decSym, &#x27;&#x27;).replace(u&#x27;-&#x27;, &#x27;&#x27;)
+
+    value = value.replace(curSym, &#x27;&#x27;)
+
+    if allSym.count(decSym) &gt; 1:
+        raise NumberFormatError(default_error_messages[&#x27;decimal_symbol&#x27;] % decSym)
+    elif (allSym.count(decSym) == 1 and allSym[-1] != decSym) or len(invalidSym) &gt; 0:
+        raise NumberFormatError(default_error_messages[&#x27;invalid_format&#x27;] % (grpSym, decSym))
+    elif value.count(decSym) == 1:
+        value = parse_decimal(value, locale=l_currency_language_code.lower())
+    else:
+        value = parse_number(value, locale=l_currency_language_code.lower())
+
+    # The value is converted into a string because the parse functions return floats
+    return str(value)
+
+class Currency(Decimal):
+    &quot;&quot;&quot;
+    A Currency data type that extends the Decimal type and integrates the Bable libraries.
+
+    Accepts any numeric value or formated currency string as input.
+
+
+    Testing different numeric inputs and rounding
+    &gt;&gt;&gt; Currency(.1)
+    Decimal(&quot;0.10&quot;)
+    &gt;&gt;&gt; Currency(1)
+    Decimal(&quot;1.00&quot;)
+    &gt;&gt;&gt; Currency(.015)
+    Decimal(&quot;0.02&quot;)
+    &gt;&gt;&gt; Currency(.014)
+    Decimal(&quot;0.01&quot;)
+
+
+    Testing string input and format validation using en_US currency format
+    &gt;&gt;&gt; import os
+    &gt;&gt;&gt; os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = &#x27;django.conf.global_settings&#x27;
+    &gt;&gt;&gt; Currency(&quot;1&quot;)
+    Decimal(&quot;1.00&quot;)
+    &gt;&gt;&gt; Currency(&quot;1,234.00&quot;)
+    Decimal(&quot;1234.00&quot;)
+    &gt;&gt;&gt; Currency(&quot;1,234.0.0&quot;)
+    Traceback (most recent call last):
+      ...
+    NumberFormatError: Ensure that there is only one decimal symbol (.).
+    &gt;&gt;&gt; Currency(&quot;1,2,34.0&quot;)
+    Decimal(&quot;1234.00&quot;)
+    &gt;&gt;&gt; Currency(&quot;1,234.00&quot;).format()
+    u&#x27;1,234.00&#x27;
+    &gt;&gt;&gt; Currency(&quot;1,234.00&quot;).format_pretty()
+    u&#x27;$1,234.00&#x27;
+    &gt;&gt;&gt; Currency(&quot;-1,234.00&quot;).format_pretty()
+    u&#x27;$-1,234.00&#x27;
+    &gt;&gt;&gt; Currency(&quot;1 234.00&quot;)
+    Traceback (most recent call last):
+      ...
+    NumberFormatError: Invalid currency format. Please use the format 9,999.00
+    &gt;&gt;&gt; Currency(&quot;1.234,00&quot;)
+    Traceback (most recent call last):
+      ...
+    NumberFormatError: Invalid currency format. Please use the format 9,999.00
+    &gt;&gt;&gt; Currency(&quot;1.234&quot;)
+    Decimal(&quot;1.23&quot;)
+    &gt;&gt;&gt; Currency(&quot;$1,234.00&quot;)
+    Decimal(&quot;1234.00&quot;)
+    &gt;&gt;&gt; Currency(&quot;$1,234.00&quot;, format=&quot;#,##0&quot;).format()
+    u&#x27;1,234&#x27;
+    &gt;&gt;&gt; Currency(&quot;$-1,234.00&quot;, format_pretty=u&quot;#,##0 \xa4&quot;).format_pretty()
+    u&#x27;-1,234 $&#x27;
+
+
+    Testing string input and format validation using pt_BR currency format
+    &gt;&gt;&gt; from django.conf import settings
+    &gt;&gt;&gt; settings.CURRENCY_LANGUAGE_CODE = &#x27;pt_BR&#x27;
+    &gt;&gt;&gt; Currency(&quot;1 234.00&quot;)
+    Traceback (most recent call last):
+      ...
+    NumberFormatError: Invalid currency format. Please use the format 9.999,00
+    &gt;&gt;&gt; Currency(&quot;1.234&quot;)
+    Decimal(&quot;1234.00&quot;)
+    &gt;&gt;&gt; Currency(&quot;1.234&quot;).format()
+    u&#x27;1.234,00&#x27;
+    &quot;&quot;&quot;
+
+def __new__(cls, value=&quot;0&quot;, format=None, format_pretty=None, parse_string=False, context=None):
+        &quot;&quot;&quot;
+        Create a new Currency object
+            
+        value: Can be any number (integer, decimal, or float) or a properly formated string
+        format: The format to use in the format() method
+        format_pretty: The format used in the format_pretty() method
+        parse_string: *IMPORTANT* Set this to True if you are passing a string formatted in a currency 
+                      other than the standard decimal format of #,###.##
+        context: How to handle a malformed string value
+        &quot;&quot;&quot;
+        if value != &quot;0&quot; and isinstance(value, basestring) and parse_string:
+            value = parse_value(value)
+        elif isinstance(value, float):
+            value = str(value)
+
+        if format:
+            cls._format = format
+        else:
+            cls._format = &#x27;#,##0.00;-#&#x27;
+
+        if format_pretty:
+            cls._formatPretty = format_pretty
+        else:
+            cls._formatPretty = u&#x27;\xa4#,##0.00;\xa4-#&#x27;
+
+        ld_rounded = Decimal(value).quantize(TWOPLACES, ROUND_HALF_UP)
+
+        return super(Currency, cls).__new__(cls, value=ld_rounded, context=context)
+
+    def format(self):
+        l_currency_language_code, l_currency_code = _getCodes()
+        return format_decimal(self, format=self._format, locale=l_currency_language_code)
+
+    def format_pretty(self):
+        l_currency_language_code, l_currency_code = _getCodes()
+        return format_currency(self, l_currency_code, format=self._formatPretty, locale=l_currency_language_code)
+
+def _test():
+    import doctest
+    doctest.testmod()
+
+if __name__ == &quot;__main__&quot;:
+    _test()
+
+
+# Additions to Setting.py
+#CURRENCY_LANGUAGE_CODE = &#x27;pt_BR&#x27;
+#CURRENCY_CODE = &#x27;&#x27; # If one exists like &#x27;USD&#x27;, &#x27;EUR&#x27;</pre>

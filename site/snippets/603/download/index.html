@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 603</title>
+<pre>&#x27;&#x27;&#x27;
+Utility script for automatically generating a 
+newforms-admin admin.py file based on an old-style models.py file.
+The generated source code is printed to standard output.
+
+Usage: ./newforms_gen.py my.module &gt; admin.py
+where my.module contains a models.py file.
+&#x27;&#x27;&#x27;
+
+import sys
+import os.path
+import re
+import StringIO
+import imp
+import copy
+
+def _update_admin_line(s):
+    s = re.sub(r&quot;&#x27;classes&#x27;:\s*&#x27;(.*?)&#x27;&quot;, r&quot;&#x27;classes&#x27;: (&#x27;\1&#x27;,)&quot;, s)  # make &#x27;classes&#x27; a tuple
+    s = re.sub(r&#x27;fields\s*=&#x27;, &#x27;fieldsets =&#x27;, s)                    # change fields into fieldsets
+    return s
+
+def generate_newforms_admin(module_name):
+    # read the source code
+    path = imp.find_module(module_name.split(&#x27;.&#x27;)[0])[1]
+    filepath = os.path.join(*[path] + module_name.split(&#x27;.&#x27;)[1:] + [&#x27;models.py&#x27;])
+    source = open(filepath, &#x27;r&#x27;).read()
+
+    # initialize some variables
+    output = StringIO.StringIO()    
+    inline_classes = []
+    model_names = []
+    model_admin = {}
+
+    # initialize mapping from admin fields to formatting functions
+    def format_tuple(data, name, indentation):
+        return &#x27;%s%s = %s&#x27; % (indentation, key, repr(tuple(data)))
+    def format_lines(data, name, indentation):
+        return &#x27;\n&#x27;.join([_update_admin_line(line) for line in data if line.strip() != &#x27;pass&#x27;])
+    def format_dict(data, name, indentation):
+        items = &#x27;, &#x27;.join((&quot;&#x27;%s&#x27;: %s&quot; % (field, value) for field, value in data.items()))
+        return &#x27;%s%s = {%s}&#x27; % (indentation, key, items)
+    def format_list_of_names(data, name, indentation):
+        return &#x27;%s%s = [%s]&#x27; % (indentation, name, &#x27;, &#x27;.join(data))
+
+    default_admin_info ={&#x27;admin_lines&#x27;: [],  
+                         &#x27;inlines&#x27;: [],
+                         &#x27;prepopulated_fields&#x27;: {},
+                         &#x27;filter_horizontal&#x27;: [],
+                         &#x27;filter_vertical&#x27;: [],
+                         &#x27;raw_id_fields&#x27;: [],
+                        }
+    field_format_func = {&#x27;admin_lines&#x27;:         format_lines,
+                         &#x27;inlines&#x27;:             format_list_of_names,
+                         &#x27;prepopulated_fields&#x27;: format_dict,
+                         &#x27;filter_horizontal&#x27;:   format_tuple,
+                         &#x27;filter_vertical&#x27;:     format_tuple,
+                         &#x27;raw_id_fields&#x27;:       format_tuple,}
+
+    parts = re.compile(r&#x27;^class (\w+).*$&#x27;, re.M).split(source)
+    for class_name, code in zip(parts[1::2], parts[2::2]):
+        # add model to list and initialize admin info for this model
+        model_names.append(class_name)
+        model_admin[class_name] = copy.deepcopy(default_admin_info)
+
+        # determine indentation 
+        first_line = [line for line in code.split(&#x27;\n&#x27;) if line.strip()][0]
+        indentation = first_line[ : len(first_line) - len(first_line.lstrip())]    
+
+        # find any Admin class declaration
+        m = re.search(r&#x27;(?m)^%sclass Admin:.*\n((%s[ \t]+.+\n)*)&#x27; % (indentation, indentation), code)
+        if m:            
+            model_admin[class_name][&#x27;admin_lines&#x27;] = [line.replace(indentation, &#x27;&#x27;, 1) 
+                                                      for line in m.group(1).split(&#x27;\n&#x27;) if line.strip()]
+
+        # find the fields in this class
+        fields = re.findall(r&#x27;(?m)^%s(\w+) *= *models\.(\w+).*?\((.*\n((%s[ \t]+.+\n)*))&#x27; % (indentation, indentation), code)             
+
+        for field in fields:
+            # extract field name, type and rest of line
+            field_name, field_type, field_data = field[0:3]
+
+            # extract the field initialization kwargs (only works for simple values, not tuple values)
+            params = dict(re.findall(r&#x27;(\w+) *= *([a-zA-Z0-9._]+)&#x27;, field_data))
+            first_param = field_data.split(&#x27;,&#x27;)[0].strip()
+
+            # find foreign keys with inline editing
+            if field_type.endswith(&#x27;ForeignKey&#x27;) and &#x27;edit_inline&#x27; in params:                        
+                if &#x27;TABULAR&#x27; in params[&#x27;edit_inline&#x27;]:
+                    inline_class = &#x27;admin.TabularInline&#x27;
+                else:
+                    inline_class = &#x27;admin.StackedInline&#x27;
+
+                fk_class = first_param
+                if fk_class.startswith(&quot;&#x27;&quot;) or fk_class.startswith(&#x27;&quot;&#x27;):
+                    fk_class = fk_class[1:-1]
+
+                # build inline class
+                lines = [&#x27;class %s_Inline(%s):&#x27; % (class_name, inline_class)]
+                lines.append(&#x27;%smodel = %s&#x27; % (indentation, class_name))            
+                for input_field, output_field in [(&#x27;num_in_admin&#x27;, &#x27;extra&#x27;), ]:
+                    if input_field in params:
+                        lines.append(&#x27;%s%s = %s&#x27; % (indentation, output_field, params[input_field]))
+
+                # add to list of inline classes and add an entry in the ForeignKey model linking to this class
+                inline_classes.append(&#x27;\n&#x27;.join(lines) + &#x27;\n&#x27;)
+                if not fk_class in model_admin:
+                    model_admin[fk_class] = copy.deepcopy(default_admin_info)
+                model_admin[fk_class][&#x27;inlines&#x27;].append(&#x27;%s_Inline&#x27; % class_name)
+
+            # store info used for the admin options class fields
+            m = re.search(r&#x27;prepopulate_from=(\(.+?\))&#x27;, field_data)
+            if m:            
+                model_admin[class_name][&#x27;prepopulated_fields&#x27;][field_name] = m.group(1)
+            if &#x27;filter_interface&#x27; in params and (&#x27;HORIZONTAL&#x27; in params[&#x27;filter_interface&#x27;] or &#x27;True&#x27; in params[&#x27;filter_interface&#x27;]):
+                model_admin[class_name][&#x27;filter_horizontal&#x27;].append(field_name)
+            if &#x27;filter_interface&#x27; in params and &#x27;VERTICAL&#x27; in params[&#x27;filter_interface&#x27;]:
+                model_admin[class_name][&#x27;filter_vertical&#x27;].append(field_name)
+            if &#x27;raw_id_admin&#x27; in params and params[&#x27;raw_id_admin&#x27;] == &#x27;True&#x27;:
+                model_admin[class_name][&#x27;raw_id_fields&#x27;].append(field_name)
+
+    register_classes = []    # admin classes to register
+
+    for model in set(model_names) | set(model_admin.keys()):
+        if model in model_admin:                    
+            # build admin class
+            lines = [&#x27;class %sOptions(admin.ModelAdmin):&#x27; % model]
+            for key, value in model_admin[model].items():
+                if value:
+                    line = field_format_func[key](value, key, indentation)
+                    if line:
+                        lines.append(line)
+
+            # if the admin class has any contents
+            if len(lines) &gt;= 2:                            
+                admin_class = &#x27;\n&#x27;.join(lines)                
+                if model in model_names:
+                    register_classes.append((model, &#x27;%sOptions&#x27; % model))
+                else:
+                    # if the model is not defined in this module comment out the Admin class declaration
+                    # (it&#x27;s the user&#x27;s responsibility to move relevant parts of the code to the right place)
+                    admin_class = &#x27;\n&#x27;.join([&#x27;# &#x27; + line for line in admin_class.split(&#x27;\n&#x27;)])                
+                   
+                output.write(admin_class + &#x27;\n\n&#x27;) # output admin class definition
+
+            # else if the admin class lacks contents but there was an 
+            # empty Admin class with just a &#x27;pass&#x27; line in the original source
+            # and the model class was defined in the current module
+            elif model_admin[model][&#x27;admin_lines&#x27;] and model in model_names:
+                register_classes.append((model,))
+
+    for class_names in register_classes:
+        output.write(&#x27;admin.site.register(%s)\n&#x27; % &#x27;, &#x27;.join(class_names))
+
+    # construct final output
+    output = output.getvalue()
+    lines = []        
+    lines.append(&#x27;from django.contrib import admin&#x27;)
+    lines.append(&#x27;from django.utils.translation import ugettext_lazy as _\n&#x27;)
+    lines.extend(inline_classes)    
+    lines.append(output)
+    output = &#x27;\n&#x27;.join(lines)
+
+    # add an import line that imports all models referenced in the code
+    referenced_models = [m for m in model_names if re.search(r&#x27;\b%s\b&#x27; % m, output)]        
+    if referenced_models:
+        output = &#x27;\n&#x27;.join([&#x27;from %s.models import &#x27; % module_name + &#x27;, &#x27;.join(referenced_models), output])
+
+    return output
+
+if __name__ == &#x27;__main__&#x27;:
+    print generate_newforms_admin(sys.argv[1])</pre>

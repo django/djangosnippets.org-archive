@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Active Directory Authentication Backend (with User object updating)</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Active Directory Authentication Backend (with User object updating)</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Active Directory Authentication Backend (with User object updating)</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/mroose/">mroose</a></dd>
+    <dt>Posted:</dt>
+    <dd>November 16, 2011</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.3</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/active-directors/">Active Directors</a> <a href="/tags/auth_1/">Auth</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2604/download.txt" download="2604.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2604/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>I used the code from http://djangosnippets.org/snippets/901/ and expanded the code to have the possibility to map AD groups to the superuser attribute of Django's users. 
+The code updates the Django users database every time a user connects, so every change in the AD is replicated to the Django database.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193
+194
+195
+196
+197
+198
+199
+200
+201
+202
+203
+204
+205
+206
+207
+208
+209
+210
+211
+212
+213
+214
+215
+216
+217
+218
+219
+220
+221
+222
+223
+224
+225</pre></div></td><td class="code"><div class="highlight"><pre><span class="c">### settings.py ###</span>
+
+<span class="c"># active directory authentication module</span>
+<span class="n">AD_DNS_NAME</span> <span class="o">=</span> <span class="s">&#39;dc.com&#39;</span>												<span class="c"># FQDN of your DC</span>
+ <span class="n">If</span> <span class="n">using</span> <span class="n">non</span><span class="o">-</span><span class="n">SSL</span> <span class="n">use</span> <span class="n">these</span>
+<span class="c">#AD_LDAP_PORT=389</span>
+<span class="c">#AD_LDAP_URL=&#39;ldap://%s:%s&#39; % </span>
+<span class="p">(</span><span class="n">AD_DNS_NAME</span><span class="p">,</span><span class="n">AD_LDAP_PORT</span><span class="p">)</span>
+<span class="c"># If using SSL use these:</span>
+<span class="n">AD_LDAP_PORT</span><span class="o">=</span><span class="mi">636</span>
+<span class="n">AD_LDAP_URL</span><span class="o">=</span><span class="s">&#39;ldaps://</span><span class="si">%s</span><span class="s">:</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">AD_DNS_NAME</span><span class="p">,</span><span class="n">AD_LDAP_PORT</span><span class="p">)</span>
+
+<span class="n">AD_SEARCH_DN</span> <span class="o">=</span> <span class="s">&#39;ou=Staff,dc=example,dc=com&#39;</span>
+<span class="n">AD_NT4_DOMAIN</span> <span class="o">=</span> <span class="s">&#39;YOURDOMAIN&#39;</span>
+<span class="n">AD_SEARCH_FIELDS</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;mail&#39;</span><span class="p">,</span><span class="s">&#39;givenName&#39;</span><span class="p">,</span><span class="s">&#39;sn&#39;</span><span class="p">,</span><span class="s">&#39;sAMAccountName&#39;</span><span class="p">,</span><span class="s">&#39;memberOf&#39;</span><span class="p">]</span>
+<span class="n">AD_MEMBERSHIP_ADMIN</span> <span class="o">=</span> <span class="p">[</span><span class="s">&#39;admingroup&#39;</span><span class="p">]</span>											<span class="c"># this ad group gets superuser status in django</span>
+<span class="n">AD_MEMBERSHIP_REQ</span> <span class="o">=</span> <span class="n">AD_MEMBERSHIP_ADMIN</span> <span class="o">+</span> <span class="p">[</span><span class="s">&#39;anothergroup&#39;</span><span class="p">,</span> <span class="s">&#39;secondarygroup&#39;</span><span class="p">]</span>	<span class="c"># only members of this group can access</span>
+<span class="n">AD_CERT_FILE</span> <span class="o">=</span> <span class="s">&#39;/path/to/certile.pem&#39;</span>	<span class="c"># this is the certificate of the Certificate Authority issuing your DCs certificate</span>
+<span class="n">AD_DEBUG</span><span class="o">=</span><span class="bp">True</span>
+<span class="n">AD_DEBUG_FILE</span><span class="o">=</span><span class="s">&#39;/tmp/ldap.debug&#39;</span>
+
+<span class="n">AUTHENTICATION_BACKENDS</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s">&#39;... .backend.ActiveDirectoryAuthenticationBackend&#39;</span><span class="p">,</span>
+    <span class="s">&#39;django.contrib.auth.backends.ModelBackend&#39;</span>
+<span class="p">)</span>
+
+<span class="c">### backend.py ###</span>
+<span class="kn">import</span> <span class="nn">ldap</span>
+<span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">import</span> <span class="nn">re</span>
+<span class="kn">import</span> <span class="nn">datetime</span>
+
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.contrib.auth.models</span> <span class="kn">import</span> <span class="n">User</span>
+
+
+<span class="k">class</span> <span class="nc">ActiveDirectoryAuthenticationBackend</span><span class="p">:</span>
+
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">	This authentication backend authenticates against Active directory.</span>
+<span class="sd">	It updates the user objects according to the settings in the AD and is</span>
+<span class="sd">	able to map specific groups to give users admin rights.</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+
+	<span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot; initialise a debuging if enabled &quot;&quot;&quot;</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">debug</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_DEBUG</span>
+		<span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_DEBUG_FILE</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">debug</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_DEBUG_FILE</span>
+			<span class="c"># is the debug file accessible?</span>
+			<span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span><span class="p">):</span>
+				<span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span><span class="p">,</span><span class="s">&#39;w&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+			<span class="k">elif</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">access</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">W_OK</span><span class="p">):</span>
+				<span class="k">raise</span> <span class="ne">IOError</span><span class="p">(</span><span class="s">&quot;Debug File is not writable&quot;</span><span class="p">)</span>
+		<span class="k">else</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span> <span class="o">=</span> <span class="bp">None</span>	
+		
+	<span class="k">def</span> <span class="nf">authenticate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">username</span><span class="o">=</span><span class="bp">None</span><span class="p">,</span><span class="n">password</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+		<span class="k">try</span><span class="p">:</span>
+			<span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">password</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+				<span class="k">return</span> <span class="bp">None</span>
+			<span class="n">ldap</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="n">ldap</span><span class="o">.</span><span class="n">OPT_X_TLS_CACERTFILE</span><span class="p">,</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_CERT_FILE</span><span class="p">)</span>
+			<span class="n">l</span> <span class="o">=</span> <span class="n">ldap</span><span class="o">.</span><span class="n">initialize</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_LDAP_URL</span><span class="p">)</span>
+			<span class="n">l</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="n">ldap</span><span class="o">.</span><span class="n">OPT_PROTOCOL_VERSION</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+			<span class="n">binddn</span> <span class="o">=</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s">@</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">username</span><span class="p">,</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_NT4_DOMAIN</span><span class="p">)</span>
+			<span class="n">l</span><span class="o">.</span><span class="n">simple_bind_s</span><span class="p">(</span><span class="n">binddn</span><span class="p">,</span><span class="n">password</span><span class="p">)</span>
+			<span class="n">l</span><span class="o">.</span><span class="n">unbind_s</span><span class="p">()</span>
+			<span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_or_create_user</span><span class="p">(</span><span class="n">username</span><span class="p">,</span><span class="n">password</span><span class="p">)</span>
+
+		<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;import error in authenticate&#39;</span><span class="p">)</span>
+		<span class="k">except</span> <span class="n">ldap</span><span class="o">.</span><span class="n">INVALID_CREDENTIALS</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">: Invalid Credentials&#39;</span> <span class="o">%</span> <span class="n">username</span><span class="p">)</span>
+
+	<span class="k">def</span> <span class="nf">get_or_create_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot; create or update the User object &quot;&quot;&quot;</span>
+		<span class="c"># get user info from AD</span>
+		<span class="n">userInfo</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_user_info</span><span class="p">(</span><span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">)</span>
+		
+		<span class="c"># is there already a user?</span>
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">username</span><span class="p">)</span>
+		<span class="k">except</span> <span class="n">User</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+			<span class="k">if</span> <span class="n">userInfo</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+				<span class="n">user</span> <span class="o">=</span> <span class="n">User</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="o">=</span><span class="n">password</span><span class="p">)</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;create new user </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">username</span><span class="p">)</span> 
+		
+		<span class="c">## update the user objects</span>
+		<span class="c"># group mapping for the access rights</span>
+		<span class="k">if</span> <span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;isAdmin&#39;</span><span class="p">]:</span>
+			<span class="n">user</span><span class="o">.</span><span class="n">is_staff</span> <span class="o">=</span> <span class="bp">True</span>
+			<span class="n">user</span><span class="o">.</span><span class="n">is_superuser</span> <span class="o">=</span> <span class="bp">True</span>
+		<span class="k">elif</span> <span class="n">userInfo</span><span class="p">:</span>
+			<span class="n">user</span><span class="o">.</span><span class="n">is_staff</span> <span class="o">=</span> <span class="bp">False</span>
+			<span class="n">user</span><span class="o">.</span><span class="n">is_superuser</span> <span class="o">=</span> <span class="bp">False</span>
+		<span class="k">else</span><span class="p">:</span>
+			<span class="n">user</span><span class="o">.</span><span class="n">is_active</span> <span class="o">=</span> <span class="bp">False</span>		
+		
+		<span class="c"># personal data</span>
+		<span class="n">user</span><span class="o">.</span><span class="n">first_name</span> <span class="o">=</span> <span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;first_name&#39;</span><span class="p">]</span>
+		<span class="n">user</span><span class="o">.</span><span class="n">last_name</span> <span class="o">=</span> <span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;last_name&#39;</span><span class="p">]</span>
+		<span class="n">user</span><span class="o">.</span><span class="n">mail</span> <span class="o">=</span> <span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;mail&#39;</span><span class="p">]</span>
+		
+		<span class="c"># cache the AD password	</span>
+		<span class="n">user</span><span class="o">.</span><span class="n">set_password</span><span class="p">(</span><span class="n">password</span><span class="p">)</span>
+		
+		<span class="n">user</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+
+		<span class="k">return</span> <span class="n">user</span>
+
+	<span class="k">def</span> <span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user_id</span><span class="p">):</span>
+		<span class="k">try</span><span class="p">:</span>
+			<span class="k">return</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">user_id</span><span class="p">)</span>
+		<span class="k">except</span> <span class="n">User</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+			<span class="k">return</span> <span class="bp">None</span>
+	
+	<span class="k">def</span> <span class="nf">debug_write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">message</span><span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot; handle debug messages &quot;&quot;&quot;</span>
+		<span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+			<span class="n">fObj</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">debugFile</span><span class="p">,</span> <span class="s">&#39;a&#39;</span><span class="p">)</span>
+			<span class="n">now</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s">&#39;%Y-%m-</span><span class="si">%d</span><span class="s"> %H:%M&#39;</span><span class="p">)</span>
+			<span class="n">fObj</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s">&quot;</span><span class="si">%s</span><span class="se">\t</span><span class="si">%s</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">now</span><span class="p">,</span><span class="n">message</span><span class="p">))</span>
+			<span class="n">fObj</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+
+	<span class="k">def</span> <span class="nf">check_group</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="n">membership</span><span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot; evaluate ADS group memberships &quot;&quot;&quot;</span>
+		<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&quot;Evaluating group membership&quot;</span><span class="p">)</span>
+		<span class="n">isValid</span> <span class="o">=</span> <span class="bp">False</span>
+		<span class="n">isAdmin</span> <span class="o">=</span> <span class="bp">False</span>
+		<span class="n">pattern</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s">r&#39;^CN=(?P&lt;groupName&gt;[\w|\d]+),&#39;</span><span class="p">)</span>
+		<span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">membership</span><span class="p">:</span>
+			<span class="n">groupMatch</span> <span class="o">=</span> <span class="n">pattern</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">group</span><span class="p">)</span>
+			<span class="k">if</span> <span class="n">groupMatch</span><span class="p">:</span>
+				<span class="n">thisGroup</span> <span class="o">=</span> <span class="n">groupMatch</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="s">&#39;groupName&#39;</span><span class="p">)</span>
+				<span class="k">if</span> <span class="n">thisGroup</span> <span class="ow">in</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_MEMBERSHIP_REQ</span><span class="p">:</span>
+					<span class="n">isValid</span> <span class="o">=</span> <span class="bp">True</span>
+				<span class="k">if</span> <span class="n">thisGroup</span> <span class="ow">in</span> <span class="n">settings</span><span class="o">.</span><span class="n">AD_MEMBERSHIP_ADMIN</span><span class="p">:</span>
+					<span class="n">isAdmin</span> <span class="o">=</span> <span class="bp">True</span>
+		
+		<span class="k">if</span> <span class="n">isAdmin</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;is admin user&#39;</span><span class="p">)</span>
+		<span class="k">elif</span> <span class="n">isValid</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;is normal user&#39;</span><span class="p">)</span>
+		<span class="k">else</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;does not have the AD group membership needed&#39;</span><span class="p">)</span>
+			
+		<span class="k">return</span> <span class="n">isAdmin</span><span class="p">,</span> <span class="n">isValid</span>
+	
+	<span class="k">def</span> <span class="nf">get_user_info</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+		<span class="sd">&quot;&quot;&quot; get user info from ADS to a dictionary &quot;&quot;&quot;</span>
+		<span class="k">try</span><span class="p">:</span>
+			<span class="n">userInfo</span> <span class="o">=</span> <span class="p">{</span>
+			        <span class="s">&#39;username&#39;</span> <span class="p">:</span> <span class="n">username</span><span class="p">,</span>
+			        <span class="s">&#39;password&#39;</span> <span class="p">:</span> <span class="n">password</span><span class="p">,</span>
+			<span class="p">}</span>
+			<span class="c"># prepare LDAP connection</span>
+			<span class="n">ldap</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="n">ldap</span><span class="o">.</span><span class="n">OPT_X_TLS_CACERTFILE</span><span class="p">,</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_CERT_FILE</span><span class="p">)</span>
+			<span class="n">ldap</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="n">ldap</span><span class="o">.</span><span class="n">OPT_REFERRALS</span><span class="p">,</span><span class="mi">0</span><span class="p">)</span> <span class="c"># DO NOT TURN THIS OFF OR SEARCH WON&#39;T WORK!      </span>
+			
+			<span class="c"># initialize</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;ldap.initialize...&#39;</span><span class="p">)</span>
+			<span class="n">l</span> <span class="o">=</span> <span class="n">ldap</span><span class="o">.</span><span class="n">initialize</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_LDAP_URL</span><span class="p">)</span>
+			<span class="n">l</span><span class="o">.</span><span class="n">set_option</span><span class="p">(</span><span class="n">ldap</span><span class="o">.</span><span class="n">OPT_PROTOCOL_VERSION</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+		
+			<span class="c"># bind</span>
+			<span class="n">binddn</span> <span class="o">=</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s">@</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">username</span><span class="p">,</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_NT4_DOMAIN</span><span class="p">)</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;ldap.bind </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">binddn</span><span class="p">)</span>
+			<span class="n">l</span><span class="o">.</span><span class="n">bind_s</span><span class="p">(</span><span class="n">binddn</span><span class="p">,</span><span class="n">password</span><span class="p">)</span>
+		
+			<span class="c"># search</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;search...&#39;</span><span class="p">)</span>
+			<span class="n">result</span> <span class="o">=</span> <span class="n">l</span><span class="o">.</span><span class="n">search_ext_s</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_SEARCH_DN</span><span class="p">,</span><span class="n">ldap</span><span class="o">.</span><span class="n">SCOPE_SUBTREE</span><span class="p">,</span><span class="s">&quot;sAMAccountName=</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">username</span><span class="p">,</span><span class="n">settings</span><span class="o">.</span><span class="n">AD_SEARCH_FIELDS</span><span class="p">)[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&quot;results in </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">result</span><span class="p">)</span>
+		
+			<span class="c"># Validate that they are a member of review board group</span>
+			<span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;memberOf&#39;</span><span class="p">):</span>
+				<span class="n">membership</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;memberOf&#39;</span><span class="p">]</span>
+			<span class="k">else</span><span class="p">:</span>
+				<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&#39;AD user has no group memberships&#39;</span><span class="p">)</span>
+				<span class="k">return</span> <span class="bp">None</span>
+		
+			<span class="c"># user ADS Groups</span>
+			<span class="n">isAdmin</span><span class="p">,</span> <span class="n">isValid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">check_group</span><span class="p">(</span><span class="n">membership</span><span class="p">)</span>
+		
+			<span class="k">if</span> <span class="ow">not</span> <span class="n">isValid</span><span class="p">:</span>
+				<span class="k">return</span> <span class="bp">None</span>
+			
+			<span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;isAdmin&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">isAdmin</span>
+			
+			<span class="c"># get user info from ADS</span>
+			<span class="c"># get email</span>
+			<span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;mail&#39;</span><span class="p">):</span>
+				<span class="n">mail</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;mail&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+			<span class="k">else</span><span class="p">:</span>
+				<span class="n">mail</span> <span class="o">=</span> <span class="s">&quot;&quot;</span>
+			
+			<span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;mail&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">mail</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&quot;mail=</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">mail</span><span class="p">)</span>			
+			
+			<span class="c"># get surname</span>
+			<span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;sn&#39;</span><span class="p">):</span>
+				<span class="n">last_name</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;sn&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+			<span class="k">else</span><span class="p">:</span>
+				<span class="n">last_name</span> <span class="o">=</span> <span class="bp">None</span>
+			
+			<span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;last_name&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">last_name</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&quot;sn=</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">last_name</span><span class="p">)</span>
+		
+			<span class="c"># get display name</span>
+			<span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;givenName&#39;</span><span class="p">):</span>
+				<span class="n">first_name</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="s">&#39;givenName&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+			<span class="k">else</span><span class="p">:</span>
+				<span class="n">first_name</span> <span class="o">=</span> <span class="bp">None</span>
+			
+			<span class="n">userInfo</span><span class="p">[</span><span class="s">&#39;first_name&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">first_name</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&quot;first_name=</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">first_name</span><span class="p">)</span>
+			
+			<span class="c"># LDAP unbind</span>
+			<span class="n">l</span><span class="o">.</span><span class="n">unbind_s</span><span class="p">()</span>
+			<span class="k">return</span> <span class="n">userInfo</span>
+		
+		<span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="s">&quot;exception caught!&quot;</span><span class="p">)</span>
+			<span class="bp">self</span><span class="o">.</span><span class="n">debug_write</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+			<span class="k">return</span> <span class="bp">None</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

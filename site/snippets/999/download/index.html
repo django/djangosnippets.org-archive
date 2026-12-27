@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 999</title>
+<pre># views.py
+
+from django.core.files.uploadhandler import FileUploadHandler,    UploadFileException   
+
+# class who handles the upload
+class ProgressUploadHandler(FileUploadHandler):
+    &quot;&quot;&quot;
+    Download the file and store progression in the session
+    &quot;&quot;&quot;
+    def __init__(self, request=None, outPath=&quot;/tmp&quot;):
+        super(ProgressUploadHandler, self).__init__(request)
+        self.progress_id = None
+        self.cache_key = None
+        self.request = request
+        self.outPath = outPath
+        self.destination = None
+
+    def handle_raw_input(self, input_data, META, content_length, boundary, encoding=None):
+        self.content_length = content_length
+        if &#x27;X-Progress-ID&#x27; in self.request.GET :
+            self.progress_id = self.request.GET[&#x27;X-Progress-ID&#x27;]
+        elif &#x27;X-Progress-ID&#x27; in self.request.META:
+            self.progress_id = self.request.META[&#x27;X-Progress-ID&#x27;]
+        if self.progress_id:
+           self.cache_key = self.progress_id
+           self.request.session[&#x27;upload_progress_%s&#x27; % self.cache_key] =  {
+                &#x27;length&#x27;: self.content_length,
+                &#x27;uploaded&#x27; : 0
+           }
+
+    def new_file(self, field_name, file_name, content_type, content_length, charset=None):
+        #if not is_valid_upload(file_name):         # here you can use a function to filter uploaded files.
+        #    raise    UploadFileException , &quot;forbidden file type&quot; 
+        self.outPath = os.path.join(self.outPath, file_name)
+        self.destination = open(self.outPath, &#x27;wb+&#x27;)
+        pass
+
+    def receive_data_chunk(self, raw_data, start):
+        data = self.request.session[&#x27;upload_progress_%s&#x27; % self.cache_key]
+        data[&#x27;uploaded&#x27;] += self.chunk_size
+        self.request.session[&#x27;upload_progress_%s&#x27; % self.cache_key] = data
+        self.request.session.save()
+        self.destination.write( raw_data)
+        # data wont be passed to any other handler
+        return None
+    
+    def file_complete(self, file_size):
+        pass
+
+    def upload_complete(self):
+       try:
+        self.destination.close()
+       except:
+        pass
+       del self.request.session[&#x27;upload_progress_%s&#x27; % self.cache_key]
+       
+       
+# view that display the current upload progress (json)
+def upload_progress(request):
+    &quot;&quot;&quot;
+    Return JSON object with information about the progress of an upload.
+    &quot;&quot;&quot;
+    progress_id = &#x27;&#x27;
+    if &#x27;X-Progress-ID&#x27; in request.GET:
+        progress_id = request.GET[&#x27;X-Progress-ID&#x27;]
+    elif &#x27;X-Progress-ID&#x27; in request.META:
+        progress_id = request.META[&#x27;X-Progress-ID&#x27;]
+    if progress_id:
+        cache_key = &quot;%s&quot; % (progress_id)
+        data = request.session.get(&#x27;upload_progress_%s&#x27; % cache_key, None)
+        return HttpResponse(simplejson.dumps(data))
+    else:
+        return HttpResponseServerError(&#x27;Server Error: You must provide X-Progress-ID header or query param.&#x27;)
+
+# view thath launch the upload process 
+def upload_form(request):
+    if request.method == &#x27;POST&#x27;:
+        outPath = os.path.join(settings.UPLOAD_ROOT, str(request.user.id))   # set your upload path here
+        if not os.path.exists(outPath):
+            os.makedirs(outPath)
+        request.upload_handlers.insert(0, ProgressUploadHandler(request, outPath)) # place our custom upload in first position
+        upload_file = request.FILES.get(&#x27;file&#x27;, None)   # start the upload
+        return HttpResponse(&quot;uploaded ok&quot;)
+
+
+# the html upload form. i use an iframe as target so the page isnt reloaded.
+# the upload_form view is used to receive the file
+
+    &lt;form name=&quot;upload_form&quot;  id=&quot;upload_form&quot; method=&quot;POST&quot; enctype=&quot;multipart/form-data&quot;target=&quot;VIRTUAL&quot; &gt;
+        Fichier:  &lt;input type=&quot;file&quot; name=&quot;file&quot; id=&quot;id_file&quot; size=&quot;45&quot; style=&quot;;height:25px;&quot; /&gt; 
+        &lt;button id=&quot;upload_submit&quot; onclick=&quot;doupload()&quot;  style=&quot;height:25px;padding:1px&quot;&gt;
+        &lt;img src=&quot;/media/etiquettes/commons/accept.gif&quot; border=&quot;0&quot; /&gt;&amp;nbsp;envoyer&lt;/button&gt;
+        &lt;div id=&quot;progress_container&quot; style=&quot;display:none;width:300px;border:1px solid red;text-align:left;height:15px&quot;&gt;
+           &lt;div id=&#x27;progress&#x27; style=&#x27;background:#CCFF99;text-align:center;display:none;padding:5px;width:0%;color:black;font-size:10px;font-weight:bold;&#x27;&gt;0%&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;iframe id=&quot;VIRTUAL&quot; name=&quot;VIRTUAL&quot; style=&quot;display:none&quot; width=&quot;1&quot; height=&quot;1&quot; src=&quot;about:blank&quot;&gt;&lt;/iframe&gt;
+    &lt;/form&gt;
+
+
+
+</pre>

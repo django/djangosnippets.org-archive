@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 284</title>
+<pre>from django.template import loader
+from django.http import Http404, HttpResponse, HttpResponseRedirect, HttpResponseNotModified
+from django.template import Template, Context, TemplateDoesNotExist
+import mimetypes
+import os
+import posixpath
+import re
+import rfc822
+import stat
+import urllib
+
+def serve(request, path, document_root=&#x27;&#x27;, app_media_folder=&#x27;&#x27;, show_indexes=False):
+    &quot;&quot;&quot;
+    Serve static files below a given point in the directory structure.
+
+    To use, put a URL pattern such as::
+
+        (r&#x27;^(?P&lt;path&gt;.*)$&#x27;, &#x27;django.views.static.serve&#x27;, {&#x27;document_root&#x27; : &#x27;/path/to/my/files/&#x27;})
+
+    in your URLconf. You may
+    also set ``show_indexes`` to ``True`` if you&#x27;d like to serve a basic index
+    of the directory.  This index view will use the template hardcoded below,
+    but if you&#x27;d like to override it, you can create a template called
+    ``static/directory_index``.
+    &quot;&quot;&quot;
+
+    # Clean up given path to only allow serving files below document_root.
+    path = posixpath.normpath(urllib.unquote(path))
+    newpath = &#x27;&#x27;
+    for part in path.split(&#x27;/&#x27;):
+        if not part:
+            # strip empty path components
+            continue
+        drive, part = os.path.splitdrive(part)
+        head, part = os.path.split(part)
+        if part in (os.curdir, os.pardir):
+            # strip &#x27;.&#x27; amd &#x27;..&#x27; in path
+            continue
+        newpath = os.path.join(newpath, part).replace(&#x27;\\&#x27;, &#x27;/&#x27;)
+    if newpath and path != newpath:
+        return HttpResponseRedirect(newpath)
+    
+    fullpath = get_fullpath(newpath, document_root, app_media_folder)
+#    fullpath = os.path.join(document_root, newpath)
+    if os.path.isdir(fullpath):
+        if show_indexes:
+            return directory_index(newpath, fullpath)
+        raise Http404, &quot;Directory indexes are not allowed here.&quot;
+    if not os.path.exists(fullpath):
+        raise Http404, &#x27;&quot;%s&quot; does not exist&#x27; % fullpath
+    # Respect the If-Modified-Since header.
+    statobj = os.stat(fullpath)
+    if not was_modified_since(request.META.get(&#x27;HTTP_IF_MODIFIED_SINCE&#x27;),
+                              statobj[stat.ST_MTIME], statobj[stat.ST_SIZE]):
+        return HttpResponseNotModified()
+    mimetype = mimetypes.guess_type(fullpath)[0]
+    contents = open(fullpath, &#x27;rb&#x27;).read()
+    response = HttpResponse(contents, mimetype=mimetype)
+    response[&quot;Last-Modified&quot;] = rfc822.formatdate(statobj[stat.ST_MTIME])
+    return response
+
+DEFAULT_DIRECTORY_INDEX_TEMPLATE = &quot;&quot;&quot;
+&lt;!DOCTYPE html PUBLIC &quot;-//W3C//DTD XHTML 1.0 Transitional//EN&quot; &quot;http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd&quot;&gt;
+&lt;html xmlns=&quot;http://www.w3.org/1999/xhtml&quot; xml:lang=&quot;en&quot; lang=&quot;en&quot;&gt;
+  &lt;head&gt;
+    &lt;meta http-equiv=&quot;Content-type&quot; content=&quot;text/html; charset=utf-8&quot; /&gt;
+    &lt;meta http-equiv=&quot;Content-Language&quot; content=&quot;en-us&quot; /&gt;
+    &lt;meta name=&quot;robots&quot; content=&quot;NONE,NOARCHIVE&quot; /&gt;
+    &lt;title&gt;Index of {{ directory|escape }}&lt;/title&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;h1&gt;Index of {{ directory|escape }}&lt;/h1&gt;
+    &lt;ul&gt;
+      {% for f in file_list %}
+      &lt;li&gt;&lt;a href=&quot;{{ f|urlencode }}&quot;&gt;{{ f|escape }}&lt;/a&gt;&lt;/li&gt;
+      {% endfor %}
+    &lt;/ul&gt;
+  &lt;/body&gt;
+&lt;/html&gt;
+&quot;&quot;&quot;
+
+def directory_index(path, fullpath):
+    try:
+        t = loader.get_template(&#x27;static/directory_index&#x27;)
+    except TemplateDoesNotExist:
+        t = Template(DEFAULT_DIRECTORY_INDEX_TEMPLATE, name=&#x27;Default directory index template&#x27;)
+    files = []
+    for f in os.listdir(fullpath):
+        if not f.startswith(&#x27;.&#x27;):
+            if os.path.isdir(os.path.join(fullpath, f)):
+                f += &#x27;/&#x27;
+            files.append(f)
+    c = Context({
+        &#x27;directory&#x27; : path + &#x27;/&#x27;,
+        &#x27;file_list&#x27; : files,
+    })
+    return HttpResponse(t.render(c))
+
+def was_modified_since(header=None, mtime=0, size=0):
+    &quot;&quot;&quot;
+    Was something modified since the user last downloaded it?
+
+    header
+      This is the value of the If-Modified-Since header.  If this is None,
+      I&#x27;ll just return True.
+
+    mtime
+      This is the modification time of the item we&#x27;re talking about.
+
+    size
+      This is the size of the item we&#x27;re talking about.
+    &quot;&quot;&quot;
+    try:
+        if header is None:
+            raise ValueError
+        matches = re.match(r&quot;^([^;]+)(; length=([0-9]+))?$&quot;, header,
+                           re.IGNORECASE)
+        header_mtime = rfc822.mktime_tz(rfc822.parsedate_tz(
+            matches.group(1)))
+        header_len = matches.group(3)
+        if header_len and int(header_len) != size:
+            raise ValueError
+        if mtime &gt; header_mtime:
+            raise ValueError
+    except (AttributeError, ValueError):
+        return True
+    return False
+
+def get_fullpath(path, document_root, app_media_folder):
+    from django.conf import settings
+    
+    if document_root:
+        fullpath = os.path.join(document_root, path)
+        if os.path.exists(fullpath):
+            return fullpath
+        
+    for app in settings.INSTALLED_APPS:
+        try:
+            model = __import__(app, {}, {}, [&#x27;&#x27;])
+            basepath = os.path.dirname(model.__file__)
+            fullpath = os.path.normcase(os.path.join(basepath, app_media_folder, path))
+            if os.path.exists(fullpath):
+                return fullpath
+        except:
+            print &#x27;Cannot import model %s&#x27; % app
+            
+    else:
+        return &#x27;&#x27;
+    </pre>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2841</title>
+<pre>from itertools import groupby, chain
+
+from django import forms
+from django.forms import Widget
+from django.forms.widgets import SubWidget, SelectMultiple
+from django.forms.util import flatatt
+from django.utils.html import conditional_escape
+from django.utils.encoding import StrAndUnicode, force_unicode
+from django.utils.safestring import mark_safe
+
+class CheckboxInput(SubWidget):
+    &quot;&quot;&quot;
+    An object used by CheckboxRenderer that represents a single
+    &lt;input type=&#x27;checkbox&#x27;&gt;.
+    &quot;&quot;&quot;
+    def __init__(self, name, value, attrs, choice, index):
+        self.name, self.value = name, value
+        self.attrs = attrs
+        self.choice_value = force_unicode(choice[0])
+        self.choice_label = force_unicode(choice[1])
+        self.index = index
+
+    def __unicode__(self):
+        return self.render()
+
+    def render(self, name=None, value=None, attrs=None, choices=()):
+        name = name or self.name
+        value = value or self.value
+        attrs = attrs or self.attrs
+
+        if &#x27;id&#x27; in self.attrs:
+            label_for = &#x27; for=&quot;%s_%s&quot;&#x27; % (self.attrs[&#x27;id&#x27;], self.index)
+        else:
+            label_for = &#x27;&#x27;
+        choice_label = conditional_escape(force_unicode(self.choice_label))
+        return mark_safe(u&#x27;&lt;label%s&gt;%s %s&lt;/label&gt;&#x27; % (label_for, self.tag(), choice_label))
+
+    def is_checked(self):
+        return self.choice_value in self.value
+
+    def tag(self):
+        if &#x27;id&#x27; in self.attrs:
+            self.attrs[&#x27;id&#x27;] = &#x27;%s_%s&#x27; % (self.attrs[&#x27;id&#x27;], self.index)
+        final_attrs = dict(self.attrs, type=&#x27;checkbox&#x27;, name=self.name, value=self.choice_value)
+        if self.is_checked():
+            final_attrs[&#x27;checked&#x27;] = &#x27;checked&#x27;
+        return mark_safe(u&#x27;&lt;input%s /&gt;&#x27; % flatatt(final_attrs))
+
+class CheckboxRenderer(StrAndUnicode):
+    def __init__(self, name, value, attrs, choices):
+        self.name, self.value, self.attrs = name, value, attrs
+        self.choices = choices
+
+    def __iter__(self):
+        for i, choice in enumerate(self.choices):
+            yield CheckboxInput(self.name, self.value, self.attrs.copy(), choice, i)
+
+    def __getitem__(self, idx):
+        choice = self.choices[idx] # Let the IndexError propogate
+        return CheckboxInput(self.name, self.value, self.attrs.copy(), choice, idx)
+
+    def __unicode__(self):
+        return self.render()
+
+    def render(self):
+        &quot;&quot;&quot;Outputs a &lt;ul&gt; for this set of checkbox fields.&quot;&quot;&quot;
+        return mark_safe(u&#x27;&lt;ul&gt;\n%s\n&lt;/ul&gt;&#x27; % u&#x27;\n&#x27;.join([u&#x27;&lt;li&gt;%s&lt;/li&gt;&#x27;
+                % force_unicode(w) for w in self]))
+
+class CheckboxMultipleSelect(SelectMultiple):
+    &quot;&quot;&quot;
+    Checkbox multi select field that enables iteration of each checkbox
+    Similar to django.forms.widgets.RadioSelect
+    &quot;&quot;&quot;
+    renderer = CheckboxRenderer
+
+    def __init__(self, *args, **kwargs):
+        # Override the default renderer if we were passed one.
+        renderer = kwargs.pop(&#x27;renderer&#x27;, None)
+        if renderer:
+            self.renderer = renderer
+        super(CheckboxMultipleSelect, self).__init__(*args, **kwargs)
+
+    def subwidgets(self, name, value, attrs=None, choices=()):
+        for widget in self.get_renderer(name, value, attrs, choices):
+            yield widget
+
+    def get_renderer(self, name, value, attrs=None, choices=()):
+        &quot;&quot;&quot;Returns an instance of the renderer.&quot;&quot;&quot;
+        if value is None: value = &#x27;&#x27;
+        str_values = set([force_unicode(v) for v in value]) # Normalize to string.
+        if attrs is None:
+            attrs = {}
+        if &#x27;id&#x27; not in attrs:
+            attrs[&#x27;id&#x27;] = name
+        final_attrs = self.build_attrs(attrs)
+        choices = list(chain(self.choices, choices))
+        return self.renderer(name, str_values, final_attrs, choices)
+
+    def render(self, name, value, attrs=None, choices=()):
+        return self.get_renderer(name, value, attrs, choices).render()
+
+    def id_for_label(self, id_):
+        if id_:
+            id_ += &#x27;_0&#x27;
+        return id_</pre>

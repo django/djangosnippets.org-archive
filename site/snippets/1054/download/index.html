@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1054</title>
+<pre># models.py
+from django.db import models
+
+class Entry(models.Model):
+    title = models.CharField(max_length=255)
+    body = models.TextField()
+    created = models.DateTimeField(auto_now_add = True)
+    author = models.ForeignKey(&#x27;auth.User&#x27;)
+    
+    def __unicode__(self):
+        return self.title
+    
+    class Meta:
+        verbose_name_plural = &#x27;entries&#x27;
+
+# admin.py
+from django.contrib import admin
+from models import Entry
+
+class EntryAdmin(admin.ModelAdmin):
+    list_display = (&#x27;title&#x27;, &#x27;created&#x27;, &#x27;author&#x27;)
+    list_filter = (&#x27;author&#x27;,)
+    exclude = [&#x27;author&#x27;]
+    
+    def queryset(self, request):
+        qs = super(EntryAdmin, self).queryset(request)
+        if request.user.is_superuser:
+            return qs
+        else:
+            return qs.filter(author = request.user)
+    
+    def save_model(self, request, obj, form, change):
+        obj.author = request.user
+        obj.save()
+    
+    def has_change_permission(self, request, obj=None):
+        if not obj:
+            return True # So they can see the change list page
+        if request.user.is_superuser or obj.author == request.user:
+            return True
+        else:
+            return False
+    
+    has_delete_permission = has_change_permission    
+
+admin.site.register(Entry, EntryAdmin)
+</pre>

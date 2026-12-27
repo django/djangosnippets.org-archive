@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 787</title>
+<pre>from django.http import HttpResponse, Http404
+from django.views.decorators.cache import cache_control
+from PIL import Image
+
+@cache_control(max_age=3600*24*30)
+def gradient(request, direction, r1, g1, b1, r2, g2, b2, size, grad_size):
+	&quot;&quot;&quot;
+	Create an image gradient on the fly as a PNG file.
+
+	Arguments:
+
+	direction
+		The direction of the gradient as &#x27;left&#x27;, &#x27;right&#x27;, &#x27;up&#x27; or &#x27;down&#x27;.
+
+	r1, g1, b1, r2, g2, b2
+		RGB Values for the start and the end of the gradient. (0 to 255)
+
+	size
+		The width or height of the generated image.
+
+	grad_size
+		The width or height of the gradient. If greater	than &#x27;size&#x27;, the
+		invisible part of the gradient is simply discarded.
+
+	Use a regular expression like this in urls.py:
+	r&#x27;^gradient-([a-z]*)-([0-9]*),([0-9]*),([0-9]*)-to-([0-9]*),([0-9]*),([0-9]*)-([0-9]*})-of-([0-9]*).png$&#x27;
+
+	Example usage from CSS:
+	&#x27;background: url(/gradient-down-255,255,255-to-0,0,0-70-of-120.png) repeat-x;&#x27;
+
+	Author: Jens Breit
+	&quot;&quot;&quot;
+	rgb1 = (int(r1),int(g1),int(b1))
+	rgb2 = (int(r2),int(g2),int(b2))
+	size = int(size)
+	grad_size = int(grad_size)
+	# validate input ranges
+	for z in rgb1 + rgb2:
+		if z &lt; 0 or z &gt; 255:
+			raise Http404
+	if size &gt; 2000:
+		raise Http404
+	# create image
+	if direction == &#x27;up&#x27; or direction == &#x27;down&#x27;:
+		im = Image.new(&#x27;RGB&#x27;, (1, size))
+	elif direction == &#x27;left&#x27; or direction == &#x27;right&#x27;:
+		im = Image.new(&#x27;RGB&#x27;, (size, 1))
+	else:
+		raise Http404 # because of invalid direction
+	def channel(i, c):
+		&quot;&quot;&quot;calculate the value of a single color channel for a single pixel&quot;&quot;&quot;
+		return rgb1[c] + int((i * 1.0 / grad_size) * (rgb2[c] - rgb1[c]))
+	def color(i):
+		&quot;&quot;&quot;calculate the RGB value of a single pixel&quot;&quot;&quot;
+		return tuple([channel(i, c) for c in range(3)])
+	gradient = [ color(i) for i in xrange(size) ]
+	if direction == &#x27;up&#x27; or direction == &#x27;left&#x27;:
+		gradient.reverse()
+	# put gradient into image
+	im.putdata(gradient)	
+	# send image
+	r = HttpResponse()
+	r[&#x27;Content-Type&#x27;] = &#x27;image/png&#x27;
+	im.save(r, &#x27;PNG&#x27;)
+	return r</pre>

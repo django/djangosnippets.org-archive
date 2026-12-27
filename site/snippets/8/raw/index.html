@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 8</title>
+<pre>from django.http import HttpResponse
+from django.utils import simplejson
+from django.conf import settings
+
+class SimpleAjaxException(Exception):pass
+
+def ajax_ok_data(data=&#x27;&#x27;, next=None, message=None):
+    return ajax_data(&#x27;ok&#x27;, data=data, next=next, message=message)
+
+def ajax_fail_data(error=&#x27;&#x27;, next=None, message=None):
+    return ajax_data(&#x27;fail&#x27;, error=error, next=next, message=message)
+    
+def ajax_ok(data=&#x27;&#x27;, next=None, message=None):
+    &quot;&quot;&quot;
+    return a success response
+    &quot;&quot;&quot;
+    
+    return json_response(ajax_ok_data(data, next, message))
+
+def ajax_fail(error=&#x27;&#x27;, next=None, message=None):
+    &quot;&quot;&quot;
+    return an error response
+    &quot;&quot;&quot;
+    
+    return json_response(ajax_fail_data(error, next, message))
+
+def json(data, check=False):
+    encode = settings.DEFAULT_CHARSET
+    if check:
+        if not is_ajax_data(data):
+            raise SimpleAjaxException, &#x27;Return data should be follow the Simple Ajax Data Format&#x27;
+    return simplejson.dumps(uni_str(data, encode))
+    
+def json_response(data, check=False):
+    encode = settings.DEFAULT_CHARSET
+    if check:
+        if not is_ajax_data(data):
+            raise SimpleAjaxException, &#x27;Return data should be follow the Simple Ajax Data Format&#x27;
+    return HttpResponse(simplejson.dumps(uni_str(data, encode)))
+
+def ajax_data(response_code, data=None, error=None, next=None, message=None):
+    &quot;&quot;&quot;if the response_code is true, then the data is set in &#x27;data&#x27;,
+    if the response_code is false, then the data is set in &#x27;error&#x27;
+    &quot;&quot;&quot;
+    
+    r = dict(response=&#x27;ok&#x27;, data=&#x27;&#x27;, error=&#x27;&#x27;, next=&#x27;&#x27;, message=&#x27;&#x27;)
+    if response_code is True or response_code.lower() in (&#x27;ok&#x27;, &#x27;yes&#x27;, &#x27;true&#x27;):
+        r[&#x27;response&#x27;] = &#x27;ok&#x27;
+    else:
+        r[&#x27;response&#x27;] = &#x27;fail&#x27;
+    if data:
+        r[&#x27;data&#x27;] = data
+    if error:
+        r[&#x27;error&#x27;] = error
+    if next:
+        r[&#x27;next&#x27;] = next
+    if message:
+        r[&#x27;message&#x27;] = message
+    return r
+    
+def is_ajax_data(data):
+    &quot;&quot;&quot;Judge if a data is an Ajax data&quot;&quot;&quot;
+    
+    if not isinstance(data, dict): return False
+    for k in data.keys():
+        if not k in (&#x27;response&#x27;, &#x27;data&#x27;, &#x27;error&#x27;, &#x27;next&#x27;, &#x27;message&#x27;): return False
+    if not data.has_key(&#x27;response&#x27;): return False
+    if not data[&#x27;response&#x27;] in (&#x27;ok&#x27;, &#x27;fail&#x27;): return False
+    return True
+
+def uni_str(a, encoding=None):
+    if not encoding:
+        encoding = settings.DEFAULT_CHARSET
+    if isinstance(a, (list, tuple)):
+        s = []
+        for i, k in enumerate(a):
+            s.append(uni_str(k, encoding))
+        return s
+    elif isinstance(a, dict):
+        s = {}
+        for i, k in enumerate(a.items()):
+            key, value = k
+            s[uni_str(key, encoding)] = uni_str(value, encoding)
+        return s
+    elif isinstance(a, unicode):
+        return a
+    elif isinstance(a, (int, float)):
+        return a
+    elif isinstance(a, str) or (hasattr(a, &#x27;__str__&#x27;) and callable(getattr(a, &#x27;__str__&#x27;))):
+        if getattr(a, &#x27;__str__&#x27;):
+            a = str(a)
+        return unicode(a, encoding)
+    else:
+        return a
+</pre>

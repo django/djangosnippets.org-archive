@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2673</title>
+<pre>class ButtonAdmin(admin.ModelAdmin):
+    &quot;&quot;&quot;
+    A subclass of this admin will let you add buttons (like history) in the
+    change view of an entry.
+
+    ex.
+    class FooAdmin(ButtonAdmin):
+       ...
+
+       def bar(self, request, obj=None):
+          if obj != None: obj.bar()
+          return None # Redirect or Response or None
+       bar.short_description=&#x27;Example button&#x27;
+
+       list_buttons = [ bar ]
+       change_buttons = [ bar ]
+
+    you can then put the following in your admin/change_form.html template:
+
+       {% block object-tools %}
+           {% if change %}{% if not is_popup %}
+           &lt;ul class=&quot;object-tools&quot;&gt;
+           {% for button in buttons %}
+             &lt;li&gt;&lt;a href=&quot;{{ button.func_name }}/&quot;&gt;{{ button.short_description }}&lt;/a&gt;&lt;/li&gt;
+           {% endfor %}
+           &lt;li&gt;&lt;a href=&quot;history/&quot; class=&quot;historylink&quot;&gt;History&lt;/a&gt;&lt;/li&gt;
+           {% if has_absolute_url %}&lt;li&gt;&lt;a href=&quot;../../../r/{{ content_type_id }}/{{ object_id }}/&quot; class=&quot;viewsitelink&quot;&gt;View on site&lt;/a&gt;&lt;/li&gt;{% endif%}
+           &lt;/ul&gt;
+           {% endif %}{% endif %}
+       {% endblock %}
+
+    &quot;&quot;&quot;
+    change_buttons=[]
+    list_buttons=[]
+
+    def button_view_dispatcher(self, request, url):
+        # Dispatch the url to a function call
+        if url is not None:
+            import re
+            res = re.match(&#x27;(.*/)?(?P&lt;id&gt;\d+)/(?P&lt;command&gt;.*)&#x27;, url)
+            if res:
+                if res.group(&#x27;command&#x27;) in [b.func_name for b in self.change_buttons]:
+                    obj = self.model._default_manager.get(pk=res.group(&#x27;id&#x27;))
+                    response = getattr(self, res.group(&#x27;command&#x27;))(request, obj)
+                    if response is None:
+                        from django.http import HttpResponseRedirect
+                        return HttpResponseRedirect(request.META[&#x27;HTTP_REFERER&#x27;])
+                    return response
+            else:
+                res = re.match(&#x27;(.*/)?(?P&lt;command&gt;.*)&#x27;, url)
+                if res:
+                    if res.group(&#x27;command&#x27;) in [b.func_name for b in self.list_buttons]:
+                        response = getattr(self, res.group(&#x27;command&#x27;))(request)
+                        if response is None:
+                            from django.http import HttpResponseRedirect
+                            return HttpResponseRedirect(request.META[&#x27;HTTP_REFERER&#x27;])
+                        return response
+        # Delegate to the appropriate method, based on the URL.
+        from django.contrib.admin.util import unquote
+        if url is None:
+            return self.changelist_view(request)
+        elif url == &quot;add&quot;:
+            return self.add_view(request)
+        elif url.endswith(&#x27;/history&#x27;):
+            return self.history_view(request, unquote(url[:-8]))
+        elif url.endswith(&#x27;/delete&#x27;):
+            return self.delete_view(request, unquote(url[:-7]))
+        else:
+            return self.change_view(request, unquote(url))
+
+    def get_urls(self):
+        from django.conf.urls.defaults import url, patterns
+        from django.utils.functional import update_wrapper
+        # Define a wrapper view
+        def wrap(view):
+            def wrapper(*args, **kwargs):
+                return self.admin_site.admin_view(view)(*args, **kwargs)
+            return update_wrapper(wrapper, view)
+        #  Add the custom button url
+        urlpatterns = patterns(&#x27;&#x27;,
+            url(r&#x27;^(.+)/$&#x27;, wrap(self.button_view_dispatcher),)
+        )
+        return urlpatterns + super(ButtonAdmin, self).get_urls()
+
+    def change_view(self, request, object_id, form_url=&#x27;&#x27;, extra_context=None):
+        if not extra_context: extra_context = {}
+        if hasattr(self, &#x27;change_buttons&#x27;):
+            extra_context[&#x27;buttons&#x27;] = self._convert_buttons(self.change_buttons)
+        if &#x27;/&#x27; in object_id:
+            object_id = object_id[:object_id.find(&#x27;/&#x27;)]
+        return super(ButtonAdmin, self).change_view(request, object_id, form_url, extra_context)
+
+    def changelist_view(self, request, extra_context=None):
+        if not extra_context: extra_context = {}
+        if hasattr(self, &#x27;list_buttons&#x27;):
+            extra_context[&#x27;buttons&#x27;] = self._convert_buttons(self.list_buttons)
+        return super(ButtonAdmin, self).changelist_view(request, extra_context)
+
+    def _convert_buttons(self, orig_buttons):
+        buttons = []
+        for b in orig_buttons:
+            buttons.append({ &#x27;func_name&#x27;: b.func_name, &#x27;short_description&#x27;: b.short_description })
+        return buttons</pre>

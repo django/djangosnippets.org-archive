@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1569</title>
+<pre>#########################
+# models.py
+#########################
+from django.db import models
+from django.contrib.flatpages.models import FlatPage
+from django.contrib.auth.models import User
+
+class Permission(models.Model):
+    &#x27;&#x27;&#x27;
+    A mapping of Flatpage URLs to Users. 
+    NOTE: for this to work, the user must already have 
+    permissions to edit FlatPages.
+    &#x27;&#x27;&#x27;
+    url = models.CharField(max_length=255, \
+        help_text=&#x27;The selected Users will be able to edit all FlatPages \
+        that begin with this URL. For example: &quot;/johndoe/&quot;&#x27;)
+    users = models.ManyToManyField(User, related_name=&quot;flatpagepermission&quot;)
+
+    def __unicode__(self):
+        return self.url
+
+    class Meta:
+        ordering = [&#x27;url&#x27;, ]
+
+def user_has_flatpage_permission(user, url):
+    &#x27;&#x27;&#x27;
+    A helper function to check to see if the given user has 
+    permission to edit the flatpage associated with the given URL.
+
+    user = a django.contrib.auth.models.User object
+    url = a URL fragment for a FlatPage. E.g. /about/something/else
+    &#x27;&#x27;&#x27;
+    if user.is_superuser:
+        return True
+
+    perms = Permission.objects.filter(users=user)
+    for p in perms:
+        if url.startswith(p.url):
+            return True
+    return False
+
+#########################
+# admin.py
+#########################
+from flatpage_addons.models import Permission
+from django.contrib import admin
+
+class PermissionAdmin(admin.ModelAdmin):
+    list_display = (&#x27;url&#x27;, )
+
+admin.site.register(Permission, PermissionAdmin)
+
+##################################
+# templatetags/flatpage_addons_extras.py
+##################################
+from django import template
+from django.template import Variable, VariableDoesNotExist
+from django.contrib.auth.models import User
+from de_concierge.flatpage_addons.models import user_has_flatpage_permission
+from django.contrib.admin.templatetags import admin_list
+
+register = template.Library()
+
+def results(user, cl):
+    &#x27;&#x27;&#x27;
+    Modified from django.contrib.admin.templatetags.admin_list
+    Generates a list of items for the Admin&#x27;s change_list page.
+    This function filters out those FlatPage objects that do 
+    for which the current user does not have Permission.
+    &#x27;&#x27;&#x27;
+    for res in cl.result_list:
+        if user_has_flatpage_permission(user, res.url):
+            yield list(admin_list.items_for_result(cl,res))
+            
+@register.inclusion_tag(&#x27;admin/change_list_results.html&#x27;)
+def flatpage_result_list(user, cl):
+    &#x27;&#x27;&#x27; 
+    Based on django.contrib.admin.templatetag.admin_list.result_list;
+    An inclusion tag that omits flatpages that the user 
+    does not have permission to edit.
+    &#x27;&#x27;&#x27;
+    return {&#x27;cl&#x27;:cl,
+            &#x27;result_headers&#x27;:list(admin_list.result_headers(cl)),
+            &#x27;results&#x27;: list(results(user, cl))}
+
+class IfHasFlatPagePermissionNode(template.Node):
+    &#x27;&#x27;&#x27; 
+    Execute code in this block if the given User has permission to
+    the given FlatPage URL. 
+    &#x27;&#x27;&#x27;
+    def __init__(self, user, url, nodelist_true, nodelist_false):
+        self.user = Variable(user)
+        self.url = Variable(url)
+        self.nodelist_true = nodelist_true
+        self.nodelist_false = nodelist_false
+
+    def __repr__(self):
+        return &quot;&lt;IfHasFlatPagePermissionNode&gt;&quot;
+
+    def render(self, context):
+        try:
+            user_obj = self.user.resolve(context)
+            flatpage_url = self.url.resolve(context)
+
+            if user_has_flatpage_permission(user_obj, flatpage_url):
+                return self.nodelist_true.render(context)
+        except VariableDoesNotExist:
+            pass
+
+        return self.nodelist_false.render(context)
+
+def do_ifhasflatpagepermission(parser, token):
+    &#x27;&#x27;&#x27; 
+    Parser for Template:
+        {% ifhasflatpagepermission &lt;user&gt; &lt;url&gt; %} 
+            {# execute contents #}
+        {% endifhasflatpagepermission %}
+    &#x27;&#x27;&#x27;
+    bits = list(token.split_contents())
+    if len(bits) != 3:
+        raise template.TemplateSyntaxError, &quot;%r takes 2 arguments: a User object and a URL.&quot;%bits[0]
+    end_tag = &#x27;end&#x27; + bits[0]
+    nodelist_true = parser.parse((&#x27;else&#x27;, end_tag))
+    token = parser.next_token()
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((end_tag, ))
+        parser.delete_first_token()
+    else:
+        nodelist_false = template.NodeList()
+    return IfHasFlatPagePermissionNode(bits[1], bits[2], nodelist_true, nodelist_false)
+
+# Register the new tag
+register.tag(&#x27;ifhasflatpagepermission&#x27;, do_ifhasflatpagepermission)
+
+
+##########################################
+# Lastly, we override the change_form.html and the
+# change_list.html admin templates for the flatpage app:
+# /my_project/templates/admin/flatpages/flatpage/
+##########################################
+
+##########################################
+# change_form.html
+##########################################
+{% extends &quot;admin/change_form.html&quot; %}
+{% load flatpage_addons_extras %}
+
+{% block content %}
+    {% ifhasflatpagepermission user original.url %}
+        {{ block.super }}
+    {% else %}
+        &lt;h1&gt; You do not have permission to Edit this page &lt;/h1&gt;
+    {% endifhasflatpagepermission %}
+{% endblock %}
+
+##########################################
+# change_list.html
+##########################################
+{% extends &quot;admin/change_list.html&quot; %}
+{% load adminmedia admin_list i18n %}
+{% load flatpage_addons_extras %}
+
+{% block result_list %}
+    {# {% result_list cl %} #}
+    {% flatpage_result_list user cl %}
+{% endblock %}
+
+
+</pre>

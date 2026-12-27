@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2295</title>
+<pre>&#x27;&#x27;&#x27;
+ReCaptcha for django forms
+
+All credits go to Marco Fucci, I used his idea here and adapted it to my needs.
+Contact: Filip Sobalski &lt;pinkeen@gmail.com&gt;
+
+How to use it:
+
+In your settings.py add:
+
+RECAPTCHA_PUBKEY = &#x27;your recaptcha public key&#x27;
+RECAPTCHA_PRIVKEY = &#x27;your recaptcha private key&#x27;
+
+After that just import and use ReCaptchaField in your form as you would any other field. That&#x27;s it.
+
+*** Important *** If you want to have peace of mind in case google decided that the remoteip parametr is mandatory then:
+Derive every form that has the captcha field from ReCaptchaForm and when you create the form object after receiving POST/GET, pass a remoteip parameter like that:
+
+form = YourCaptchaForm(data=request.POST, remoteip=request.META[&#x27;REMOTE_ADDR&#x27;])
+&#x27;&#x27;&#x27;
+
+from django import forms
+from django.utils.safestring import mark_safe
+from django.utils.encoding import smart_unicode
+
+import settings
+
+import urllib
+import urllib2
+
+
+class ReCaptchaWidget(forms.Widget):
+
+	def get_recaptcha_widget_html(self, field_name):
+		widget = u&#x27;&#x27;
+		widget += u&#x27;&lt;div class=&quot;recaptcha_box&quot; id=&quot;fdiv_%s&quot;&gt;&lt;/div&gt;&#x27; % field_name
+		widget += u&#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;http://www.google.com/recaptcha/api/js/recaptcha_ajax.js&quot;&gt;&lt;/script&gt;&#x27;
+		widget += u&#x27;&lt;script type=&quot;text/javascript&quot;&gt;&#x27;
+		widget += u&#x27;Recaptcha.create(&quot;%s&quot;, &quot;fdiv_%s&quot;, {theme: &quot;white&quot;});&#x27; % (settings.RECAPTCHA_PUBKEY, field_name)
+		widget += u&#x27;&lt;/script&gt;&#x27;
+		
+		return widget
+		
+        def value_from_datadict(self, data, files, name):
+		
+		remoteip = None
+		
+		if &#x27;REMOTE_ADDR&#x27; in data:
+			remoteip = data.get(&#x27;REMOTE_ADDR&#x27;)
+		
+		return {
+			&#x27;challenge&#x27; : data.get(&#x27;recaptcha_challenge_field&#x27;, None), 
+			&#x27;response&#x27; : data.get(&#x27;recaptcha_response_field&#x27;, None),
+			&#x27;remoteip&#x27; : remoteip
+		}
+	
+	def render(self, name, value, attrs=None):
+		return mark_safe(self.get_recaptcha_widget_html(name))
+		
+class ReCaptchaField(forms.Field):
+
+	widget = ReCaptchaWidget
+	required = True
+	
+	def verify_captcha(self, challenge, response, remoteip):
+		url = &#x27;http://www.google.com/recaptcha/api/verify&#x27;
+		values = {
+			&#x27;privatekey&#x27;: settings.RECAPTCHA_PRIVKEY, 
+			&#x27;challenge&#x27; : challenge, 
+			&#x27;response&#x27; : response
+		}
+		
+		if remoteip:
+			values[&#x27;remoteip&#x27;] = remoteip
+			
+		vrequest = urllib2.Request(url, urllib.urlencode(values))
+		vresponse = urllib2.urlopen(vrequest)
+		result = vresponse.read().split(&#x27;\n&#x27;)
+		
+		if result[0] == &#x27;true&#x27;:
+			return (True, result[1])
+			
+		return (False, result[1])
+		
+	def clean(self, value):
+		super(ReCaptchaField, self).clean(value[&#x27;response&#x27;])
+		
+		result = self.verify_captcha(value[&#x27;challenge&#x27;], value[&#x27;response&#x27;], value[&#x27;remoteip&#x27;])
+		
+		if not result[0]:
+			raise forms.ValidationError(&#x27;Wrong answer, try again.&#x27;)
+		
+		return value[&#x27;response&#x27;]
+
+		
+class ReCaptchaForm(forms.Form):
+	
+	def __init__(self, data=None, remoteip=None, *args, **kwargs):
+		if data and remoteip:
+			data = data.copy()
+			data[&#x27;REMOTE_ADDR&#x27;] = remoteip
+			
+		super(ReCaptchaForm, self).__init__(data=data, *args, **kwargs)</pre>

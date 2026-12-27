@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1623</title>
+<pre>&lt;?xml version=&quot;1.0&quot;?&gt;
+&lt;!DOCTYPE service_bundle SYSTEM &quot;/usr/share/lib/xml/dtd/service_bundle.dtd.1&quot;&gt;
+
+&lt;service_bundle type=&quot;manifest&quot; name=&quot;django&quot;&gt;
+  &lt;service name=&quot;network/django&quot; type=&quot;service&quot; version=&quot;4&quot;&gt;
+    &lt;create_default_instance enabled=&quot;false&quot;/&gt;
+
+    &lt;!--
+    If there&#x27;s no network, then there&#x27;s no point in running
+    --&gt;
+    &lt;dependency name=&#x27;network&#x27;
+        grouping=&#x27;require_all&#x27;
+        restart_on=&#x27;error&#x27;
+        type=&#x27;service&#x27;&gt;
+        &lt;service_fmri value=&#x27;svc:/milestone/network:default&#x27;/&gt;
+    &lt;/dependency&gt;
+
+    &lt;dependency
+      name=&quot;fs-local&quot;
+      grouping=&quot;require_all&quot;
+      restart_on=&quot;none&quot;
+      type=&quot;service&quot;&gt;
+      &lt;service_fmri value=&quot;svc:/system/filesystem/local&quot;/&gt;
+    &lt;/dependency&gt;
+
+    &lt;dependency
+        name=&quot;django_var&quot;
+        grouping=&quot;require_all&quot;
+        restart_on=&quot;restart&quot;
+        type=&quot;path&quot;&gt;
+        &lt;service_fmri value=&quot;file://localhost/var/run/django&quot;/&gt;
+    &lt;/dependency&gt;
+
+    &lt;dependency
+        name=&quot;django_admin&quot;
+        grouping=&quot;require_all&quot;
+        restart_on=&quot;restart&quot;
+        type=&quot;path&quot;&gt;
+        &lt;service_fmri value=&quot;file://localhost/usr/bin/django-admin.py&quot;/&gt;
+    &lt;/dependency&gt;
+
+
+    &lt;method_context&gt;
+         &lt;method_credential user=&#x27;webservd&#x27; group=&#x27;webservd&#x27; /&gt;
+    &lt;/method_context&gt;
+
+    &lt;exec_method
+      type=&quot;method&quot;
+      name=&quot;start&quot;
+      exec=&quot;django-admin.py runfcgi --settings=%i.settings protocol=%{config/protocol} method=%{config/method} maxchildren=%{config/maxchildren} minspare=%{config/minspare} max$
+      timeout_seconds=&quot;60&quot;/&gt;
+    &lt;exec_method
+      type=&quot;method&quot;
+      name=&quot;stop&quot;
+      exec=&quot;:kill&quot;
+      timeout_seconds=&quot;60&quot;/&gt;
+    &lt;exec_method
+      type=&quot;method&quot;
+      name=&quot;refresh&quot;
+      exec=&quot;:kill -HUP&quot;
+      timeout_seconds=&quot;60&quot;/&gt;
+
+    &lt;property_group name=&#x27;general&#x27; type=&#x27;framework&#x27;&gt;
+        &lt;propval name=&#x27;action_authorization&#x27; type=&#x27;astring&#x27;
+                value=&#x27;solaris.smf.manage.django&#x27; /&gt;
+
+            &lt;!--
+                If the authorization is intended to cover permanent
+                enable/disable as well as temporary, add the following
+            --&gt;
+        &lt;propval name=&#x27;value_authorization&#x27; type=&#x27;astring&#x27;
+                value=&#x27;solaris.smf.manage.django&#x27; /&gt;
+    &lt;/property_group&gt;
+
+    &lt;property_group name=&quot;startd&quot; type=&quot;framework&quot;&gt;
+                &lt;!-- sub-process core dumps shouldn&#x27;t restart
+                        session --&gt;
+                &lt;propval name=&#x27;ignore_error&#x27; type=&#x27;astring&#x27; value=&#x27;core,signal&#x27; /&gt;
+    &lt;/property_group&gt;
+
+    &lt;property_group name=&#x27;config&#x27; type=&#x27;application&#x27;&gt;
+            &lt;!-- other application properties
+            --&gt;
+            &lt;propval name=&#x27;host&#x27;        type=&#x27;astring&#x27; value=&#x27;&#x27; /&gt;
+            &lt;propval name=&#x27;port&#x27;        type=&#x27;integer&#x27; value=&#x27;5&#x27; /&gt;
+            &lt;property name=&quot;method&quot;     type=&quot;astring&quot;&gt;
+                    &lt;astring_list&gt;
+                        &lt;value_node value=&quot;threaded&quot; /&gt;
+                        &lt;value_node value=&quot;prefork&quot; /&gt;
+                    &lt;/astring_list&gt;
+            &lt;/property&gt;
+            &lt;propval name=&#x27;maxspare&#x27;    type=&#x27;integer&#x27; value=&#x27;2&#x27; /&gt;
+            &lt;propval name=&#x27;minspare&#x27;    type=&#x27;integer&#x27; value=&#x27;5&#x27; /&gt;
+            &lt;propval name=&#x27;daemonize&#x27;   type=&#x27;boolean&#x27; value=&#x27;true&#x27; /&gt;
+            &lt;property name=&#x27;protocol&#x27;   type=&quot;astring&quot;&gt;
+                    &lt;astring_list&gt;
+                        &lt;value_node value=&quot;fcgi&quot; /&gt;
+                        &lt;value_node value=&quot;scgi&quot; /&gt;
+                        &lt;value_node value=&quot;ajp&quot; /&gt;
+                    &lt;/astring_list&gt;
+            &lt;/property&gt;
+            &lt;propval name=&#x27;maxchildren&#x27; type=&#x27;integer&#x27; value=&#x27;5&#x27; /&gt;
+
+            &lt;propval name=&#x27;value_authorization&#x27; type=&#x27;astring&#x27; value=&#x27;solaris.smf.value.django&#x27; /&gt;
+    &lt;/property_group&gt;
+
+    &lt;instance name=&#x27;signet&#x27; enabled=&#x27;false&#x27;&gt;
+         &lt;!-- instance-specific properties, methods, etc. go here. --&gt;
+        &lt;property_group name=&#x27;config&#x27;   type=&#x27;application&#x27;&gt;
+            &lt;propval name=&#x27;protocol&#x27;    type=&#x27;astring&#x27; value=&#x27;fcgi&#x27; /&gt;
+            &lt;propval name=&#x27;method&#x27;      type=&#x27;astring&#x27; value=&#x27;prefork&#x27; /&gt;
+        &lt;/property_group&gt;
+    &lt;/instance&gt;
+
+    &lt;stability value=&quot;Unstable&quot;/&gt;
+    &lt;template&gt;
+      &lt;common_name&gt;
+        &lt;loctext xml:lang=&quot;C&quot;&gt;Django CGI Daemon(s)&lt;/loctext&gt;
+      &lt;/common_name&gt;
+
+      &lt;documentation&gt;
+        &lt;doc_link name=&quot;django.org&quot; uri=&quot;http://docs.djangoproject.com/en/dev/howto/deployment/fastcgi/&quot;/&gt;
+      &lt;/documentation&gt;
+    &lt;/template&gt;
+  &lt;/service&gt;
+&lt;/service_bundle&gt;</pre>

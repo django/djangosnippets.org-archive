@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 504</title>
+<pre>from django import newforms as forms
+from django.conf import settings
+from django.newforms.forms import BoundField, pretty_name
+from django.newforms import widgets, fields
+from django.template import Context, loader
+from nidvid.utils import output_debug
+
+class TemplatedForm(forms.Form):
+    def as_template(self):
+        &quot;Helper function for fieldsting fields data from form.&quot;
+        bound_fields = [BoundField(self, field, name) for name, field in self.fields.items()]
+        c = Context(dict(form = self, bound_fields = bound_fields))
+        # TODO: check for template ... if template does not exist
+        # we could just get_template_from_string to some default
+        # or we could pass in the template name ... whatever we want
+        t = loader.get_template(&#x27;newforms/form.html&#x27;)
+        return t.render(c)
+    
+    def as_custom(self):
+        &quot;Returns this form rendered as HTML &lt;tr&gt;s -- excluding the &lt;table&gt;&lt;/table&gt;.&quot;
+
+        normal_row = u&#x27;&lt;tr&gt;&lt;td&gt;&lt;/td&gt;&lt;td&gt;%(errors)s&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;th style=&quot;text-align:right&quot;&gt;%(label)s&lt;/th&gt;&lt;td&gt;%(field)s%(help_text)s&lt;/td&gt;&lt;/tr&gt;&#x27;
+        
+        return self._html_output(
+            normal_row,
+            u&#x27;&lt;tr&gt;&lt;td colspan=&quot;2&quot;&gt;%s&lt;/td&gt;&lt;/tr&gt;&#x27;,
+            &#x27;&lt;/td&gt;&lt;/tr&gt;&#x27;,
+            u&#x27;&lt;br /&gt;%s&#x27;,
+            False)
+    
+    def as_readonly_table(self):
+        output = [&#x27;&lt;table class=&quot;readonly_forms_table&quot;&gt;&#x27;]
+        for name, field in self.fields.items():
+            data = &quot;&quot;
+            label = &quot;&quot;
+            if not self.is_bound:
+                data = self.initial.get(name, field.initial)
+                if callable(data):
+                    data = data()
+            else:
+                # TODO see BoundField in django trunk
+                data = field.widget.value_from_datadict(self.data, self.files, name)
+                
+            # Finally try one more methed to get the data
+            if not data and hasattr(self, &#x27;cleaned_data&#x27;):
+                data = self.cleaned_data[name]
+        
+            if field.label is None:
+                label = pretty_name(name)
+            else:
+                label = field.label
+                
+            label = label.strip(&#x27;:&#x27;)
+            data = data or &quot;&quot;
+                
+            output.append(&#x27;&lt;tr&gt;&lt;th&gt;%s:&lt;/th&gt;&lt;td&gt;%s&lt;/td&gt;&lt;/tr&gt;&#x27; % (label, data))
+                
+        output.append(&#x27;&lt;/table&gt;&#x27;)
+        return u&#x27;\n&#x27;.join(output)
+    
+    def __str__(self):
+        return self.as_template()</pre>

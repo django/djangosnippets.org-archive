@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: WebFaction fixes middleware</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>WebFaction fixes middleware</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">WebFaction fixes middleware</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/spookylukey/">spookylukey</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 28, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/ssl/">ssl</a> <a href="/tags/webfaction/">webfaction</a> <a href="/tags/https/">https</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>8 (after 8 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1706/download.txt" download="1706.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1706/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>On WebFaction, each host has it's own Apache instance, with WebFaction's main Apache instance forwarding requests.  This is very useful but means that some of the original information is lost.  This middleware should be installed at the top of your list to restore this lost info.</p>
+<p>It includes the functionality that used to be in SetRemoteAddrFromForwardedFor before it was removed from Django.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43</pre></div></td><td class="code"><div class="highlight"><pre><span class="k">class</span> <span class="nc">WebFactionFixes</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Middleware that applies some fixes for people using</span>
+<span class="sd">    the WebFaction hosting provider.  In particular:</span>
+
+<span class="sd">    * sets &#39;REMOTE_ADDR&#39; based on &#39;HTTP_X_FORWARDED_FOR&#39;, if the</span>
+<span class="sd">      latter is set.</span>
+
+<span class="sd">    * Monkey patches request.is_secure() to respect HTTP_X_FORWARDED_SSL.</span>
+
+<span class="sd">      ***PLEASE NOTE*** that this is not secure, since a user or an</span>
+<span class="sd">      active network attacker could set X-Forwarded-SSL manually and the </span>
+<span class="sd">      main WebFaction Apache/nginx instance does not remove it, so it will</span>
+<span class="sd">      appear to be a secure request when it is not.</span>
+
+<span class="sd">      For some applications, this could be a critical security flaw. For </span>
+<span class="sd">      example, if users typical type in yourdomain.com into browsers, which</span>
+<span class="sd">      will be HTTP by default and your app is supposed to redirect this to</span>
+<span class="sd">      HTTPS, an active MITM attacher could add the X-Forwarded-Ssl header,</span>
+<span class="sd">      causing the connection to procede over HTTP, leaking all your</span>
+<span class="sd">      sensitive information.</span>
+
+<span class="sd">      In this scenario, this middleware will be useful in protecting against</span>
+<span class="sd">      passive network attackers, but not active network attackers.</span>
+
+<span class="sd">      WebFaction currently have no work-around for this flaw, AFAIK.</span>
+<span class="sd">    </span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="c"># Fix REMOTE_ADDR</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">real_ip</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;HTTP_X_FORWARDED_FOR&#39;</span><span class="p">]</span>
+        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+            <span class="k">pass</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c"># HTTP_X_FORWARDED_FOR can be a comma-separated list of IPs. The</span>
+            <span class="c"># client&#39;s IP will be the first one.</span>
+            <span class="n">real_ip</span> <span class="o">=</span> <span class="n">real_ip</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&quot;,&quot;</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+            <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;REMOTE_ADDR&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="n">real_ip</span>
+
+        <span class="c"># Fix HTTPS</span>
+        <span class="k">if</span> <span class="s">&#39;HTTP_X_FORWARDED_SSL&#39;</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">:</span>
+            <span class="n">request</span><span class="o">.</span><span class="n">is_secure</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">request</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;HTTP_X_FORWARDED_SSL&#39;</span><span class="p">]</span> <span class="o">==</span> <span class="s">&#39;on&#39;</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2148" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/pingyip/">pingyip</a> (on September 2, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Spookylukey,</p>
+<p>thanks for the patch. It works!
+I would think WF should post this as part of their installation/setup instruction for django. After all, https and django are not such a rare combination. Have you considered alerting the webfaction folks?</p>
+<p>thanks again.</p>
+          <p class="px-2"><a href="#c2148">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2150" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/spookylukey/">spookylukey</a> (on September 3, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Cheers pingyip, I've done so now.</p>
+          <p class="px-2"><a href="#c2150">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3416" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/wf_sean/">wf_sean</a> (on December 10, 2010):</dt>
+          <dd class="px-2 pt-2"><p>It's worth noting that WebFaction recommmends mod_wsgi for Django deployment, and our current mod_wsgi based installers set the HTTPS environment variable properly so the <code>HTTP_X_FORWARDED_SSL</code> bit isn't required.</p>
+          <p class="px-2"><a href="#c3416">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

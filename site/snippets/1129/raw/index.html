@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1129</title>
+<pre>from django.utils.encoding import force_unicode
+import os.path
+
+class RenameFilesModel(models.Model):
+    &quot;&quot;&quot;
+    Abstract model implementing a two-phase save in order to rename
+    `FileField` and `ImageField` filenames after saving.  This allows the
+    final filenames to contain information like the primary key of the model.
+    
+    Example:
+    
+        class Photo(RenameFilesModel):
+            file = models.ImageField(upload_to=&#x27;uploads/temp&#x27;)
+            
+            RENAME_FILES = {
+                &#x27;file&#x27;: {&#x27;dest&#x27;: &#x27;uploads/photos&#x27;, &#x27;keep_ext&#x27;: True}
+            }
+        
+        &gt;&gt;&gt; photo = Photo(file=&#x27;uploads/temp/photo.jpg&#x27;)
+        &gt;&gt;&gt; photo.pk
+        
+        &gt;&gt;&gt; photo.save()
+        &gt;&gt;&gt; photo.pk
+        1
+        &gt;&gt;&gt; photo.file
+        &lt;ImageFieldFile: uploads/photos/1.jpg&gt;
+    
+    If the &#x27;dest&#x27; option is a callable, it will be called with the model
+    instance (guaranteed to be saved) and the currently saved filename, and
+    must return the new filename.  Otherwise, the filename is determined by
+    &#x27;dest&#x27; and the model&#x27;s primary key.
+    
+    If a file already exists at the resulting path, it is deleted.  This is
+    desirable if the filename should always be the primary key, for instance.
+    To avoid this behavior, write a &#x27;dest&#x27; handler that results in a unique
+    filename.
+    
+    If &#x27;keep_ext&#x27; is True (the default), the extension of the previously saved
+    filename will be appended to the primary key to construct the filename.
+    The value of &#x27;keep_ext&#x27; is not considered if &#x27;dest&#x27; is a callable.
+    
+    &quot;&quot;&quot;
+    RENAME_FILES = {}
+    
+    class Meta:
+        abstract = True
+    
+    def save(self, force_insert=False, force_update=False):
+        rename_files = getattr(self, &#x27;RENAME_FILES&#x27;, None)
+        if rename_files:
+            super(RenameFilesModel, self).save(force_insert, force_update)
+            force_insert, force_update = False, True
+            
+            for field_name, options in rename_files.iteritems():
+                field = getattr(self, field_name)
+                file_name = force_unicode(field)
+                name, ext = os.path.splitext(file_name)
+                keep_ext = options.get(&#x27;keep_ext&#x27;, True)
+                final_dest = options[&#x27;dest&#x27;]
+                if callable(final_dest):
+                    final_name = final_dest(self, file_name)
+                else:
+                    final_name = os.path.join(final_dest, &#x27;%s&#x27; % (self.pk,))
+                    if keep_ext:
+                        final_name += ext
+                if file_name != final_name:
+                    field.storage.delete(final_name)
+                    field.storage.save(final_name, field)
+                    field.storage.delete(file_name)
+                    setattr(self, field_name, final_name)
+        
+        super(RenameFilesModel, self).save(force_insert, force_update)
+
+</pre>

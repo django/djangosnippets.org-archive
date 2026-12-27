@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2309</title>
+<pre>from django.db import models
+from django.contrib.contenttypes.models import ContentType
+from django.core.urlresolvers import reverse
+
+class AutomagicModel(models.Model):
+    class Meta:
+        abstract=True
+    def get_absolute_url(self):
+        return reverse(self.get_absolute_url_alias(),kwargs={&#x27;object_id&#x27;:self.id})
+    def get_create_url(self):
+        return reverse(self.get_create_url_alias())
+    def get_index_url(self):
+        return &quot;/%s/%s/&quot; % (self._meta.app_label,self._meta.module_name)
+    def get_delete_url(self):
+        return reverse(self.get_delete_url_alias(),kwargs={&#x27;object_id&#x27;:self.id})
+    def get_update_url(self):
+        return reverse(self.get_update_url_alias(),kwargs={&#x27;object_id&#x27;:self.id})
+
+    def get_absolute_url_regexp(self):
+        return &quot;^%s/(?P&lt;object_id&gt;\d+)/$&quot; % (self._meta.module_name)
+    def get_create_url_regexp(self):
+        return &#x27;^new/%s/$&#x27; % (self._meta.module_name)
+    def get_index_url_regexp(self):
+        return &quot;^%s/page/(?P&lt;page&gt;[0-9|last]+)?$&quot; % (self._meta.module_name)
+    def get_delete_url_regexp(self):
+        return &quot;^%s/(?P&lt;object_id&gt;\d+)/delete$&quot; % (self._meta.module_name)
+    def get_update_url_regexp(self):
+        return &quot;^%s/(?P&lt;object_id&gt;\d+)/update$&quot; % (self._meta.module_name)
+
+    def get_absolute_url_alias(self):
+        return &quot;%s_%s_absolute&quot; % (self._meta.app_label,self._meta.module_name)
+    def get_create_url_alias(self):
+        return &#x27;%s_%s_create&#x27; % (self._meta.app_label,self._meta.module_name)
+    def get_index_url_alias(self):
+        return &quot;%s_%s_index&quot; % (self._meta.app_label,self._meta.module_name)
+    def get_delete_url_alias(self):
+        return &quot;%s_%s_delete&quot; % (self._meta.app_label,self._meta.module_name)
+    def get_update_url_alias(self):
+        return &quot;%s_%s_update&quot; % (self._meta.app_label,self._meta.module_name)
+    def build_generic_CRUD_urls(self, model_class):
+        from django.conf.urls.defaults import url, patterns
+        return patterns(&#x27;django.views.generic&#x27;,
+            url(self.get_index_url_regexp(), &#x27;list_detail.object_list&#x27;, {&#x27;queryset&#x27;: model_class.objects.all(),&#x27;paginate_by&#x27;:2,&#x27;extra_context&#x27;:{&#x27;dummy_object&#x27;:self}},self.get_index_url_alias()),
+            url(self.get_absolute_url_regexp(), &#x27;list_detail.object_detail&#x27;, {&#x27;queryset&#x27;: model_class.objects.all()},self.get_absolute_url_alias()),
+            url(self.get_create_url_regexp(), &#x27;create_update.create_object&#x27;, {&#x27;model&#x27;:model_class},self.get_create_url_alias()),
+            url(self.get_update_url_regexp(), &#x27;create_update.update_object&#x27;, {&#x27;model&#x27;:model_class},self.get_update_url_alias()),
+            url(self.get_delete_url_regexp(), &#x27;create_update.delete_object&#x27;, {&#x27;model&#x27;:model_class,&#x27;post_delete_redirect&#x27;:self.get_index_url()},self.get_delete_url_alias()),
+        )
+
+class Animal(AutomagicModel):
+    content_type = models.ForeignKey(ContentType,editable=False,null=True)
+    name = models.CharField(max_length=255)
+    def __unicode__(self):
+        return &#x27;(&#x27;+str(self.id)+&#x27;) &#x27;+self.name
+
+class Dog(Animal):
+  is_lucky = models.BooleanField()
+
+class Cat(Animal):
+  lives_left = models.IntegerField()
+
+class Bird(Animal):
+  velocity = models.IntegerField()
+
+&#x27;&#x27;&#x27;
+In [1]: from animals.models import  MyModel
+
+In [2]: m=MyModel()
+
+In [3]: m.id=3
+
+In [4]: m.get_create_url()
+Out[4]: &#x27;/animals/new/mymodel/&#x27;
+
+In [5]: m.get_delete_url()
+Out[5]: &#x27;/animals/mymodel/3/delete&#x27;
+
+In [6]: m.get_index_url()
+Out[6]: &#x27;/animals/mymodel/&#x27;
+
+In [7]: m.get_update_url()
+Out[7]: &#x27;/animals/mymodel/3/update&#x27;
+
+and now with a child class
+
+In [1]: from animals.models import Dog
+
+In [2]: d=Dog()
+
+In [3]: d.id=4
+
+In [4]: d.get
+d.get_absolute_url  d.get_create_url    d.get_delete_url    d.get_index_url     d.get_update_url    
+
+In [4]: d.get_update_url()
+Out[4]: &#x27;/animals/dog/4/update&#x27;
+
+
+Now, in your urls.py do this:
+
+from django.conf.urls.defaults import *
+from animals.models import Dog, Cat, Bird
+
+urlpatterns = patterns(&#x27;animals.views&#x27;,
+    url(r&#x27;^$&#x27;, &#x27;index&#x27;, {},Dog._meta.app_label),
+)
+dog=Dog()
+cat=Cat()    
+bird=Bird()    
+urlpatterns+=dog.build_generic_CRUD_urls(Dog)
+urlpatterns+=cat.build_generic_CRUD_urls(Cat)
+urlpatterns+=bird.build_generic_CRUD_urls(Bird)
+
+this are the generated urls 
+
+^animals/ ^dog/(page/)?(?P&lt;page&gt;[0-9]+)?$
+^animals/ ^dog/(?P&lt;object_id&gt;\d+)/$
+^animals/ ^new/dog/$
+^animals/ ^dog/(?P&lt;object_id&gt;\d+)/update$
+^animals/ ^dog/(?P&lt;object_id&gt;\d+)/delete$
+^animals/ ^cat/(page/)?(?P&lt;page&gt;[0-9]+)?$
+^animals/ ^cat/(?P&lt;object_id&gt;\d+)/$
+^animals/ ^new/cat/$
+^animals/ ^cat/(?P&lt;object_id&gt;\d+)/update$
+^animals/ ^cat/(?P&lt;object_id&gt;\d+)/delete$
+^animals/ ^bird/(page/)?(?P&lt;page&gt;[0-9]+)?$
+^animals/ ^bird/(?P&lt;object_id&gt;\d+)/$
+^animals/ ^new/bird/$
+^animals/ ^bird/(?P&lt;object_id&gt;\d+)/update$
+^animals/ ^bird/(?P&lt;object_id&gt;\d+)/delete$
+
+&#x27;&#x27;&#x27;
+</pre>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 373</title>
+<pre>&quot;&quot;&quot;
+To make page links like below:
+
+Prev 1 ... 23 24 25 26 27 ...221 Next
+
+Use like this , &quot;bbs_posting_list&quot; is the name of url 
+
+{% page_link &quot;bbs_posting_list&quot; page pages %}
+
+page_link.html:
+
+{% load zsp_tags %}
+
+{% if prev %}&lt;a href=&quot;{% url url_name prev %}&quot;&gt;Prev&lt;/a&gt;{% endif %}
+
+{% for i in page_numbers %}
+
+    {% if forloop.first %}
+        {% ifnotequal 1 i %}&lt;a href=&quot;{% url url_name 1 %}&quot;&gt;1&lt;/a&gt;{% endifnotequal %}
+        {% if omit_first %}...{% endif %}
+    {% endif %}
+    
+    {% ifequal i page %}
+        &lt;a class=&quot;now&quot;&gt;{{ i }}&lt;/a&gt;
+    {% else %}
+        &lt;a href=&quot;{% url url_name i %}&quot;&gt;{{ i }}&lt;/a&gt;
+    {% endifequal %}
+    
+    {% if forloop.last %}
+        {% if omit_last %}...{% endif %}
+        {% ifnotequal pages i %}&lt;a href=&quot;{% url url_name pages %}&quot;&gt;{{ pages }}&lt;/a&gt;{% endifnotequal %}
+    {% endif %}
+    
+{% endfor %}
+
+{% if next %}&lt;a href=&quot;{% url url_name next %}&quot;&gt;Next&lt;/a&gt;{% endif %}
+
+&quot;&quot;&quot;
+
+from django import template
+
+register = template.Library()
+
+@register.inclusion_tag(&#x27;page_link.html&#x27;)
+def page_link(url_name,page,pages,adjacent_pages=2):
+    page_numbers=[n for n in \
+                    range(page - adjacent_pages,page + adjacent_pages + 1) \
+                    if n &gt; 0 and n &lt;= pages
+                    ]
+    try:
+        [1,2].index(page_numbers[0])
+        omit_first=False
+    except ValueError:
+        omit_first=True
+        
+    try:
+        [pages-1,pages].index(page_numbers[-1])
+        omit_last=False
+    except ValueError:
+        omit_last=True
+
+    return {
+    &quot;url_name&quot;:url_name,
+    &quot;pages&quot;:pages,&quot;page&quot;:page,&quot;page_numbers&quot;:page_numbers,
+    &#x27;omit_first&#x27;:omit_first,&#x27;omit_last&#x27;:omit_last,
+    &quot;prev&quot;:page!=1,&quot;next&quot;:page!=pages
+    }
+
+
+
+&quot;Default tags used by the template system, available to all templates.&quot;
+
+from django.template import Node, NodeList, Template, Context, resolve_variable
+from django.core.urlresolvers import reverse
+from django.conf import settings
+
+
+class URLNode(Node):
+    def __init__(self, view_name, args, kwargs):
+        self.view_name = view_name
+        self.args = args
+        self.kwargs = kwargs
+
+    def render(self, context):
+        from django.core.urlresolvers import reverse, NoReverseMatch
+        args = [arg.resolve(context) for arg in self.args]
+        kwargs = dict([(smart_str(k,&#x27;ascii&#x27;), v.resolve(context)) for k, v in self.kwargs.items()])
+
+
+        def _reverse(url_name):
+            return reverse(url_name,args=args, kwargs=kwargs)
+
+        try:
+            return _reverse(self.view_name)
+        except NoReverseMatch:
+            try:
+                project_name = settings.SETTINGS_MODULE.split(&#x27;.&#x27;)[0]
+                return _reverse(project_name + &#x27;.&#x27; + self.view_name)
+            except NoReverseMatch:
+                url_name = context.get(self.view_name,&#x27;&#x27;)
+                if url_name:
+                    try:
+                            return _reverse(url_name)
+                    except NoReverseMatch:
+                        try:
+                            return _reverse(project_name + &#x27;.&#x27; + url_name)
+                        except NoReverseMatch:
+                            return &#x27;&#x27;
+            return &#x27;&#x27;
+            
+def url(parser, token):
+    &quot;&quot;&quot;
+    Returns an absolute URL matching given view with its parameters.
+
+    This is a way to define links that aren&#x27;t tied to a particular URL configuration::
+
+        {% url path.to.some_view arg1,arg2,name1=value1 %}
+
+    The first argument is a path to a view. It can be an absolute python path
+    or just ``app_name.view_name`` without the project name if the view is
+    located inside the project.  Other arguments are comma-separated values
+    that will be filled in place of positional and keyword arguments in the
+    URL. All arguments for the URL should be present.
+
+    For example if you have a view ``app_name.client`` taking client&#x27;s id and
+    the corresponding line in a URLconf looks like this::
+
+        (&#x27;^client/(\d+)/$&#x27;, &#x27;app_name.client&#x27;)
+
+    and this app&#x27;s URLconf is included into the project&#x27;s URLconf under some
+    path::
+
+        (&#x27;^clients/&#x27;, include(&#x27;project_name.app_name.urls&#x27;))
+
+    then in a template you can create a link for a certain client like this::
+
+        {% url app_name.client client.id %}
+
+    The URL will look like ``/clients/client/123/``.
+    &quot;&quot;&quot;
+    bits = token.contents.split(&#x27; &#x27;, 2)
+    if len(bits) &lt; 2:
+        raise TemplateSyntaxError, &quot;&#x27;%s&#x27; takes at least one argument (path to a view)&quot; % bits[0]
+    args = []
+    kwargs = {}
+    if len(bits) &gt; 2:
+        for arg in bits[2].split(&#x27;,&#x27;):
+            if &#x27;=&#x27; in arg:
+                k, v = arg.split(&#x27;=&#x27;, 1)
+                k = k.strip()
+                kwargs[k] = parser.compile_filter(v)
+            else:
+                args.append(parser.compile_filter(arg))
+    return URLNode(bits[1], args, kwargs)
+url = register.tag(url)
+</pre>

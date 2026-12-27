@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1279</title>
+<pre>from django.template import Library, Node, NodeList, TemplateSyntaxError, Variable
+from django.utils.translation import ugettext as _
+
+register = Library()
+
+class IfInListNode( Node ):
+    &quot;&quot;&quot;
+    Implements the actual logic of the ifinlist tag.
+    &quot;&quot;&quot;
+    def __init__( self, value_var, list_var, nodelist_true, nodelist_false ):
+        self.value_var, self.list_var = Variable( value_var ), Variable( list_var )
+        self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+
+    def __repr__( self ):
+        return &quot;&lt;IfInListNode&gt;&quot;
+
+    def render( self, context ):
+        try:
+            value_var = self.value_var.resolve( context )
+        except VariableDoesNotExist:
+            list_var = None
+        
+        try:
+            list_var = self.list_var.resolve( context )
+        except VariableDoesNotExist:
+            list_var = None
+        
+        if not isinstance( list_var, list ):
+            raise
+            
+        if value_var in list_var:
+            return self.nodelist_true.render(context)
+        
+        return self.nodelist_false.render(context)
+
+def do_ifinlist( parser, token ):
+    &quot;&quot;&quot;
+    Checks if a value is in a list.
+    
+    Sample usage:
+    
+    Suppose that we have the following value and list variables passed to the template:
+
+        letter = &#x27;C&#x27;
+        letters = [ &#x27;A&#x27;, &#x27;B&#x27;, &#x27;C&#x27;, &#x27;D&#x27; ]
+    
+        {% ifinlist letter letters %}
+            Yes
+        {% else %}
+            No
+        {% endifinlist %}
+    &quot;&quot;&quot;
+    bits = token.contents.split()
+    len_bits = len( bits )
+    
+    if len_bits != 3:
+        raise TemplateSyntaxError( _( &#x27;%s tag requires three arguments&#x27; ) % bits[ 0 ] )
+    
+    nodelist_true = parser.parse( ( &#x27;else&#x27;, &#x27;endifinlist&#x27; ) )
+    token = parser.next_token()
+    
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse( ( &#x27;endifinlist&#x27;, ) )
+        parser.delete_first_token()
+    else:
+        nodelist_false = NodeList()
+
+    return IfInListNode( bits[ 1 ], bits[ 2 ], nodelist_true, nodelist_false )
+
+do_ifinlist = register.tag( &#x27;ifinlist&#x27;, do_ifinlist )</pre>

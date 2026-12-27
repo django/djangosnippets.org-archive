@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1622</title>
+<pre>#settings.py
+TRAC_URL = &#x27;http://user:password@domain.tld/login/xmlrpc&#x27;
+
+#middleware.py
+from django.conf import settings
+from django import http
+from django.core import exceptions
+import xmlrpclib
+import sys
+
+class TracTicketMiddleware(object):
+    &quot;&quot;&quot; This middleware will catch exceptions and creates a ticket in an existing
+    Trac environment
+
+    To install, be sure to place this middleware near the beginning
+    of the MIDDLEWARE_CLASSES setting in your settings file.
+    This will make sure that it doesn&#x27;t accidentally catch errors
+    you were meaning to catch with other middleware.
+    &quot;&quot;&quot;
+    IGNORE_EXCEPTIONS = (http.Http404, SystemExit, exceptions.PermissionDenied)
+
+    def process_exception(self, request, exception):
+        # If this is an error we don&#x27;t want to hear about, just return.
+        if isinstance(exception, self.IGNORE_EXCEPTIONS) or \
+                exception in self.IGNORE_EXCEPTIONS:
+            return
+        
+        try:
+            subject = &#x27;Error (%s IP): %s&#x27; % ((request.META.get(&#x27;REMOTE_ADDR&#x27;) in settings.INTERNAL_IPS and &#x27;internal&#x27; or &#x27;EXTERNAL&#x27;), request.path)
+            
+            try:
+                request_repr = repr(request)
+            except:
+                request_repr = &quot;Request repr() unavailable&quot;
+            
+            message = &quot;{{{\n%s\n}}}\n\n{{{\n%s\n}}}&quot; % (self._get_traceback(sys.exc_info()), request_repr)
+            attrs = {
+                &#x27;type&#x27;: &#x27;defect&#x27;,
+                &#x27;status&#x27;: &#x27;new&#x27;,
+                &#x27;priority&#x27;: &#x27;major&#x27;,
+            }
+            server = xmlrpclib.ServerProxy(settings.TRAC_URL)
+            server.ticket.create(subject, message, attrs)            
+        except:
+            pass
+        
+        return   
+
+    def _get_traceback(self, exc_info=None):
+        &quot;Helper function to return the traceback as a string&quot;
+        import traceback
+        return &#x27;\n&#x27;.join(traceback.format_exception(*(exc_info or sys.exc_info())))
+</pre>

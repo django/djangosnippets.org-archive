@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 364</title>
+<pre>from mod_python import apache
+from mod_python import util
+import os
+
+def authenhandler(req, **kwargs):
+    &quot;&quot;&quot;
+    Authentication handler that checks if user is logged in
+    &quot;&quot;&quot;
+
+    # mod_python fakes the environ, and thus doesn&#x27;t process SetEnv.  This fixes
+    # that so that the following import works
+    os.environ.update(req.subprocess_env)
+    
+    # check for PythonOptions
+    _str_to_bool = lambda s: s.lower() in (&#x27;1&#x27;, &#x27;true&#x27;, &#x27;on&#x27;, &#x27;yes&#x27;)
+    
+    options = req.get_options()
+    settings_module = options.get(&#x27;DJANGO_SETTINGS_MODULE&#x27;, None)
+    if settings_module:
+        os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = settings_module
+        
+    from django import db
+    from django.conf import settings
+    from django.core.handlers.modpython import ModPythonRequest
+    from django.contrib.auth.middleware import LazyUser
+    from django.contrib.sessions.middleware import SessionWrapper
+    
+    db.reset_queries()
+
+    request = ModPythonRequest(req)
+    
+    # set session to request    
+    request.session = SessionWrapper(request.COOKIES.get(settings.SESSION_COOKIE_NAME, None))
+    
+    # set user to request
+    request.__class__.user = LazyUser()
+    
+    require_login_path = getattr(settings, &#x27;REQUIRE_LOGIN_PATH&#x27;, &#x27;/accounts/login/&#x27;)
+    
+    try:
+        if request.path != require_login_path and request.user.is_anonymous():
+            util.redirect(req, str(&#x27;%s?next=%s&#x27; % (require_login_path, request.path)))
+        else:
+            req.user = str(request.user)
+            return apache.OK
+    except:
+        return apache.HTTP_UNAUTHORIZED
+    finally:
+        db.connection.close()
+</pre>

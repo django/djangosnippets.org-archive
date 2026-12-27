@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 816</title>
+<pre>&quot;&quot;&quot;
+API_magic
+Author: Flowgram.com
+
+
+======== Purpose ========
+
+Defines a decorator ``API_magic&#x27;&#x27; which simplifies input-checking API views.
+
+
+======== Parameters to API_magic ========
+
+API_magic takes four parameters
+1) The HTTP method (GET or POST) that the API call expects
+2) A list ``required_args&#x27;&#x27; of the names of required arguments. These are then passed to the 
+    function as positional arguments, possibly in an altered form. See &quot;Parameter Check and 
+    Transformation&quot; below.
+3) A dictionary ``permissions&#x27;&#x27; of permissions the requesting user must possess in order to execute 
+    the call on the given parameters. See &quot;Permissions&quot; below.
+4) A boolean ``login_required&#x27;&#x27; indicating whether the requesting user must be authenticated.
+
+
+======== Return value of decorated function ========
+
+If there is an error in the method, arguments, transformations, or permissions checking, API_magic
+will return a response based on the error.
+If the API call returns a value (other than None), that value will be returned. 
+Finally, the call will return a default &#x27;ok&#x27; response.
+
+
+======== Requirements ========
+
+The following variables must be defined:
+- ``response&#x27;&#x27;: A function taking two arguments: a response code and an optional body message, 
+    returning an HttpResponse object.
+
+- ``permission_functions&#x27;&#x27;: A dictionary mapping permission names to permission-checking functions. 
+    A permission-checking function takes two arguments: a User objects and some other object, and
+    returns True if the user has the permission on that object.
+
+- ``permission_responses&#x27;&#x27;: A dictionary mapping permission names to response functions. A response 
+    function takes an error message and returns an HttpResponse object.
+
+- ``transformations&#x27;&#x27;: A dictionary mapping request argument names to 
+    (type_name, converter_function) tuples. A converter_function is a function that takes the value 
+    of the request argument (a string) and returns an object of type type_name.
+    
+
+======== Example usage ======== 
+
+# code before using API_magic
+def some_api_function(request):
+    if request.method != &#x27;POST&#x27;:
+        return response(&#x27;method-post&#x27;)
+    if not &#x27;foobar_id&#x27; in request.POST.keys():
+        return response(&#x27;input-missing&#x27;, &#x27;foobar_id is a required POST arg&#x27;)
+    try:
+        foobar = Foobar.objects.get(id=request.POST[&#x27;foobar_id&#x27;])
+    except Foobar.DoesNotExist:
+        msg = &quot;foobar_id %s could not be converted to Foobar object&quot; % foobar_id
+        return response(&#x27;input-invalid&#x27;, msg)
+    if not permissions.can_edit(foobar, request.user):
+        msg = &quot;%s does not have permission to edit that foobar_id&quot; % request.user
+        return response(&#x27;permission-edit&#x27;, msg)
+    if not &#x27;title&#x27; in request.POST.keys():
+        return response(&#x27;input-missing&#x27;, &#x27;title is a required POST arg&#x27;)
+    ...do work here...
+    return response(&#x27;Done&#x27;)
+
+# code after using API_magic
+@API_magic(&#x27;POST&#x27;, [&#x27;foobar_id&#x27;, &#x27;title&#x27;], {&#x27;foobar_id&#x27;: &#x27;edit&#x27;})
+def some_api_function(request, foobar, title):
+    ...do work here...
+    return response(&#x27;Done&#x27;)
+    
+
+======== Parameter Check and Transformation ======== 
+
+A function decorated with API_magic validates the presence of required arguments named in the
+second parameter. For the example just above, it would make sure that there are arguments named
+&#x27;foobar_id&#x27; and &#x27;title&#x27; in request.POST, returning an API error response otherwise. Of course,
+optional parameters can still be used, you just don&#x27;t include them in the required arguments list.
+
+Next, transformations are applied based on the argument&#x27;s name. Transformations generally convert
+the argument from strings to another type. This is probably the most magical thing going on.
+
+There is a dictionary in this module called &#x27;transformations&#x27; which maps arg-names to the
+transformation to be applied. Any explicitly required function argument with a name among the 
+transformations will be transformed before it reaches the main function code. The keys in the
+&#x27;transformations&#x27; dictionary are (typename, convert function) pairs. The typename is a string
+to be used in the API error message that is returned if the conversion fails. 
+
+For the example above, the &#x27;foobar_id&#x27; argument would be transformed to a Foobar object before 
+it is passed to the function.
+
+
+======== Permissions ========
+
+The third argument to API_magic is an optional dictionary of permissions to be checked. The keys
+are strings that match required-argument names, and the values are strings that are keys in both
+the permission_functions and permission_responses dictionaries locally defined. The values of the
+permission_functions dictionary are permission-checking functions which return a boolean value.
+The argument is transformed *before* it is passed to the permission checker -- for the example
+above, the &#x27;edit&#x27; permission checker is passed a Foobar object, not a foobar_id (string). If
+the permission check fails (returns false), the decorated function will return an error 
+response defined by the permission_responses function for the given permission -- these functions
+take a string error messsage as an argument.
+&quot;&quot;&quot;
+
+from functools import wraps
+
+from django.contrib.auth.models import User
+
+def response(code, msg=&#x27;&#x27;):
+    &quot;&quot;&quot;Simple example response generator&quot;&quot;&quot;
+    from django.utils import simplejson
+    r = {&#x27;code&#x27;: code,
+         &#x27;succeeded&#x27;: 1 if code==&#x27;ok&#x27; else 0,
+         &#x27;body&#x27;: msg
+         }
+    return HttpResponse(simplejson.dumps(r), mimetype=&#x27;application/json&#x27;)
+
+# you need to make your own functions here, obviously:
+from core import permissions 
+permission_functions = {
+        &#x27;view&#x27; : permissions.can_view,
+        &#x27;edit&#x27; : permissions.can_edit,
+    }
+
+permission_responses = {
+        &#x27;view&#x27; : lambda x: response(&#x27;permission-view&#x27;, x),
+        &#x27;edit&#x27; : lambda x: response(&#x27;permission-edit&#x27;, x)
+    } 
+
+def fetch_foobar(foobarid):
+    from core.models import Foobar
+    return Foobar.objects.get(id=foobarid)
+
+transformations = {
+       # arg name         # Type name     # converter function
+        &#x27;foobar_id&#x27;     : (&#x27;Foobar&#x27;,        fetch_foobar),
+        &#x27;time&#x27;          : (&#x27;integer&#x27;,       int),
+    }
+
+def API_magic(method=&#x27;POST&#x27;, required_args=[], permissions={}, login_required=False):
+    def check_args(func):
+        # First, validate arguments *to API_magic* and raise an exception if they are bad. 
+        # This happens when the code is first loaded by the server.
+        #
+        #  validate the method:
+        if method not in [&#x27;GET&#x27;, &#x27;POST&#x27;]: # add more here if you want
+            err_msg = &quot;Invalid method %s passed to API_magic by %s&quot; % (method, func.__name__)
+            raise ValueError(err_msg)
+        #  validate the permissions:
+        for arg_name, perm_name in permissions.items():
+            if arg_name not in required_args:
+                err_msg = &quot;Permission on unknown arg %s passed to API_magic by %s&quot; % (arg_name, func.__name__)
+                raise ValueError(err_msg)
+            if perm_name not in permission_functions.keys():
+                err_msg = &quot;Permission %s with unknown checker function passed to API_magic by %s&quot;\
+                    % (perm_name, func.__name__)
+                raise ValueError(err_msg)
+            if perm_name not in permission_responses.keys():
+                err_msg = &quot;Permission %s with unknown response passed to API_magic by %s&quot; % (perm_name, func.__name__)
+                raise ValueError(err_msg)
+
+        # Next, create an input-validating version of the decorated function:
+        @wraps(func)
+        def new_f(request, *args, **kwargs):
+            # Validate authentication
+            if login_required:
+                if not request.user.is_authenticated():
+                    return response(&#x27;login&#x27;)
+
+            # Validate call method and get the arguments
+            if method == &#x27;GET&#x27;:
+                if request.method != &#x27;GET&#x27;:
+                    return response(&#x27;method-get&#x27;)
+                arg_box = request.GET
+            else: # method == &#x27;POST&#x27;:
+                if request.method != &#x27;POST&#x27;:
+                    return response(&#x27;method-post&#x27;)
+                arg_box = request.POST
+
+            # For each required argument:
+            for name in required_args:
+                # Make sure it&#x27;s present
+                if not name in arg_box.keys():
+                    return response(&#x27;input-missing&#x27;, &quot;%s is a required %s argument&quot; % (name, method))
+                value = arg_box[name]
+                # Apply any transformation
+                if name in transformations.keys():
+                    type_name, converter = transformations[name]
+                    try:
+                        value = converter(value)
+                    except:
+                        err_msg = &quot;%s %s could not be converted to %s object&quot; % (name, value, type_name)
+                        return response(&#x27;input-invalid&#x27;, err_msg)
+                # Check permissions on it
+                if name in permissions.keys():
+                    permission_name = permissions[name]
+                    perm_checker = permission_functions[permission_name]
+                    perm_responder = permission_responses[permission_name]
+                    if not perm_checker(request.user, value):
+                        err_msg = &quot;%s does not have permission to %s that %s&quot; % (request.user, permission_name, name)
+                        return perm_responder(err_msg)
+                # Add the (possibly transformed) value to the fixed function args
+                args += (value,)
+
+            # Call function with new arguments and return the function&#x27;s return, or a default &#x27;ok&#x27;
+            r = func(request, *args, **kwargs)
+            return r if r else response(&#x27;ok&#x27;)
+        return new_f
+    return check_args</pre>

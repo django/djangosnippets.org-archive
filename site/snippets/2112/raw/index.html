@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2112</title>
+<pre>from django.utils.feedgenerator import Rss201rev2Feed
+from django.contrib.syndication.views import Feed
+import datetime
+
+class iTunesPodcastsFeedGenerator(Rss201rev2Feed):
+
+  def rss_attributes(self):
+    return {u&quot;version&quot;: self._version, u&quot;xmlns:atom&quot;: u&quot;http://www.w3.org/2005/Atom&quot;, u&#x27;xmlns:itunes&#x27;: u&#x27;http://www.itunes.com/dtds/podcast-1.0.dtd&#x27;}
+
+  def add_root_elements(self, handler):
+    super(iTunesPodcastsFeedGenerator, self).add_root_elements(handler)
+    handler.addQuickElement(u&#x27;itunes:subtitle&#x27;, self.feed[&#x27;subtitle&#x27;])
+    handler.addQuickElement(u&#x27;itunes:author&#x27;, self.feed[&#x27;author_name&#x27;])
+    handler.addQuickElement(u&#x27;itunes:summary&#x27;, self.feed[&#x27;description&#x27;])
+    handler.addQuickElement(u&#x27;itunes:explicit&#x27;, self.feed[&#x27;iTunes_explicit&#x27;])
+    handler.startElement(u&quot;itunes:owner&quot;, {})
+    handler.addQuickElement(u&#x27;itunes:name&#x27;, self.feed[&#x27;iTunes_name&#x27;])
+    handler.addQuickElement(u&#x27;itunes:email&#x27;, self.feed[&#x27;iTunes_email&#x27;])
+    handler.endElement(u&quot;itunes:owner&quot;)
+    handler.addQuickElement(u&#x27;itunes:image&#x27;, self.feed[&#x27;iTunes_image_url&#x27;])
+
+  def add_item_elements(self,  handler, item):
+    super(iTunesPodcastsFeedGenerator, self).add_item_elements(handler, item)
+    handler.addQuickElement(u&#x27;iTunes:summary&#x27;,item[&#x27;summary&#x27;])
+    handler.addQuickElement(u&#x27;iTunes:duration&#x27;,item[&#x27;duration&#x27;])
+    handler.addQuickElement(u&#x27;iTunes:explicit&#x27;,item[&#x27;explicit&#x27;])
+
+class iTunesPodcastPost():
+  def __init__(self, podcast):
+    self.id = podcast.id
+    self.approval_date_time = podcast.approval_date_time
+    self.title = podcast.title
+    self.summary = podcast.description
+    self.enclosure_url = insecure_url(podcast.podcast_file.url)
+    self.enclosure_length = podcast.podcast_file.size
+    self.enclosure_mime_type = u&#x27;audio/mpeg&#x27;
+    self.duration = podcast.duration
+    self.explicit = u&#x27;no&#x27;
+  
+  def __unicode__(self):
+    return &quot;Podcast: %s&quot; % self.title
+  
+  @permalink
+  def get_absolute_url(self):
+    return (&#x27;podcast_view&#x27;, [str(self.id)])
+
+class iTunesPodcastsFeed(Feed):
+  &quot;&quot;&quot;
+  A feed of podcasts for iTunes and other compatible podcatchers.
+  &quot;&quot;&quot;
+  title = &quot;iTunes Podcast&quot;
+  link = &quot;/podcasts/iTunes/&quot;
+  author_name = &#x27;The Great Author&#x27;
+  description = &quot;A Podcast of great things.&quot;
+  subtitle = &quot;From now until forever&quot;
+  summary = &quot;People get around and chat about stuff.  You listen.&quot;
+  iTunes_name = u&#x27;author Name&#x27;
+  iTunes_email = u&#x27;author@example.com&#x27;
+  iTunes_image_url = u&#x27;http://example.com/url/of/image&#x27;
+  iTunes_explicit = u&#x27;no&#x27;
+  feed_type = iTunesPodcastsFeedGenerator
+  feed_copyright = &quot;Copyright %s by the The Author.&quot; % datetime.date.today().year
+  
+  def items(self):
+    &quot;&quot;&quot;
+    Returns a list of items to publish in this feed.
+    &quot;&quot;&quot;
+    stop = datetime.datetime.now()
+    start = stop - datetime.timedelta(hours=72)
+    posts = Podcast.objects.filter(approval_date_time__range=(start,stop)).order_by(&#x27;-approval_date_time&#x27;,&#x27;id&#x27;)
+    posts = [iTunesPodcastPost(item) for item in posts]
+    return posts
+
+  def feed_extra_kwargs(self, obj):
+    extra = {}
+    extra[&#x27;iTunes_name&#x27;] = self.iTunes_name
+    extra[&#x27;iTunes_email&#x27;] = self.iTunes_email
+    extra[&#x27;iTunes_image_url&#x27;] = self.iTunes_image_url
+    extra[&#x27;iTunes_explicit&#x27;] = self.iTunes_explicit
+    return extra
+
+  def item_extra_kwargs(self, item):
+    return {&#x27;summary&#x27;:item.summary, &#x27;duration&#x27;:item.duration, &#x27;explicit&#x27;:item.explicit}
+
+  def item_pubdate(self, item):
+    return item.approval_date_time
+
+  def item_enclosure_url(self, item):
+    return item.enclosure_url
+    
+  def item_enclosure_length(self, item):
+    return item.enclosure_length
+    
+  def item_enclosure_mime_type(self, item):
+    return item.enclosure_mime_type
+
+  def item_description(self, item):
+    return item.summary</pre>

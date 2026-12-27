@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Smart {% if %} template tag</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Smart {% if %} template tag</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Smart {% if %} template tag</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/SmileyChris/">SmileyChris</a></dd>
+    <dt>Posted:</dt>
+    <dd>March 2, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/if/">if</a> <a href="/tags/smart-if/">smart-if</a> <a href="/tags/if-in/">if-in</a> <a href="/tags/greater-than/">greater-than</a> <a href="/tags/less-than/">less-than</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>66 (after 68 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1350/download.txt" download="1350.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1350/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Save this as <code>smart_if.py</code> in the <code>templatetags</code> folder of one of your apps. Then a simple <code>{% load smart_if %}</code> replaces the boring built-in Django <code>{% if %}</code> template with the new smart one.</p>
+<p><em>7 May 2009</em>: Was asked about whether it handles combination of and/or. It does, added a test to show it. I actually like how Django doesn't let you do this, but I'm not going to confuscate my code for a restriction like this.</p>
+<p><em>15 June 2009</em>: Fixed up a bug with boolean precedence (<code>x or x == 0</code> was being parsed as <code>(x or x) == 0</code> instead of <code>x or (x == 0)</code>). Add some extra test cases, including some for invalid cases.</p></div>
+  <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span class="normal">  1</span>
+<span class="normal">  2</span>
+<span class="normal">  3</span>
+<span class="normal">  4</span>
+<span class="normal">  5</span>
+<span class="normal">  6</span>
+<span class="normal">  7</span>
+<span class="normal">  8</span>
+<span class="normal">  9</span>
+<span class="normal"> 10</span>
+<span class="normal"> 11</span>
+<span class="normal"> 12</span>
+<span class="normal"> 13</span>
+<span class="normal"> 14</span>
+<span class="normal"> 15</span>
+<span class="normal"> 16</span>
+<span class="normal"> 17</span>
+<span class="normal"> 18</span>
+<span class="normal"> 19</span>
+<span class="normal"> 20</span>
+<span class="normal"> 21</span>
+<span class="normal"> 22</span>
+<span class="normal"> 23</span>
+<span class="normal"> 24</span>
+<span class="normal"> 25</span>
+<span class="normal"> 26</span>
+<span class="normal"> 27</span>
+<span class="normal"> 28</span>
+<span class="normal"> 29</span>
+<span class="normal"> 30</span>
+<span class="normal"> 31</span>
+<span class="normal"> 32</span>
+<span class="normal"> 33</span>
+<span class="normal"> 34</span>
+<span class="normal"> 35</span>
+<span class="normal"> 36</span>
+<span class="normal"> 37</span>
+<span class="normal"> 38</span>
+<span class="normal"> 39</span>
+<span class="normal"> 40</span>
+<span class="normal"> 41</span>
+<span class="normal"> 42</span>
+<span class="normal"> 43</span>
+<span class="normal"> 44</span>
+<span class="normal"> 45</span>
+<span class="normal"> 46</span>
+<span class="normal"> 47</span>
+<span class="normal"> 48</span>
+<span class="normal"> 49</span>
+<span class="normal"> 50</span>
+<span class="normal"> 51</span>
+<span class="normal"> 52</span>
+<span class="normal"> 53</span>
+<span class="normal"> 54</span>
+<span class="normal"> 55</span>
+<span class="normal"> 56</span>
+<span class="normal"> 57</span>
+<span class="normal"> 58</span>
+<span class="normal"> 59</span>
+<span class="normal"> 60</span>
+<span class="normal"> 61</span>
+<span class="normal"> 62</span>
+<span class="normal"> 63</span>
+<span class="normal"> 64</span>
+<span class="normal"> 65</span>
+<span class="normal"> 66</span>
+<span class="normal"> 67</span>
+<span class="normal"> 68</span>
+<span class="normal"> 69</span>
+<span class="normal"> 70</span>
+<span class="normal"> 71</span>
+<span class="normal"> 72</span>
+<span class="normal"> 73</span>
+<span class="normal"> 74</span>
+<span class="normal"> 75</span>
+<span class="normal"> 76</span>
+<span class="normal"> 77</span>
+<span class="normal"> 78</span>
+<span class="normal"> 79</span>
+<span class="normal"> 80</span>
+<span class="normal"> 81</span>
+<span class="normal"> 82</span>
+<span class="normal"> 83</span>
+<span class="normal"> 84</span>
+<span class="normal"> 85</span>
+<span class="normal"> 86</span>
+<span class="normal"> 87</span>
+<span class="normal"> 88</span>
+<span class="normal"> 89</span>
+<span class="normal"> 90</span>
+<span class="normal"> 91</span>
+<span class="normal"> 92</span>
+<span class="normal"> 93</span>
+<span class="normal"> 94</span>
+<span class="normal"> 95</span>
+<span class="normal"> 96</span>
+<span class="normal"> 97</span>
+<span class="normal"> 98</span>
+<span class="normal"> 99</span>
+<span class="normal">100</span>
+<span class="normal">101</span>
+<span class="normal">102</span>
+<span class="normal">103</span>
+<span class="normal">104</span>
+<span class="normal">105</span>
+<span class="normal">106</span>
+<span class="normal">107</span>
+<span class="normal">108</span>
+<span class="normal">109</span>
+<span class="normal">110</span>
+<span class="normal">111</span>
+<span class="normal">112</span>
+<span class="normal">113</span>
+<span class="normal">114</span>
+<span class="normal">115</span>
+<span class="normal">116</span>
+<span class="normal">117</span>
+<span class="normal">118</span>
+<span class="normal">119</span>
+<span class="normal">120</span>
+<span class="normal">121</span>
+<span class="normal">122</span>
+<span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span>
+<span class="normal">126</span>
+<span class="normal">127</span>
+<span class="normal">128</span>
+<span class="normal">129</span>
+<span class="normal">130</span>
+<span class="normal">131</span>
+<span class="normal">132</span>
+<span class="normal">133</span>
+<span class="normal">134</span>
+<span class="normal">135</span>
+<span class="normal">136</span>
+<span class="normal">137</span>
+<span class="normal">138</span>
+<span class="normal">139</span>
+<span class="normal">140</span>
+<span class="normal">141</span>
+<span class="normal">142</span>
+<span class="normal">143</span>
+<span class="normal">144</span>
+<span class="normal">145</span>
+<span class="normal">146</span>
+<span class="normal">147</span>
+<span class="normal">148</span>
+<span class="normal">149</span>
+<span class="normal">150</span>
+<span class="normal">151</span>
+<span class="normal">152</span>
+<span class="normal">153</span>
+<span class="normal">154</span>
+<span class="normal">155</span>
+<span class="normal">156</span>
+<span class="normal">157</span>
+<span class="normal">158</span>
+<span class="normal">159</span>
+<span class="normal">160</span>
+<span class="normal">161</span>
+<span class="normal">162</span>
+<span class="normal">163</span>
+<span class="normal">164</span>
+<span class="normal">165</span>
+<span class="normal">166</span>
+<span class="normal">167</span>
+<span class="normal">168</span>
+<span class="normal">169</span>
+<span class="normal">170</span>
+<span class="normal">171</span>
+<span class="normal">172</span>
+<span class="normal">173</span>
+<span class="normal">174</span>
+<span class="normal">175</span>
+<span class="normal">176</span>
+<span class="normal">177</span>
+<span class="normal">178</span>
+<span class="normal">179</span>
+<span class="normal">180</span>
+<span class="normal">181</span>
+<span class="normal">182</span>
+<span class="normal">183</span>
+<span class="normal">184</span>
+<span class="normal">185</span>
+<span class="normal">186</span>
+<span class="normal">187</span>
+<span class="normal">188</span>
+<span class="normal">189</span>
+<span class="normal">190</span>
+<span class="normal">191</span>
+<span class="normal">192</span>
+<span class="normal">193</span>
+<span class="normal">194</span>
+<span class="normal">195</span>
+<span class="normal">196</span>
+<span class="normal">197</span>
+<span class="normal">198</span>
+<span class="normal">199</span>
+<span class="normal">200</span>
+<span class="normal">201</span>
+<span class="normal">202</span>
+<span class="normal">203</span>
+<span class="normal">204</span>
+<span class="normal">205</span>
+<span class="normal">206</span>
+<span class="normal">207</span>
+<span class="normal">208</span>
+<span class="normal">209</span>
+<span class="normal">210</span>
+<span class="normal">211</span>
+<span class="normal">212</span>
+<span class="normal">213</span>
+<span class="normal">214</span>
+<span class="normal">215</span>
+<span class="normal">216</span>
+<span class="normal">217</span>
+<span class="normal">218</span>
+<span class="normal">219</span>
+<span class="normal">220</span>
+<span class="normal">221</span>
+<span class="normal">222</span>
+<span class="normal">223</span>
+<span class="normal">224</span>
+<span class="normal">225</span>
+<span class="normal">226</span>
+<span class="normal">227</span>
+<span class="normal">228</span>
+<span class="normal">229</span>
+<span class="normal">230</span>
+<span class="normal">231</span>
+<span class="normal">232</span>
+<span class="normal">233</span>
+<span class="normal">234</span>
+<span class="normal">235</span>
+<span class="normal">236</span>
+<span class="normal">237</span>
+<span class="normal">238</span>
+<span class="normal">239</span>
+<span class="normal">240</span>
+<span class="normal">241</span>
+<span class="normal">242</span>
+<span class="normal">243</span>
+<span class="normal">244</span>
+<span class="normal">245</span>
+<span class="normal">246</span>
+<span class="normal">247</span>
+<span class="normal">248</span>
+<span class="normal">249</span>
+<span class="normal">250</span>
+<span class="normal">251</span>
+<span class="normal">252</span>
+<span class="normal">253</span>
+<span class="normal">254</span>
+<span class="normal">255</span>
+<span class="normal">256</span>
+<span class="normal">257</span>
+<span class="normal">258</span>
+<span class="normal">259</span>
+<span class="normal">260</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span>
+<span class="normal">265</span>
+<span class="normal">266</span>
+<span class="normal">267</span>
+<span class="normal">268</span>
+<span class="normal">269</span>
+<span class="normal">270</span>
+<span class="normal">271</span>
+<span class="normal">272</span>
+<span class="normal">273</span>
+<span class="normal">274</span>
+<span class="normal">275</span>
+<span class="normal">276</span>
+<span class="normal">277</span>
+<span class="normal">278</span>
+<span class="normal">279</span>
+<span class="normal">280</span>
+<span class="normal">281</span>
+<span class="normal">282</span>
+<span class="normal">283</span>
+<span class="normal">284</span>
+<span class="normal">285</span>
+<span class="normal">286</span>
+<span class="normal">287</span>
+<span class="normal">288</span>
+<span class="normal">289</span>
+<span class="normal">290</span>
+<span class="normal">291</span>
+<span class="normal">292</span>
+<span class="normal">293</span>
+<span class="normal">294</span>
+<span class="normal">295</span>
+<span class="normal">296</span>
+<span class="normal">297</span>
+<span class="normal">298</span>
+<span class="normal">299</span>
+<span class="normal">300</span>
+<span class="normal">301</span>
+<span class="normal">302</span>
+<span class="normal">303</span>
+<span class="normal">304</span>
+<span class="normal">305</span>
+<span class="normal">306</span>
+<span class="normal">307</span>
+<span class="normal">308</span>
+<span class="normal">309</span>
+<span class="normal">310</span>
+<span class="normal">311</span>
+<span class="normal">312</span>
+<span class="normal">313</span>
+<span class="normal">314</span>
+<span class="normal">315</span>
+<span class="normal">316</span>
+<span class="normal">317</span>
+<span class="normal">318</span>
+<span class="normal">319</span>
+<span class="normal">320</span>
+<span class="normal">321</span>
+<span class="normal">322</span>
+<span class="normal">323</span>
+<span class="normal">324</span>
+<span class="normal">325</span>
+<span class="normal">326</span>
+<span class="normal">327</span>
+<span class="normal">328</span>
+<span class="normal">329</span>
+<span class="normal">330</span>
+<span class="normal">331</span>
+<span class="normal">332</span>
+<span class="normal">333</span>
+<span class="normal">334</span>
+<span class="normal">335</span>
+<span class="normal">336</span>
+<span class="normal">337</span>
+<span class="normal">338</span>
+<span class="normal">339</span>
+<span class="normal">340</span>
+<span class="normal">341</span>
+<span class="normal">342</span>
+<span class="normal">343</span>
+<span class="normal">344</span>
+<span class="normal">345</span>
+<span class="normal">346</span>
+<span class="normal">347</span>
+<span class="normal">348</span>
+<span class="normal">349</span>
+<span class="normal">350</span>
+<span class="normal">351</span>
+<span class="normal">352</span>
+<span class="normal">353</span>
+<span class="normal">354</span>
+<span class="normal">355</span>
+<span class="normal">356</span>
+<span class="normal">357</span>
+<span class="normal">358</span>
+<span class="normal">359</span>
+<span class="normal">360</span>
+<span class="normal">361</span>
+<span class="normal">362</span>
+<span class="normal">363</span>
+<span class="normal">364</span>
+<span class="normal">365</span>
+<span class="normal">366</span>
+<span class="normal">367</span>
+<span class="normal">368</span>
+<span class="normal">369</span>
+<span class="normal">370</span>
+<span class="normal">371</span>
+<span class="normal">372</span>
+<span class="normal">373</span>
+<span class="normal">374</span>
+<span class="normal">375</span>
+<span class="normal">376</span>
+<span class="normal">377</span>
+<span class="normal">378</span>
+<span class="normal">379</span>
+<span class="normal">380</span>
+<span class="normal">381</span>
+<span class="normal">382</span>
+<span class="normal">383</span>
+<span class="normal">384</span>
+<span class="normal">385</span>
+<span class="normal">386</span>
+<span class="normal">387</span>
+<span class="normal">388</span>
+<span class="normal">389</span>
+<span class="normal">390</span>
+<span class="normal">391</span>
+<span class="normal">392</span>
+<span class="normal">393</span>
+<span class="normal">394</span>
+<span class="normal">395</span>
+<span class="normal">396</span>
+<span class="normal">397</span>
+<span class="normal">398</span>
+<span class="normal">399</span>
+<span class="normal">400</span>
+<span class="normal">401</span></pre></div></td><td class="code"><div><pre><span></span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">A smarter {% if %} tag for django templates.</span>
+
+<span class="sd">While retaining current Django functionality, it also handles equality,</span>
+<span class="sd">greater than and less than operators. Some common case examples::</span>
+
+<span class="sd">    {% if articles|length &gt;= 5 %}...{% endif %}</span>
+<span class="sd">    {% if &quot;ifnotequal tag&quot; != &quot;beautiful&quot; %}...{% endif %}</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">unittest</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">django</span><span class="w"> </span><span class="kn">import</span> <span class="n">template</span>
+
+
+<span class="n">register</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">Library</span><span class="p">()</span>
+
+
+<span class="c1">#==============================================================================</span>
+<span class="c1"># Calculation objects</span>
+<span class="c1">#==============================================================================</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">BaseCalc</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">negate</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">var1</span> <span class="o">=</span> <span class="n">var1</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">var2</span> <span class="o">=</span> <span class="n">var2</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">negate</span> <span class="o">=</span> <span class="n">negate</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">resolve_vars</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+            <span class="n">outcome</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">)</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="n">outcome</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">negate</span><span class="p">:</span>
+            <span class="k">return</span> <span class="ow">not</span> <span class="n">outcome</span>
+        <span class="k">return</span> <span class="n">outcome</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve_vars</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+        <span class="n">var2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">var2</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">var2</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">var1</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">),</span> <span class="n">var2</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">()</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Or</span><span class="p">(</span><span class="n">BaseCalc</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">var1</span> <span class="ow">or</span> <span class="n">var2</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">And</span><span class="p">(</span><span class="n">BaseCalc</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">var1</span> <span class="ow">and</span> <span class="n">var2</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Equals</span><span class="p">(</span><span class="n">BaseCalc</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">var1</span> <span class="o">==</span> <span class="n">var2</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Greater</span><span class="p">(</span><span class="n">BaseCalc</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">var1</span> <span class="o">&gt;</span> <span class="n">var2</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">GreaterOrEqual</span><span class="p">(</span><span class="n">BaseCalc</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">var1</span> <span class="o">&gt;=</span> <span class="n">var2</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">In</span><span class="p">(</span><span class="n">BaseCalc</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">var1</span> <span class="ow">in</span> <span class="n">var2</span>
+
+
+<span class="c1">#==============================================================================</span>
+<span class="c1"># Tests</span>
+<span class="c1">#==============================================================================</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">TestVar</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A basic self-resolvable object similar to a Django template variable. Used</span>
+<span class="sd">    to assist with tests.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">value</span> <span class="o">=</span> <span class="n">value</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">value</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">SmartIfTests</span><span class="p">(</span><span class="n">unittest</span><span class="o">.</span><span class="n">TestCase</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">setUp</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">true</span> <span class="o">=</span> <span class="n">TestVar</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">false</span> <span class="o">=</span> <span class="n">TestVar</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">high</span> <span class="o">=</span> <span class="n">TestVar</span><span class="p">(</span><span class="mi">9000</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">low</span> <span class="o">=</span> <span class="n">TestVar</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">assertCalc</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">calc</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Test a calculation is True, also checking the inverse &quot;negate&quot; case.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">context</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">calc</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">))</span>
+        <span class="n">calc</span><span class="o">.</span><span class="n">negate</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">calc</span><span class="o">.</span><span class="n">negate</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">calc</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">assertCalcFalse</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">calc</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Test a calculation is False, also checking the inverse &quot;negate&quot; case.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">context</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">calc</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">))</span>
+        <span class="n">calc</span><span class="o">.</span><span class="n">negate</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">calc</span><span class="o">.</span><span class="n">negate</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">calc</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_or</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">Or</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">Or</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">Or</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">Or</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">Or</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">Or</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_and</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">true</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">And</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">false</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_equals</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">Equals</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">Equals</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">high</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_greater</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">Greater</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">high</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">Greater</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">Greater</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">high</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_greater_or_equal</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">GreaterOrEqual</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">high</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">GreaterOrEqual</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">GreaterOrEqual</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">high</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_in</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">list_</span> <span class="o">=</span> <span class="n">TestVar</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span><span class="mi">2</span><span class="p">,</span><span class="mi">3</span><span class="p">])</span>
+        <span class="n">invalid_list</span> <span class="o">=</span> <span class="n">TestVar</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalc</span><span class="p">(</span><span class="n">In</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="n">list_</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertCalcFalse</span><span class="p">(</span><span class="n">In</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">low</span><span class="p">,</span> <span class="n">invalid_list</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_parse_bits</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;=&#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="s1">&#39;=&#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="s1">&#39;=&#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;!=&#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">3</span><span class="p">,</span> <span class="s1">&#39;&gt;&#39;</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;&lt;&#39;</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">2</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="s1">&#39;in&#39;</span><span class="p">,</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;=&#39;</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_boolean</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assert_</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="n">IfParser</span><span class="p">([</span><span class="kc">False</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="kc">False</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertFalse</span><span class="p">(</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">({}))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">test_invalid</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertRaises</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">IfParser</span><span class="p">([</span><span class="s1">&#39;not&#39;</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertRaises</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">IfParser</span><span class="p">([</span><span class="s1">&#39;==&#39;</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertRaises</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;in&#39;</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertRaises</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;&gt;&#39;</span><span class="p">,</span> <span class="s1">&#39;in&#39;</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertRaises</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;==&#39;</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">,</span> <span class="s1">&#39;not&#39;</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">assertRaises</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="n">IfParser</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span><span class="o">.</span><span class="n">parse</span><span class="p">)</span>
+
+
+<span class="n">OPERATORS</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s1">&#39;=&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">Equals</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s1">&#39;==&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">Equals</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s1">&#39;!=&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">Equals</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+    <span class="s1">&#39;&gt;&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">Greater</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s1">&#39;&gt;=&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">GreaterOrEqual</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s1">&#39;&lt;=&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">Greater</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+    <span class="s1">&#39;&lt;&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">GreaterOrEqual</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+    <span class="s1">&#39;or&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">Or</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s1">&#39;and&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">And</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s1">&#39;in&#39;</span><span class="p">:</span> <span class="p">(</span><span class="n">In</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+<span class="p">}</span>
+<span class="n">BOOL_OPERATORS</span> <span class="o">=</span> <span class="p">(</span><span class="s1">&#39;or&#39;</span><span class="p">,</span> <span class="s1">&#39;and&#39;</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">IfParser</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="n">error_class</span> <span class="o">=</span> <span class="ne">ValueError</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tokens</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span> <span class="o">=</span> <span class="n">tokens</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_tokens</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tokens</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_set_tokens</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tokens</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_tokens</span> <span class="o">=</span> <span class="n">tokens</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">len</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">pos</span> <span class="o">=</span> <span class="mi">0</span>
+
+    <span class="n">tokens</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span><span class="n">_get_tokens</span><span class="p">,</span> <span class="n">_set_tokens</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">parse</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">at_end</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_class</span><span class="p">(</span><span class="s1">&#39;No variables provided.&#39;</span><span class="p">)</span>
+        <span class="n">var1</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_bool_var</span><span class="p">()</span>
+        <span class="k">while</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">at_end</span><span class="p">():</span>
+            <span class="n">op</span><span class="p">,</span> <span class="n">negate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_operator</span><span class="p">()</span>
+            <span class="n">var2</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_bool_var</span><span class="p">()</span>
+            <span class="n">var1</span> <span class="o">=</span> <span class="n">op</span><span class="p">(</span><span class="n">var1</span><span class="p">,</span> <span class="n">var2</span><span class="p">,</span> <span class="n">negate</span><span class="o">=</span><span class="n">negate</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">var1</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_token</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">eof_message</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lookahead</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">negate</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="n">token</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">pos</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span>
+        <span class="k">while</span> <span class="n">token</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">token</span> <span class="o">==</span> <span class="s1">&#39;not&#39;</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">pos</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">len</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">eof_message</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_class</span><span class="p">()</span>
+                <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_class</span><span class="p">(</span><span class="n">eof_message</span><span class="p">)</span>
+            <span class="n">token</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tokens</span><span class="p">[</span><span class="n">pos</span><span class="p">]</span>
+            <span class="n">negate</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">negate</span>
+            <span class="n">pos</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">lookahead</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">pos</span> <span class="o">=</span> <span class="n">pos</span>
+        <span class="k">return</span> <span class="n">token</span><span class="p">,</span> <span class="n">negate</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">at_end</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">len</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">create_var</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">TestVar</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_bool_var</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Returns either a variable by itself or a non-boolean operation (such as</span>
+<span class="sd">        ``x == 0`` or ``x &lt; 0``).</span>
+
+<span class="sd">        This is needed to keep correct precedence for boolean operations (i.e.</span>
+<span class="sd">        ``x or x == 0`` should be ``x or (x == 0)``, not ``(x or x) == 0``).</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_var</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">at_end</span><span class="p">():</span>
+            <span class="n">op_token</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_token</span><span class="p">(</span><span class="n">lookahead</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">op_token</span><span class="p">,</span> <span class="n">basestring</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">op_token</span> <span class="ow">not</span> <span class="ow">in</span>
+                                                     <span class="n">BOOL_OPERATORS</span><span class="p">):</span>
+                <span class="n">op</span><span class="p">,</span> <span class="n">negate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_operator</span><span class="p">()</span>
+                <span class="k">return</span> <span class="n">op</span><span class="p">(</span><span class="n">var</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_var</span><span class="p">(),</span> <span class="n">negate</span><span class="o">=</span><span class="n">negate</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">var</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_var</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">token</span><span class="p">,</span> <span class="n">negate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_token</span><span class="p">(</span><span class="s1">&#39;Reached end of statement, still &#39;</span>
+                                       <span class="s1">&#39;expecting a variable.&#39;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">basestring</span><span class="p">)</span> <span class="ow">and</span> <span class="n">token</span> <span class="ow">in</span> <span class="n">OPERATORS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_class</span><span class="p">(</span><span class="s1">&#39;Expected variable, got operator (</span><span class="si">%s</span><span class="s1">).&#39;</span> <span class="o">%</span>
+                                   <span class="n">token</span><span class="p">)</span>
+        <span class="n">var</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_var</span><span class="p">(</span><span class="n">token</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">negate</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">Or</span><span class="p">(</span><span class="n">var</span><span class="p">,</span> <span class="n">negate</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">var</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_operator</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">token</span><span class="p">,</span> <span class="n">negate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_token</span><span class="p">(</span><span class="s1">&#39;Reached end of statement, still &#39;</span>
+                                       <span class="s1">&#39;expecting an operator.&#39;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">token</span><span class="p">,</span> <span class="n">basestring</span><span class="p">)</span> <span class="ow">or</span> <span class="n">token</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">OPERATORS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_class</span><span class="p">(</span><span class="s1">&#39;</span><span class="si">%s</span><span class="s1"> is not a valid operator.&#39;</span> <span class="o">%</span> <span class="n">token</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">at_end</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="bp">self</span><span class="o">.</span><span class="n">error_class</span><span class="p">(</span><span class="s1">&#39;No variable provided after &quot;</span><span class="si">%s</span><span class="s1">&quot;.&#39;</span> <span class="o">%</span> <span class="n">token</span><span class="p">)</span>
+        <span class="n">op</span><span class="p">,</span> <span class="n">true</span> <span class="o">=</span> <span class="n">OPERATORS</span><span class="p">[</span><span class="n">token</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">true</span><span class="p">:</span>
+            <span class="n">negate</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">negate</span>
+        <span class="k">return</span> <span class="n">op</span><span class="p">,</span> <span class="n">negate</span>
+
+
+<span class="c1">#==============================================================================</span>
+<span class="c1"># Actual templatetag code.</span>
+<span class="c1">#==============================================================================</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">TemplateIfParser</span><span class="p">(</span><span class="n">IfParser</span><span class="p">):</span>
+    <span class="n">error_class</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">TemplateSyntaxError</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">parser</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">template_parser</span> <span class="o">=</span> <span class="n">parser</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">(</span><span class="n">TemplateIfParser</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">create_var</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">template_parser</span><span class="o">.</span><span class="n">compile_filter</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">SmartIfNode</span><span class="p">(</span><span class="n">template</span><span class="o">.</span><span class="n">Node</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">nodelist_true</span><span class="p">,</span> <span class="n">nodelist_false</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_true</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span> <span class="o">=</span> <span class="n">nodelist_true</span><span class="p">,</span> <span class="n">nodelist_false</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">var</span> <span class="o">=</span> <span class="n">var</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">var</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">context</span><span class="p">):</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_true</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s1">&#39;&#39;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">&quot;&lt;Smart If node&gt;&quot;</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_true</span><span class="p">:</span>
+            <span class="k">yield</span> <span class="n">node</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="n">node</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_nodes_by_type</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">nodetype</span><span class="p">):</span>
+        <span class="n">nodes</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">nodetype</span><span class="p">):</span>
+            <span class="n">nodes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+        <span class="n">nodes</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nodelist_true</span><span class="o">.</span><span class="n">get_nodes_by_type</span><span class="p">(</span><span class="n">nodetype</span><span class="p">))</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span><span class="p">:</span>
+            <span class="n">nodes</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nodelist_false</span><span class="o">.</span><span class="n">get_nodes_by_type</span><span class="p">(</span><span class="n">nodetype</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">nodes</span>
+
+
+<span class="nd">@register</span><span class="o">.</span><span class="n">tag</span><span class="p">(</span><span class="s1">&#39;if&#39;</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">smart_if</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="n">token</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    A smarter {% if %} tag for django templates.</span>
+
+<span class="sd">    While retaining current Django functionality, it also handles equality,</span>
+<span class="sd">    greater than and less than operators. Some common case examples::</span>
+
+<span class="sd">        {% if articles|length &gt;= 5 %}...{% endif %}</span>
+<span class="sd">        {% if &quot;ifnotequal tag&quot; != &quot;beautiful&quot; %}...{% endif %}</span>
+
+<span class="sd">    Arguments and operators _must_ have a space between them, so</span>
+<span class="sd">    ``{% if 1&gt;2 %}`` is not a valid smart if tag.</span>
+
+<span class="sd">    All supported operators are: ``or``, ``and``, ``in``, ``=`` (or ``==``),</span>
+<span class="sd">    ``!=``, ``&gt;``, ``&gt;=``, ``&lt;`` and ``&lt;=``.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">bits</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">split_contents</span><span class="p">()[</span><span class="mi">1</span><span class="p">:]</span>
+    <span class="n">var</span> <span class="o">=</span> <span class="n">TemplateIfParser</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="n">bits</span><span class="p">)</span><span class="o">.</span><span class="n">parse</span><span class="p">()</span>
+    <span class="n">nodelist_true</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse</span><span class="p">((</span><span class="s1">&#39;else&#39;</span><span class="p">,</span> <span class="s1">&#39;endif&#39;</span><span class="p">))</span>
+    <span class="n">token</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">next_token</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">token</span><span class="o">.</span><span class="n">contents</span> <span class="o">==</span> <span class="s1">&#39;else&#39;</span><span class="p">:</span>
+        <span class="n">nodelist_false</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse</span><span class="p">((</span><span class="s1">&#39;endif&#39;</span><span class="p">,))</span>
+        <span class="n">parser</span><span class="o">.</span><span class="n">delete_first_token</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">nodelist_false</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">SmartIfNode</span><span class="p">(</span><span class="n">var</span><span class="p">,</span> <span class="n">nodelist_true</span><span class="p">,</span> <span class="n">nodelist_false</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s1">&#39;__main__&#39;</span><span class="p">:</span>
+    <span class="n">unittest</span><span class="o">.</span><span class="n">main</span><span class="p">()</span>
+</pre></div></td></tr></table></div>
+
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1689" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/simon/">simon</a> (on March 3, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Hooray! I've been wanting one of these for literally years (even wrote part of it once before losing the code in a laptop theft). This design is exactly what I was after.</p>
+          <p class="px-2"><a href="#c1689">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1690" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/lbolognini/">lbolognini</a> (on March 3, 2009):</dt>
+          <dd class="px-2 pt-2"><p>What about sneaking it into trunk? C'mon committers! ;-)</p>
+          <p class="px-2"><a href="#c1690">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1691" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/telenieko/">telenieko</a> (on March 3, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Please Please Please submit a ticket that kills the old if tag!! ;)</p>
+          <p class="px-2"><a href="#c1691">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1692" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/carljm/">carljm</a> (on March 3, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Seriously.</p>
+          <p class="px-2"><a href="#c1692">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1693" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/chrisrbennett/">chrisrbennett</a> (on March 3, 2009):</dt>
+          <dd class="px-2 pt-2"><p>This snippet makes me happy</p>
+          <p class="px-2"><a href="#c1693">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1883" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Krystal/">Krystal</a> (on May 9, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Very usefull snippets, you should really submit this for evalutation in the core.</p>
+<p>Please also note that combinaison like {% if p &gt; x and p &lt; y %} or {% if x &gt; i &gt; y %} don't work.</p>
+          <p class="px-2"><a href="#c1883">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1961" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/SmileyChris/">SmileyChris</a> (on June 14, 2009):</dt>
+          <dd class="px-2 pt-2"><p><code>{% if a &gt; b and a &lt; b %}</code> works now (I would have fixed sooner if I was notified of new comments on my snippets... I only saw this comment after I posted my fix).</p>
+<p>I realise that <code>{% if a &gt; b &gt; c %}</code> doesn't work - but I'm not really worried. That's getting pythonistic as opposed to basic boolean logic.</p>
+          <p class="px-2"><a href="#c1961">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2004" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ges/">ges</a> (on June 29, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Excellent!
+Although, would need EQ, NE, LT, GT, LE, GE, &lt;&gt; operators too.</p>
+          <p class="px-2"><a href="#c2004">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2103" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/asinox/">asinox</a> (on August 13, 2009):</dt>
+          <dd class="px-2 pt-2"><p>i was looking for this, but i have  error:</p>
+<p>'smartif' is not a valid tag library: Could not load template library from django.templatetags.smartif, No module named smartif</p>
+<p>thanks</p>
+          <p class="px-2"><a href="#c2103">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2104" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/asinox/">asinox</a> (on August 13, 2009):</dt>
+          <dd class="px-2 pt-2"><p>ok i fixed</p>
+<p>In you doc about use u have  {% load smartif %} and need to fix to  {% load smart_if %}</p>
+          <p class="px-2"><a href="#c2104">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2109" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/maplye/">maplye</a> (on August 15, 2009):</dt>
+          <dd class="px-2 pt-2"><p>don't not support: {% if user.is_superuser != False %}</p>
+          <p class="px-2"><a href="#c2109">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2132" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/boralyl/">boralyl</a> (on August 27, 2009):</dt>
+          <dd class="px-2 pt-2"><p>maplye:  The better way to do the above is: {% if user.is_superuser %}...{% endif %}</p>
+          <p class="px-2"><a href="#c2132">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3022" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/EmilStenstrom/">EmilStenstrom</a> (on May 24, 2010):</dt>
+          <dd class="px-2 pt-2"><p>This is now part of Django 1.2, so you don't need to use it there.</p>
+          <p class="px-2"><a href="#c3022">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3148" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/iganapolsky/">iganapolsky</a> (on July 15, 2010):</dt>
+          <dd class="px-2 pt-2"><p>I am not even able to use it.  Firebug throws the following error: 
+"'smart_if' is not a valid tag library: Template library smart_if not found, tried django.templatetags.smart_if,django.contrib.admin.templatetags.smart_if"</p>
+<p>I don't understand, I followed your instructions on top.  What am I doing wrong???</p>
+<p>I am not on Django 1.2 yet, since our ec2 instance only has 1.1, otherwise I wouldn't be using this plugin.</p>
+          <p class="px-2"><a href="#c3148">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3276" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/chadselph/">chadselph</a> (on September 21, 2010):</dt>
+          <dd class="px-2 pt-2"><p>boralyl: while {% if x %} and {% if x != False %} are often the same, there are situations where you want to distinguish between False, None, [] and ''.  I'm trying to figure out a workaround now.</p>
+          <p class="px-2"><a href="#c3276">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3749" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/ffsffd/">ffsffd</a> (on July 28, 2011):</dt>
+          <dd class="px-2 pt-2"><p>It's nice that in Django 1.3 the builtin if tag can already do all this. :)</p>
+          <p class="px-2"><a href="#c3749">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4501" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/jezdez/">jezdez</a> (on May 30, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Just a test.</p>
+          <p class="px-2"><a href="#c4501">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c6327" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Rajeev529/">Rajeev529</a> (on December 24, 2025):</dt>
+          <dd class="px-2 pt-2"><p>nice</p>
+          <p class="px-2"><a href="#c6327">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

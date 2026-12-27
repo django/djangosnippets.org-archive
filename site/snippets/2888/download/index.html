@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2888</title>
+<pre>from django.db import models
+from uuid import uuid4
+import types
+
+class GUIDField(models.CharField):
+  &quot;&quot;&quot;
+  A ModelField to store a GUID
+  &quot;&quot;&quot;
+
+  def __init__(self, *args, **kwargs):
+    kwargs[&#x27;max_length&#x27;] = kwargs.get(&#x27;max_length&#x27;, 64 )
+    kwargs[&#x27;unique&#x27;]     = kwargs.get(&#x27;unique&#x27;, True )
+    kwargs[&#x27;editable&#x27;]   = kwargs.get(&#x27;editable&#x27;, False )
+    kwargs[&#x27;blank&#x27;]      = kwargs.get(&#x27;blank&#x27;, False )
+
+    super(GUIDField, self).__init__(*args, **kwargs)
+        
+  def contribute_to_class(self,cls,name):
+    &quot;&quot;&quot;
+    called when a GUIDField is added to a class
+    this inserts the &quot;getGUID&quot; fn to that class
+    it also registers a callback w/ the cls post_init signal
+    (so that I can give it a unique value then)
+    &quot;&quot;&quot;
+    def _getGUID(self):
+        return self._guid
+
+    cls.getGUID = types.MethodType(_getGUID,None,cls)
+
+    # connect cls &#x27;post_init&#x27; signal to the setValue() method
+    post_init.connect(self.setValue,cls)
+    super(GUIDField,self).contribute_to_class(cls,name)
+
+  def setValue(self,*args,**kwargs):
+    &quot;&quot;&quot;
+    actually sets the GUID value
+    &quot;&quot;&quot;
+    instance = kwargs.get(&quot;instance&quot;,None)
+    if instance:
+        if not instance._guid:
+            # only set the GUID if it hasn&#x27;t already been set by __init__
+            instance._guid = str(uuid4())
+        
+def guid():
+    &quot;&quot;&quot;
+    decorator that specifies that a model has a _guid element,
+    which can be accessed using the getGUID() method.
+    &quot;&quot;&quot;
+    def decorator(obj):
+        
+      # create the field
+      guid_field = GUIDField(default=str(uuid4()))
+      # add it to the object
+      guid_field.contribute_to_class(obj, &quot;_guid&quot;)
+      # return the modified object
+      return obj
+
+  return decorator
+</pre>

@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Template Tag Caveat</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Template Tag Caveat</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Template Tag Caveat</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/ericmoritz/">ericmoritz</a></dd>
+    <dt>Posted:</dt>
+    <dd>June 17, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/template/">template</a> <a href="/tags/tags/">tags</a> <a href="/tags/caveat/">caveat</a> <a href="/tags/note/">note</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/811/download.txt" download="811.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/811/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This describes an issue with the template system that people may come across.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161</pre></div></td><td class="code"><div class="highlight"><pre><span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">In the Django template system.  There is a small caveat that you need to </span>
+<span class="sd">recognize when developing your own template tags.</span>
+
+<span class="sd">When Django parses the Node tree it creates a template.Node instance for </span>
+<span class="sd">each template tag in the template.  The node tree is just like our beloved </span>
+<span class="sd">HTML DOM.  </span>
+
+<span class="sd">So for instance take the following::</span>
+
+<span class="sd">    &lt;ul&gt;</span>
+<span class="sd">      &lt;li&gt;1&lt;/li&gt;</span>
+<span class="sd">      &lt;li&gt;2&lt;/li&gt;</span>
+<span class="sd">      &lt;li&gt;3&lt;/li&gt;</span>
+<span class="sd">      &lt;li&gt;4&lt;/li&gt;</span>
+<span class="sd">      &lt;li&gt;5&lt;/li&gt;    </span>
+<span class="sd">    &lt;/ul&gt;</span>
+
+<span class="sd">That turns into something like this::</span>
+
+<span class="sd">    &lt;ul:Element&gt;</span>
+<span class="sd">      &lt;li:HTMLElement&gt;</span>
+<span class="sd">      &lt;li:HTMLElement&gt;</span>
+<span class="sd">      &lt;li:HTMLElement&gt;</span>
+<span class="sd">      &lt;li:HTMLElement&gt;</span>
+<span class="sd">      &lt;li:HTMLElement&gt;</span>
+
+<span class="sd">The indention shows that the li&#39;s are child nodes of the ul tag. Each li in a </span>
+<span class="sd">different instance of an HTMLElement, each with their own state.</span>
+
+<span class="sd">So for a Django Template take the following::</span>
+
+<span class="sd">    {% block content %}</span>
+<span class="sd">      {% firstof var1 var2 var3 %}</span>
+<span class="sd">      {% firstof var1 var2 var3 %}</span>
+<span class="sd">      {% firstof var1 var2 var3 %}</span>
+<span class="sd">      {% firstof var1 var2 var3 %}  </span>
+<span class="sd">    {% endblock %}</span>
+
+<span class="sd">The node tree would look like this::</span>
+
+<span class="sd">    &lt;BlockNode&gt;</span>
+<span class="sd">      &lt;FirstOfNode&gt;</span>
+<span class="sd">      &lt;FirstOfNode&gt;</span>
+<span class="sd">      &lt;FirstOfNode&gt;</span>
+<span class="sd">      &lt;FirstOfNode&gt;  </span>
+
+<span class="sd">So we have a block node with four FirstOfNode instances</span>
+
+<span class="sd">In python this would translate roughly to::</span>
+
+<span class="sd">    f1 = FirstOfNode(...)</span>
+<span class="sd">    f2 = FirstOfNode(...)</span>
+<span class="sd">    f3 = FirstOfNode(...)</span>
+<span class="sd">    f4 = FirstOfNode(...)</span>
+<span class="sd">    </span>
+<span class="sd">    f1.render()</span>
+<span class="sd">    f2.render()</span>
+<span class="sd">    f3.render()</span>
+<span class="sd">    f4.render()</span>
+
+<span class="sd">Everything looks fine here.  Render is called once per node instance.</span>
+
+<span class="sd">Now, check this out::</span>
+
+<span class="sd">    {% block content %} </span>
+<span class="sd">      {% for i in value_list %} </span>
+<span class="sd">        {% repr obj %} </span>
+<span class="sd">      {% endfor %} </span>
+<span class="sd">    {% endblock %}</span>
+
+<span class="sd">The node tree that django builds would look something like this::</span>
+
+<span class="sd">    &lt;BlockNode&gt; </span>
+<span class="sd">      &lt;ForNode&gt; </span>
+<span class="sd">        &lt;ReprNode&gt;</span>
+
+<span class="sd">Now each node in that tree is it&#39;s own object instance with it&#39;s own</span>
+<span class="sd">state.  This can be an issue if you don&#39;t realize one thing, each node</span>
+<span class="sd">is persistent while the template is rendering.</span>
+
+<span class="sd">Let me write out how the template rendering of the a loop would look</span>
+<span class="sd">in python with the ReprNode::</span>
+
+<span class="sd">    repr_node = ReprNode(&quot;obj&quot;)</span>
+<span class="sd">    </span>
+<span class="sd">    for i in range(10): </span>
+<span class="sd">        repr_node.render(context)</span>
+
+<span class="sd">Can you tell what the problem?  We&#39;re calling the render method</span>
+<span class="sd">on the same instance of the Node.</span>
+
+<span class="sd">Let&#39;s peek under the covers and look at ReprNode&#39;s definition::</span>
+<span class="sd">  </span>
+<span class="sd">    class ReprNode(template.Node): </span>
+<span class="sd">        def __init__(self, obj) </span>
+<span class="sd">            self.obj = obj</span>
+<span class="sd">    </span>
+<span class="sd">        def render(self, context): </span>
+<span class="sd">            self.obj = template.resolve_variable(self.obj, context)</span>
+<span class="sd">            return str(self.obj)</span>
+<span class="sd">    </span>
+<span class="sd">        def do_repr(parser, token): </span>
+<span class="sd">            tag_name, obj = token.split_contents()</span>
+<span class="sd">            return ReprNode(obj)</span>
+
+
+<span class="sd">Now look at what&#39;s going on.  self.obj is assumed to be the name of the </span>
+<span class="sd">variable in the context.  That&#39;s fine when render is called once.  When render</span>
+<span class="sd">called a second time, self.obj is now the actual value of obj from the context.</span>
+<span class="sd">What happens when you try to resolve that?  You get a VariableDoesNotExist </span>
+<span class="sd">error, uh oh!</span>
+
+<span class="sd">I made the assumption that render() is only called once.  You don&#39;t realize </span>
+<span class="sd">that inside a for tag, the render method is called repeatedly.  This can cause</span>
+<span class="sd">tons of issues.  If it wasn&#39;t a huge design change, Template Nodes should </span>
+<span class="sd">probably be Static classes.</span>
+
+<span class="sd">I don&#39;t know if this is technically a bug in the Django templating system, </span>
+<span class="sd">bad design, bad documentation, or just simply poor assumptions on my part, but</span>
+<span class="sd">I came across this issue today and it took stepping through PDB to find the </span>
+<span class="sd">problem with my custom template tag (the ReprNode was completely made up for </span>
+<span class="sd">the example)</span>
+
+<span class="sd">Example code &lt;http://www.djangosnippets.org/snippets/811/&gt;</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="kn">from</span> <span class="nn">django</span> <span class="kn">import</span> <span class="n">template</span>
+<span class="n">register</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">Library</span><span class="p">()</span>
+
+<span class="k">class</span> <span class="nc">ReprNode</span><span class="p">(</span><span class="n">template</span><span class="o">.</span><span class="n">Node</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">obj</span> <span class="o">=</span> <span class="n">obj</span>
+
+    <span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">obj</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">resolve_variable</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">obj</span><span class="p">,</span> <span class="n">context</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">obj</span><span class="p">)</span>
+
+<span class="nd">@register.tag</span>
+<span class="k">def</span> <span class="nf">repr</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="n">token</span><span class="p">):</span>
+    <span class="c"># Get the tag_name and the variable name of the start variable</span>
+    <span class="n">tag_name</span><span class="p">,</span> <span class="n">start_exp</span> <span class="o">=</span> <span class="n">token</span><span class="o">.</span><span class="n">split_contents</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">ReprNode</span><span class="p">(</span><span class="n">start_exp</span><span class="p">)</span>
+
+
+<span class="c"># This allows me to do everything in one file</span>
+<span class="n">template</span><span class="o">.</span><span class="n">add_to_builtins</span><span class="p">(</span><span class="n">__name__</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">test_reprtag</span><span class="p">():</span>
+    <span class="n">t</span> <span class="o">=</span> <span class="n">template</span><span class="o">.</span><span class="n">Template</span><span class="p">(</span><span class="s">&quot;&quot;&quot;</span>
+<span class="s">  {</span><span class="si">% f</span><span class="s">or i in counter %}</span>
+<span class="s">  mystr: {</span><span class="si">% r</span><span class="s">epr mystr %}</span>
+<span class="s">  {</span><span class="si">% e</span><span class="s">ndfor %}</span>
+<span class="s">&quot;&quot;&quot;</span><span class="p">)</span>
+
+    <span class="k">print</span> <span class="n">t</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">template</span><span class="o">.</span><span class="n">Context</span><span class="p">({</span><span class="s">&quot;mystr&quot;</span><span class="p">:</span> <span class="s">&quot;foo&quot;</span><span class="p">,</span>
+                                     <span class="s">&quot;counter&quot;</span><span class="p">:</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">)}))</span>
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="s">&#39;__main__&#39;</span><span class="p">:</span>
+    <span class="n">test_reprtag</span><span class="p">()</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c993" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Gulopine/">Gulopine</a> (on June 17, 2008):</dt>
+          <dd class="px-2 pt-2"><p>My vote would be for incomplete documentation. Using nodes like that seems optimal to me, compiling the tag once, then rendering it multiple times. But you're right, it's a bit counter-intuitive if you're used to common object-oriented behavior, and I can definitely see how it could trip you up.</p>
+          <p class="px-2"><a href="#c993">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

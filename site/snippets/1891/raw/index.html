@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1891</title>
+<pre>#!/usr/bin/env python
+
+class Choices(object):
+    &quot;&quot;&quot;
+    Convenience class for Django model choices which will use a [Small]IntegerField
+    for storage.
+    
+        &gt;&gt;&gt; statuses = Choices(
+        ...     (&#x27;live&#x27;, &#x27;Live&#x27;),
+        ...     (&#x27;draft&#x27;, &#x27;Draft&#x27;),
+        ...     (&#x27;hidden&#x27;, &#x27;Not Live&#x27;),
+        ... )
+        &gt;&gt;&gt; statuses.live
+        0
+        &gt;&gt;&gt; statuses.hidden
+        2
+        &gt;&gt;&gt; statuses.get_choices()
+        ((0, &#x27;Live&#x27;), (1, &#x27;Draft&#x27;), (2, &#x27;Not Live&#x27;))
+    
+    This is then useful for use in a model field with the choices attribute.
+    
+        &gt;&gt;&gt; from django.db import models
+        &gt;&gt;&gt; class Entry(models.Model):
+        ...     STATUSES = Choices(
+        ...         (&#x27;live&#x27;, &#x27;Live&#x27;),
+        ...         (&#x27;draft&#x27;, &#x27;Draft&#x27;),
+        ...         (&#x27;hidden&#x27;, &#x27;Not Live&#x27;),
+        ...     )
+        ...     status = models.SmallIntegerField(choices=STATUSES.get_choices(),
+        ...                                       default=STATUSES.live)
+        
+    It&#x27;s also useful later when you need to filter by your choices.
+    
+        &gt;&gt;&gt; live_entries = Entry.objects.filter(status=Entries.STATUSES.live)
+                                              
+    &quot;&quot;&quot;
+    
+    def __init__(self, *args):
+        super(Choices, self).__init__()
+        self.__dict__[&#x27;_keys&#x27;], self.__dict__[&#x27;_values&#x27;] = zip(*args)
+    
+    def __getattr__(self, name):
+        # have to iterate manually to avoid conversion to a list for &lt; 2.6 compat
+        for i, k in enumerate(self._keys):
+            if k == name:
+                return i
+        raise AttributeError(&quot;No attribute %r.&quot; % name)
+    
+    def __setattr__(self, name, value):
+        raise AttributeError(&quot;%r object does not support attribute assignment&quot; % self.__class__.__name__)
+    
+    def __delattr__(self, name):
+        raise AttributeError(&quot;%r object does not support attribute deletion&quot; % self.__class__.__name__)
+    
+    def __getitem__(self, name):
+        try:
+            return self._values[getattr(self, name)]
+        except AttributeError:
+            raise KeyError(name)
+    
+    def __contains__(self, name):
+        return name in self._keys
+    
+    def __repr__(self):
+        return repr(self.items())
+    
+    def items(self):
+        return tuple(zip(self._keys, self._values))
+    
+    def keys(self):
+        # no need to copy since _keys is a tuple
+        return self._keys
+    
+    def values(self):
+        # no need to copy since _values is a tuple
+        return self._values
+    
+    def get_choices(self):
+        return tuple(enumerate(self._values))
+
+# tests
+
+if __name__ == &#x27;__main__&#x27;:
+    import unittest
+    
+    class ChoicesTests(unittest.TestCase):
+        
+        def setUp(self):
+            self.c = Choices(
+                (&#x27;stuff&#x27;, &#x27;Stuff&#x27;),
+                (&#x27;whatnot&#x27;, &#x27;What-not&#x27;),
+                (&#x27;things&#x27;, &#x27;Awesome Things&#x27;),
+            ) 
+        
+        def test_choice_attributes(self):
+            self.assertEqual(self.c.stuff, 0)
+            self.assertEqual(self.c.whatnot, 1)
+            self.assertEqual(self.c.things, 2)
+            
+        def test_choice_values(self):
+            self.assertEqual(self.c[&#x27;stuff&#x27;], &#x27;Stuff&#x27;)
+            self.assertEqual(self.c[&#x27;whatnot&#x27;], &#x27;What-not&#x27;)
+            self.assertEqual(self.c[&#x27;things&#x27;], &#x27;Awesome Things&#x27;)
+        
+        def test_model_choices(self):
+            correct_choices = (
+                (0, &#x27;Stuff&#x27;),
+                (1, &#x27;What-not&#x27;),
+                (2, &#x27;Awesome Things&#x27;),
+            )
+            self.assertEqual(self.c.get_choices(), correct_choices)
+        
+        def test_missing_attrs(self):
+            self.assertRaises(AttributeError, lambda: self.c.missing)
+            self.assertRaises(KeyError, lambda: self.c[&#x27;missing&#x27;])
+        
+        def _del_attr(self):
+            del self.c.stuff
+        
+        def _del_item(self):
+            del self.c[&#x27;stuff&#x27;]
+        
+        def _set_attr(self):
+            self.c.stuff = &#x27;other stuff&#x27;
+        
+        def _set_item(self):
+            self.c[&#x27;stuff&#x27;] = &#x27;other stuff&#x27;
+        
+        def test_immutable(self):
+            self.assertRaises(AttributeError, self._del_attr)
+            self.assertRaises(AttributeError, self._set_attr)
+            self.assertRaises(TypeError, self._del_item)
+            self.assertRaises(TypeError, self._set_item)
+            
+    unittest.main()
+</pre>

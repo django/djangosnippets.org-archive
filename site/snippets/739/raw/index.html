@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 739</title>
+<pre># tenjindecorator.py
+# License: None, public domain
+# Version: 1.0.1
+# Author: Martin Diers - http://www.lutherantheology.com
+# based on the mako decorator by Robert Thomson - http://blog.corporatism.org/
+
+from tenjin import Engine
+from tenjin.helpers import escape, to_str
+import sys
+import os.path
+from django.http import HttpResponse
+
+# Modify these to your liking. See doc string for details.
+CACHE = True
+ENCODING = &#x27;UTF8&#x27;
+TEMPLATEDIR = &#x27;tenjin_templates/&#x27;
+
+# with thanks to Peter Hunt (http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/465427)
+decorator_with_args = lambda decorator: lambda *args, **kwargs: lambda func: \
+                      decorator(func, *args, **kwargs)
+
+@decorator_with_args
+def tenjin(func, template=None, layout=None):
+    def TENJINIFY(request, *args, **kwargs):
+        res = func(request, *args, **kwargs)
+        if not res:
+            res = {}
+        if type(res) == dict:
+            # Locate templates in current_app/TEMPLATEDIR
+            d = os.path.join(
+                  os.path.dirname(sys.modules[func.__module__].__file__),
+                  TEMPLATEDIR)
+            res[&#x27;request&#x27;] = request
+            res[&#x27;templatepath&#x27;] = d
+            # tell the engine to use prefix and postfix for layout and template
+            mytemplate = &#x27;:&#x27; + template if template else None
+            mylayout = &#x27;:&#x27; + layout if layout else None
+            engine = Engine(prefix=d, postfix=&#x27;.pyhtml&#x27;, layout=mylayout, encoding=ENCODING, cache=CACHE)
+            return HttpResponse(engine.render(mytemplate, res))
+        else:
+            # if not a dictionary or empty value, return literal result
+            return res
+    TENJINIFY.__name__ = func.__name__
+    TENJINIFY.__doc__ = func.__doc__
+    TENJINIFY.__dict__ = func.__dict__
+    return TENJINIFY
+
+&quot;&quot;&quot;Example usage:
+from tenjindecorator import tenjin
+LAYOUT = &#x27;mylayout&#x27;
+
+@tenjin(&quot;mytemplate&quot;, LAYOUT)
+def foo(request, id):
+    today = &#x27;&#x27; + datetime.date.today()
+    return { &#x27;title&#x27;: &#x27;My Page Title&#x27;, &#x27;today&#x27; : today }
+        
+
+NOTES
+If layout is not specified, no layout will be used.
+All templates must be stored in &#x27;current_app/TEMPLATEDIR&#x27;. See below.
+All templates and layouts must be have a .pyhtml extention.
+Pass the template and layout names without a path or extension.
+Your view function must return a dictionary, which will be passed
+intact to Tenjin as the template context.
+The variable &#x27;templatepath&#x27; is automatically added to the template context to make
+it easier to include() other Tenjin templates / embed JS / CSS, etc.
+
+Change the default ENCODING as necessary. Set it to None to return templates
+as str. Any other value returns unicode.
+
+Set TEMPLATEDIR to the name of the template directory. This directory needs to
+be located within the current app&#x27;s directory. The default is &#x27;tenjin_templates/&#x27;
+Remember to include the trailing &quot;/&quot;.
+
+Tenjin templates will be compiled to python byte code, and cached in the
+current_app/TEMPLATEDIR directory. If your web server does not have
+write access to this directory, you will need to pre-compile these 
+templates to retain the speed of Tenjin. Otherwise, you can disable
+caching by changing the CACHE constant to False.
+&quot;&quot;&quot;</pre>

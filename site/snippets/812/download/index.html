@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 812</title>
+<pre>from django import newforms as forms
+from django.newforms import ValidationError
+from django.conf import settings
+import captcha
+
+class RecaptchaWidget(forms.Widget):
+    &quot;&quot;&quot; A Widget which &quot;renders&quot; the output of captcha.displayhtml &quot;&quot;&quot;
+    def render(self, *args, **kwargs):
+        return captcha.displayhtml(settings.RECAPTCHA_PUBLIC_KEY)
+
+class DummyWidget(forms.Widget):
+    &quot;&quot;&quot;
+    A dummy Widget class for a placeholder input field which will
+    be created by captcha.displayhtml
+
+    &quot;&quot;&quot;
+    # make sure that labels are not displayed either
+    is_hidden=True
+    def render(self, *args, **kwargs):
+        return &#x27;&#x27;
+
+class RecaptchaForm(forms.Form):
+    &quot;&quot;&quot; 
+    A form class which uses reCAPTCHA for user validation.
+    
+    If the captcha is not guessed correctly, a ValidationError is raised
+    for the appropriate field
+    &quot;&quot;&quot;
+    recaptcha_challenge_field = forms.CharField(widget=DummyWidget)
+    recaptcha_response_field = forms.CharField(widget=RecaptchaWidget, label=&#x27;&#x27;)
+
+    def __init__(self, request, *args, **kwargs):
+        super(RecaptchaForm, self).__init__(*args, **kwargs)
+        self._request = request
+
+    def clean_recaptcha_response_field(self):
+        if &#x27;recaptcha_challenge_field&#x27; in self.cleaned_data:
+            self.validate_captcha()
+        return self.cleaned_data[&#x27;recaptcha_response_field&#x27;]
+
+    def clean_recaptcha_challenge_field(self):
+        if &#x27;recaptcha_response_field&#x27; in self.cleaned_data:
+            self.validate_captcha()
+        return self.cleaned_data[&#x27;recaptcha_challenge_field&#x27;]
+
+    def validate_captcha(self):
+        rcf = self.cleaned_data[&#x27;recaptcha_challenge_field&#x27;]
+        rrf = self.cleaned_data[&#x27;recaptcha_response_field&#x27;]
+        ip_address = self._request.META[&#x27;REMOTE_ADDR&#x27;]
+        check = captcha.submit(rcf, rrf, settings.RECAPTCHA_PRIVATE_KEY, ip_address)
+        if not check.is_valid:
+            raise ValidationError(&#x27;You have not entered the correct words&#x27;)
+
+</pre>

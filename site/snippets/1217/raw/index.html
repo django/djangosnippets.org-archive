@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1217</title>
+<pre>from photologue.models import Photo, PhotoSize
+
+from docutils import nodes
+from docutils.parsers.rst import directives
+from docutils.parsers.rst.directives.images import image
+
+OPTIONS = {
+    &#x27;alt&#x27;: directives.unchanged,
+    &#x27;class&#x27;: directives.class_option
+}
+
+def imageblock_directive(name, arguments, options, content, lineno,
+                       content_offset, block_text, state, state_machine):
+    &quot;&quot;&quot;
+    Directive for inserting images using photolouge in django.
+    
+    Syntax:
+        
+        .. imageblock:: photo_title_slug photo_size_name left|right|center
+            :class: optionalclassoption
+        
+            optional description for image, can be multiple lines
+    &quot;&quot;&quot;
+    try: 
+        slug, attr, pos = arguments[0].split(&#x27; &#x27;)
+    except ValueError:
+        error = state_machine.reporter.error(
+            &#x27;Error in &quot;%s&quot; directive: Too many arguments. &#x27;
+            &#x27;Valid arguments are &quot;title_slug image_size position&quot;. &#x27;
+            % (name,) ,
+            nodes.literal_block(block_text, block_text), line=lineno)
+        return [error]
+        
+    if pos not in (&#x27;left&#x27;, &#x27;right&#x27;, &#x27;center&#x27;):
+        error = state_machine.reporter.error(
+                    &#x27;Error in &quot;%s&quot; directive: &quot;%s&quot; is not a valid position for &#x27;
+                    &#x27;images. Valid positions are: &quot;left right center&quot;. &#x27;
+                    % (name, pos) ,
+                    nodes.literal_block(block_text, block_text), line=lineno)
+        return [error]
+        
+    img = Photo.objects.get(title_slug=slug)
+    
+    try:
+        imgurl = getattr(img, &#x27;get_%s_url&#x27; % attr)()
+    except AttributeError:
+        error = state_machine.reporter.error(
+                    &#x27;Error in &quot;%s&quot; directive: &quot;%s&quot; is not a valid size for &#x27;
+                    &#x27;images. Valid sizes are: &quot;%s&quot; &#x27;
+                    % (name, attr, &quot;, &quot;.join([s.name for s in PhotoSize.objects.all()]) ) ,
+                    nodes.literal_block(block_text, block_text), line=lineno)
+        return [error]
+        
+    imgsize = getattr(img, &#x27;get_%s_size&#x27; % attr)()
+    
+    options[&#x27;width&#x27;] = str(imgsize[0])
+    options[&#x27;height&#x27;] = str(imgsize[1])
+    
+    if not &#x27;alt&#x27; in options:
+        options[&#x27;alt&#x27;] = img.title
+        
+    text = &#x27;\n&#x27;.join(content)      
+    node = nodes.container(text)
+    
+    classes = [&#x27;imageblock&#x27;, &#x27;%simage&#x27; % attr, &#x27;%spos&#x27; % pos]
+    
+    if &#x27;class&#x27; in options:
+        classes.append(&#x27;&#x27;.join(options[&#x27;class&#x27;]))
+        del options[&#x27;class&#x27;]
+        
+    node[&#x27;classes&#x27;].extend(classes)
+    
+    imagenode = image(name, [imgurl], options, content, lineno,
+          content_offset, block_text, state, state_machine)          
+        
+    node.insert(0, imagenode)
+    
+    state.nested_parse(content, content_offset, node)
+    
+    return [node]
+
+imageblock_directive.arguments = (1, 0, 1)
+imageblock_directive.content = 1
+imageblock_directive.options = OPTIONS
+
+directives.register_directive(&#x27;imageblock&#x27;, imageblock_directive)</pre>

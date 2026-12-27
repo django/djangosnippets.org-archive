@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2979</title>
+<pre>#admin.py
+
+class GroupConcat(Aggregate):
+    name = &#x27;GroupConcat&#x27;
+    def add_to_query(self, query, alias, col, source, is_summary):
+        aggregate = SQLGroupConcat(col, is_summary=is_summary, **self.extra)
+        query.aggregates[alias] = aggregate
+
+class SQLGroupConcat(SQLAggregate):
+    sql_function = &#x27;GROUP_CONCAT&#x27;
+    
+    def __init__(self, col, separator=&#x27;,&#x27;, **extra):
+        self.sql_template = &quot;%%(function)s(%%(field)s SEPARATOR &#x27;%s&#x27;)&quot; % separator
+        super(SQLGroupConcat, self).__init__(col, source=models.DecimalField(), **extra)
+
+
+        
+
+class TranslatedModelAdmin(admin.ModelAdmin):
+
+    def queryset(self, request):
+
+        qs = super(TranslatedModelAdmin, self).queryset(request)
+
+        from django.db import connection
+        cursor = connection.cursor()
+        cursor.execute(&#x27;SET SESSION group_concat_max_len=100000&#x27;)
+        a=cursor.fetchall()
+        cursor.close()
+
+        new_qs = qs.filter(translation_set__lang=&quot;%s&quot; % get_language(), category__translation_set__lang=&#x27;%s&#x27; % get_language())\
+            .annotate(groupconcat=GroupConcat(&#x27;category__translation_set__title&#x27;))
+        
+        return new_qs
+    
+    def groupconcat(self):
+        return self.groupconcat
+    groupconcat.admin_order_field=&#x27;groupconcat&#x27;
+    groupconcat.short_description=&#x27;Categorie&#x27;
+
+
+#model.py define those function inside the Model that need this feature
+
+    def get_translated_field(self, field, lang=get_language()):
+        try:
+            value = self.translation_set\
+                .filter(lang=get_language())\
+                .get().__getattribute__(field)
+            return value
+        except ObjectDoesNotExist:
+            return (translation_error % field)    
+
+    def get_translated_title(self):
+        return self.get_translated_field(&quot;title&quot;)
+    get_translated_title.allow_tags=True
+    get_translated_title.short_description=&quot;Title&quot;
+    get_translated_title.admin_order_field=&quot;translation_set__title&quot;
+    
+    list_display = ( &#x27;get_translated_title&#x27;, groupconcat)
+    
+
+</pre>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 174</title>
+<pre>import re
+import itertools
+
+_HTML_TYPES = (&#x27;text/html&#x27;, &#x27;application/xhtml+xml&#x27;)    
+
+_SUPPORTED_TRANSFORMS = [&#x27;PUT&#x27;, &#x27;DELETE&#x27;]
+
+_FORM_RE = re.compile(r&#x27;((&lt;form\W[^&gt;]*\bmethod=(\&#x27;|&quot;|))(%s)((\&#x27;|&quot;|)\b[^&gt;]*&gt;))&#x27; % &#x27;|&#x27;.join(_SUPPORTED_TRANSFORMS), re.IGNORECASE)
+
+_MIDDLEWARE_KEY = &#x27;method_middleware_transform&#x27;
+ 
+class HttpMethodsMiddleware(object):
+    def process_request(self, request):
+        if request.POST and request.POST.has_key(_MIDDLEWARE_KEY):
+            if request.POST[_MIDDLEWARE_KEY].upper() in _SUPPORTED_TRANSFORMS:
+                request.method = request.POST[_MIDDLEWARE_KEY]
+        return None
+           
+    def process_response(self, request, response):
+        if response[&#x27;Content-Type&#x27;].split(&#x27;;&#x27;)[0] in _HTML_TYPES:
+            # ensure we don&#x27;t add the &#x27;id&#x27; attribute twice (HTML validity)
+            idattributes = itertools.chain((&quot;id=&#x27;&quot; + _MIDDLEWARE_KEY + &quot;&#x27;&quot;,), 
+                                            itertools.repeat(&#x27;&#x27;))
+            def add_transform_field(match):
+                &quot;&quot;&quot;Returns the matched &lt;form&gt; tag with a modified method and
+                the added &lt;input&gt; element&quot;&quot;&quot;
+                return match.group(2) + &quot;POST&quot; + match.group(5) + \
+                &quot;&lt;div style=&#x27;display:none;&#x27;&gt;&quot; + \
+                &quot;&lt;input type=&#x27;hidden&#x27; &quot; + idattributes.next() + \
+                &quot; name=&#x27;&quot; + _MIDDLEWARE_KEY + &quot;&#x27; value=&#x27;&quot; + \
+                match.group(4).upper() + &quot;&#x27; /&gt;&lt;/div&gt;&quot;
+
+            # Modify any POST forms
+            response.content = _FORM_RE.sub(add_transform_field, response.content)
+        return response
+</pre>

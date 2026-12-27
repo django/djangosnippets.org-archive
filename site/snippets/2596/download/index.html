@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2596</title>
+<pre>&#x27;&#x27;&#x27;
+Created on 2011-05-12
+Updated on 2011-11-09 -- added desrializer support
+
+@author: Daniel Sokolowski
+
+Extends django&#x27;s built in JSON serializer to support GEOJSON encoding
+
+Requirements:
+    Install and setup geodjango (django.contrib.gis)
+
+Install:
+    Add ``SERIALIZATION_MODULES = { &#x27;geojson&#x27; : &#x27;path.to.geojson_serializer&#x27; }`` to your 
+    project ``settings.py`` file.
+    
+Usage:
+    from django.core import serializers
+    geojson = serializers.serialize(&quot;geojson&quot;, &lt;Model&gt;.objects.all())
+    
+Console Usage: 
+    python manage.py dumpdata advertisements.advertiserlocation --format geojson --indent 4 --settings=settings_dev &gt; fixture.geojson
+         --- check the file and verify that no extra characters were added at top and end of the dump
+    python manage.py loaddata fixture.geojson --settings=settings_dev
+    
+    **Note:** however using plain JSON serializer/deserializer in the console will work just as fine.
+
+&#x27;&#x27;&#x27;
+from django.core.serializers.json import DjangoJSONEncoder
+from django.core.serializers.json import Serializer as OverloadedSerializer
+from django.core.serializers.json import Deserializer
+#from wadofstuff.django.serializers.python import Serializer as OverloadedSerializer
+from django.utils import simplejson
+from django.contrib.gis.db.models.fields import GeometryField
+from django.contrib.gis.geos.geometry import GEOSGeometry
+from django.utils import simplejson as json
+from django.core.serializers.python import Deserializer as PythonDeserializer
+
+
+class Serializer(OverloadedSerializer):
+    def handle_field(self, obj, field):
+        &quot;&quot;&quot;
+        If field is of GeometryField than encode otherwise call parent&#x27;s method
+        &quot;&quot;&quot;
+        value = field._get_val_from_obj(obj)
+        if isinstance(field, GeometryField):
+            self._current[field.name] = value
+        else:
+            super(Serializer, self).handle_field(obj, field)
+
+    
+    def end_serialization(self):
+        simplejson.dump(self.objects, self.stream, cls=DjangoGEOJSONEncoder, **self.options)
+
+class DjangoGEOJSONEncoder(DjangoJSONEncoder):
+    &quot;&quot;&quot;
+    DjangoGEOJSONEncoder subclass that knows how to encode GEOSGeometry value
+    &quot;&quot;&quot;
+    
+    def default(self, o):
+        &quot;&quot;&quot; overload the default method to process any GEOSGeometry objects otherwise call original method &quot;&quot;&quot; 
+        if isinstance(o, GEOSGeometry):
+            dictval = json.loads(o.geojson)
+            #raise Exception(o.ewkt)
+            dictval[&#x27;__GEOSGeometry__&#x27;] = [&#x27;__init__&#x27;, [o.ewkt]] #json class hint; see http://json-rpc.org/wiki/specification
+            return dictval
+        else:
+            super(DjangoGEOJSONEncoder, self).default(o)
+
+def Deserializer(stream_or_string, **options):
+    &quot;&quot;&quot;
+    Deserialize a stream or string of JSON data.
+    &quot;&quot;&quot;
+    def GEOJsonToEWKT(dict):
+        &quot;&quot;&quot; 
+        Convert to a string that GEOSGeometry class constructor can accept. 
+        
+        The default decoder would pass our geo dict object to the constructor which 
+        would result in a TypeError; using the below hook we are forcing it into a 
+        ewkt format. This is accomplished with a class hint as per JSON-RPC 
+        &quot;&quot;&quot; 
+        if &#x27;__GEOSGeometry__&#x27; in dict: # using class hint catch a GEOSGeometry definition 
+            return dict[&#x27;__GEOSGeometry__&#x27;][1][0]
+        
+        return dict
+    if isinstance(stream_or_string, basestring):
+        stream = StringIO(stream_or_string)
+    else:
+        stream = stream_or_string
+    for obj in PythonDeserializer(simplejson.load(stream, object_hook=GEOJsonToEWKT), **options):
+        yield obj
+</pre>

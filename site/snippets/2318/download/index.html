@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2318</title>
+<pre># -*- coding: utf-8 -*-
+from django.core.validators import EMPTY_VALUES
+from django.forms import ValidationError
+from django.forms.fields import Field
+from django.utils.translation import ugettext_lazy as _
+import re
+
+def DV_maker(v):
+	if v &gt;= 2:
+		return 11 - v
+	return 0
+
+
+class BRCPFCNPJField(Field):
+	&quot;&quot;&quot;
+	This field validate a CPF number or a CPF string. A CPF number is
+	compounded by XXX.XXX.XXX-VD. The two last digits are check digits. If it fails it tries to validate a CNPJ number or a CNPJ string. A CNPJ is compounded by XX.XXX.XXX/XXXX-XX.
+
+	More information:
+	http://en.wikipedia.org/wiki/Cadastro_de_Pessoas_F%C3%ADsicas
+	&quot;&quot;&quot;
+	default_error_messages = {
+		&#x27;invalid&#x27;: _(&quot;Invalid CPF or CNPJ number.&quot;),
+		&#x27;digits_only&#x27;: _(&quot;This field requires only numbers.&quot;),
+		&#x27;max_digits&#x27;: _(&quot;This field requires at most 11 digits for CPF or 14 digits for CNPJ.&quot;),
+	}
+
+	def validate_CPF(self, value):
+		&quot;&quot;&quot;
+		Value can be either a string in the format XXX.XXX.XXX-XX or an
+		11-digit number.
+		&quot;&quot;&quot;
+		if value in EMPTY_VALUES:
+			return u&#x27;&#x27;
+		if not value.isdigit():
+			value = re.sub(&quot;[-\.]&quot;, &quot;&quot;, value)
+		orig_value = value[:]
+		try:
+			int(value)
+		except ValueError:
+			raise ValidationError(self.error_messages[&#x27;digits_only&#x27;])
+		if len(value) != 11:
+			raise ValidationError(self.error_messages[&#x27;max_digits&#x27;])
+		orig_dv = value[-2:]
+
+		new_1dv = sum([i * int(value[idx]) for idx, i in enumerate(range(10, 1, -1))])
+		new_1dv = DV_maker(new_1dv % 11)
+		value = value[:-2] + str(new_1dv) + value[-1]
+		new_2dv = sum([i * int(value[idx]) for idx, i in enumerate(range(11, 1, -1))])
+		new_2dv = DV_maker(new_2dv % 11)
+		value = value[:-1] + str(new_2dv)
+		if value[-2:] != orig_dv:
+			raise ValidationError(self.error_messages[&#x27;invalid&#x27;])
+
+		return orig_value
+
+	def validate_CNPJ(self, value):
+		## Try to Validate CNPJ
+		&quot;&quot;&quot;
+		Value can be either a string in the format XX.XXX.XXX/XXXX-XX or a
+		group of 14 characters.
+		&quot;&quot;&quot;
+		if value in EMPTY_VALUES:
+			return u&#x27;&#x27;
+		if not value.isdigit():
+			value = re.sub(&quot;[-/\.]&quot;, &quot;&quot;, value)
+		orig_value = value[:]
+		try:
+			int(value)
+		except ValueError:
+			raise ValidationError(self.error_messages[&#x27;digits_only&#x27;])
+		if len(value) != 14:
+			raise ValidationError(self.error_messages[&#x27;max_digits&#x27;])
+		orig_dv = value[-2:]
+
+		new_1dv = sum([i * int(value[idx]) for idx, i in enumerate(range(5, 1, -1) + range(9, 1, -1))])
+		new_1dv = DV_maker(new_1dv % 11)
+		value = value[:-2] + str(new_1dv) + value[-1]
+		new_2dv = sum([i * int(value[idx]) for idx, i in enumerate(range(6, 1, -1) + range(9, 1, -1))])
+		new_2dv = DV_maker(new_2dv % 11)
+		value = value[:-1] + str(new_2dv)
+		if value[-2:] != orig_dv:
+			raise ValidationError(self.error_messages[&#x27;invalid&#x27;])
+
+		return orig_value
+	
+
+	def clean(self, value):
+
+		value = super(BRCPFCNPJField, self).clean(value)
+		try:
+			orig_value = self.validate_CPF(value)
+		except ValidationError:
+			orig_value = self.validate_CNPJ(value)
+
+		return orig_value
+</pre>

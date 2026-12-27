@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 764</title>
+<pre>&quot;&quot;&quot;
+    Provides functions &amp; Fields for validating credit card numbers
+    Thanks to David Shaw for the Luhn Checksum code 
+    http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/172845)
+&quot;&quot;&quot;
+
+
+import re        
+from django import newforms as forms
+import datetime
+        
+def ValidateLuhnChecksum(number_as_string):
+    &quot;&quot;&quot; checks to make sure that the card passes a luhn mod-10 checksum &quot;&quot;&quot;
+
+    sum = 0
+    num_digits = len(number_as_string)
+    oddeven = num_digits &amp; 1
+
+    for i in range(0, num_digits):
+        digit = int(number_as_string[i])
+
+        if not (( i &amp; 1 ) ^ oddeven ):
+            digit = digit * 2
+        if digit &gt; 9:
+            digit = digit - 9
+
+        sum = sum + digit
+        
+    return ( (sum % 10) == 0 )
+
+# Regex for valid card numbers
+CC_PATTERNS = {
+    &#x27;mastercard&#x27;:   &#x27;^5[12345]([0-9]{14})$&#x27;,
+    &#x27;visa&#x27;:         &#x27;^4([0-9]{12,15})$&#x27;,
+}
+
+def ValidateCharacters(number):
+    &quot;&quot;&quot; Checks to make sure string only contains valid characters &quot;&quot;&quot;
+    return re.compile(&#x27;^[0-9 ]*$&#x27;).match(number) != None
+        
+def StripToNumbers(number):
+    &quot;&quot;&quot; remove spaces from the number &quot;&quot;&quot;
+    if ValidateCharacters(number):
+        result = &#x27;&#x27;
+        rx = re.compile(&#x27;^[0-9]$&#x27;)
+        for d in number:
+            if rx.match(d):
+                result += d
+        return result
+    else:
+        raise Exception(&#x27;Number has invalid digits&#x27;)
+
+def ValidateDigits(type, number):
+    &quot;&quot;&quot; Checks to make sure that the Digits match the CC pattern &quot;&quot;&quot;
+    regex = CC_PATTERNS.get(type.lower(), False)
+    if regex:
+        return re.compile(regex).match(number) != None
+    else:
+        return False
+
+def ValidateCreditCard(clean, number):
+    &quot;&quot;&quot; Check that a credit card number matches the type and validates the Luhn Checksum &quot;&quot;&quot;
+    clean = clean.strip().lower()
+    if ValidateCharacters(number):
+        number = StripToNumbers(number)
+        if CC_PATTERNS.has_key(clean):
+            return ValidateDigits(clean, number)
+            return ValidateLuhnChecksum(number)
+    return False
+
+class CreditCardNumberField(forms.CharField):
+    &quot;&quot;&quot; A newforms field for a creditcard number &quot;&quot;&quot;
+    def clean(self, value):
+        
+        value = forms.CharField.clean(self, value)
+        if not ValidateCharacters(value):
+            raise forms.ValidationError(&#x27;Can only contain numbers and spaces.&#x27;)
+        value = StripToNumbers(value)
+        if not ValidateLuhnChecksum(value):
+            raise forms.ValidationError(&#x27;Not a valid credit card number.&#x27;)
+        
+        return value
+
+
+class CreditCardExpiryField(forms.CharField):
+    &quot;&quot;&quot; A newforms field for a creditcard expiry date &quot;&quot;&quot;
+    def clean(self, value):     
+        value = forms.CharField.clean(self, value.strip())
+        
+        # Just check MM/YY Pattern
+        r = re.compile(&#x27;^([0-9][0-9])/([0-9][0-9])$&#x27;)
+        m = r.match(value)
+        if m == None:
+            raise forms.ValidationError(&#x27;Must be in the format MM/YY. i.e. &quot;11/10&quot; for Nov 2010.&#x27;)
+        
+        # Check that the month is 1-12
+        month = int(m.groups()[0])
+        if month &lt; 1 or month &gt; 12:
+            raise forms.ValidationError(&#x27;Month must be in the range 1 - 12.&#x27;)
+        
+        # Check that the year is not too far into the future
+        year = int(m.groups()[1])
+        curr_year = datetime.datetime.now().year % 100
+        max_year = curr_year + 10
+        if year &gt; max_year or year &lt; curr_year:
+            raise forms.ValidationError(&#x27;Year must be in the range %s - %s.&#x27; % (str(curr_year).zfill(2), str(max_year).zfill(2),))
+
+        return value   
+
+# An example Form based on ModelForm.
+class PaymentForm(forms.ModelForm):    
+    cc_number = creditcards.CreditCardNumberField(required=False)
+    cc_expiry = creditcards.CreditCardExpiryField()
+   
+    class Meta:
+        model = Payment 
+    
+    &quot;&quot;&quot;
+        This function checks that the card number matches the card type.  
+        If you don&#x27;t want to do this, comment out this function.
+    &quot;&quot;&quot;
+    def clean(self):
+        if self.cleaned_data:
+            if len(self.cleaned_data.items()) == len(self.fields):      
+                if self.cleaned_data[&#x27;method&#x27;] == &#x27;cc&#x27;:
+                    the_type = self.cleaned_data.get(&#x27;cc_type&#x27;, &#x27;&#x27;)
+                    number = self.cleaned_data.get(&#x27;cc_number&#x27;, &#x27;&#x27;)
+                    if not ValidateDigits(the_type, number):
+                        raise forms.ValidationError(&#x27;Card Number is not a valid &#x27; + the_type.upper() + &#x27; card number.&#x27;)
+                    if not self.instance.is_payment_valid():
+                        raise forms.ValidationError(&#x27;Credit card payment could not be processed.  Reason is %s.  Check that card details are correct and try again.  If you still receive this error, check with your financial institution.&#x27; % (self.instance.gateway_resptxt))
+        return self.cleaned_data</pre>

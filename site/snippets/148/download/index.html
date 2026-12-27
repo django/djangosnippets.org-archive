@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 148</title>
+<pre>class DynForm(forms.BaseForm):
+    &quot;&quot;&quot;
+        Given defined fields exclude,include,model, and widgets this class will attempt to build a form from a model definition
+        like form_for_model/instance.  The only required field is model.  exclude,include, and widgets can be left off in which
+        case all fields except the primary key field will be used with default widgets.
+        
+        exclude =[List of model field names] Can be empty or undefined which will exclude only the primary key field
+        include =[List of model field names] Can be empty or undefined which will make it use all fields in model
+        widgets = {&#x27;field&#x27;: (widgetmodel,{widget args}),}
+        formfields = {&#x27;field&#x27;: (formfieldmodel,{formfield args}),}  the widgets dict above  will override any widgets specified 
+            here.
+        
+        If you specify an &#x27;include&#x27; list it&#x27;s pointless to specify and &#x27;exclude&#x27; list because only the fields in include will be used.
+        &#x27;exclude&#x27; is really only useful if you want almost all the model fields except for one or two, which you&#x27;d put in the list
+        and leave include empty or undefined to get all the other fields automatically.
+        
+        This not really a normal form, so some things may not work the same as you might expect.
+        
+        To emmulate form_for_model you&#x27;d basically do the bare minimum
+        
+            class MyForm(DynForm):
+                model = MyModel
+        
+        Unbound form:
+            form = AgentEditForm()
+        Bound to a pk for the model defined, and will use that data to populate as initial if it exists.  
+            form =  AgentEditForm(None,pk=5) # Agent.objects.get(pk=5)
+        Bound to a pk, and processing POST
+            form = AgentEditForm(request.POST,pk=5)  
+            
+        optional keyword arguments
+            pk  -   primary key. Will fallback to None if pk not valid
+            widget_kwargs  - Dictionary field keys, and a dict with keyword args
+                for the fields widget used instead of those in form definition (models_def) 
+
+        form.save()  -  
+                If no primary key (pk) was given at form creation, or the pk was invalud a new object will 
+                be created and the object will be returned.  Any keyword arguments passed to save will be 
+                used to instantiate a new new instance for the model, but will be overridden by form data if 
+                present.  This is to allow you to define values for required fields you excluded
+                in the form definition. 
+                
+        ------------------------------------------------------------------------------------------------------------------------------------------------------
+        Example form:
+            class AgentReminderForm(DynForm):
+                model= AgentReminder
+                include_fields=[&#x27;who&#x27;,&#x27;what&#x27;,&#x27;when&#x27;,&#x27;priority&#x27;,&#x27;notice&#x27;,&#x27;date&#x27;]
+                exclude_fields=[]
+                widgets= {  &#x27;what&#x27;: (forms.Textarea,{&#x27;attrs&#x27;:{&#x27;rows&#x27;:&#x27;5&#x27;,&#x27;cols&#x27;:&#x27;10&#x27;},}),
+                                    &#x27;notice&#x27;: (forms.Select,{&#x27;choices&#x27;: [(&#x27;15&#x27;,&#x27;15 Minutes&#x27;),(&#x27;60&#x27;,&#x27;1 Hour&#x27;)]}), 
+                    }
+                formfields ={ &#x27;when&#x27;: (forms.DateTimeField,{&#x27;input_formats&#x27;: [&quot;%b-%d-%Y %I:%M:%S %p&quot;] }) 
+                    }
+
+        ------------------------------------------------------------------------------------------------------------------------------------------------------
+        In View:
+            def myview(request,id=None)
+            if request.POST:
+                form =  AgentReminderForm(request.POST,pk=id)
+                if form.is_valid():
+                    form.save(date=datetime.now())
+            else:
+                form=AgentReminderForm(pk=id)
+            ...
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        try:
+            getattr(self,&#x27;include&#x27;)
+        except:
+            self.include = []
+        try:
+            getattr(self,&#x27;exclude&#x27;)
+        except:
+            self.exclude = []
+        try:
+            getattr(self,&#x27;widgets&#x27;)
+        except:
+            self.widgets = {}
+        try:
+            getattr(self,&#x27;formfields&#x27;)
+        except:
+            self.formfields = {}
+        newkwargs = kwargs
+        self.base_fields = {} # Since we are bypassing Form and using BaseForm
+        if &#x27;widget_kwargs&#x27; in kwargs:
+            self.widget_kwargs = newkwargs.pop(&#x27;widget_kwargs&#x27;)
+        else:
+            self.widget_kwargs = {}
+        self.primary_key=None
+        if &#x27;pk&#x27; in kwargs:
+            self.primary_key = newkwargs.pop(&#x27;pk&#x27;)
+            try:
+                mi = self.model.objects.get(pk=self.primary_key)
+            except:
+                self.primary_key = None
+        if self.primary_key:
+            newinitial = mi.__dict__
+            if &#x27;initial&#x27; in newkwargs:
+                newinitial.update(newkwargs[&#x27;initial&#x27;])
+            newkwargs[&#x27;initial&#x27;] = newinitial
+        super(DynForm,self).__init__(*args,**newkwargs)
+        mm = self.model._meta   # grab the model info
+        include = []
+        if self.include:
+            for field in mm.fields + mm.many_to_many:
+                if field.attname in self.include:
+                    include.append(field)
+        else:
+            include = mm.fields + mm.many_to_many
+        self.exclude.append(mm.pk.attname)
+        for f in include:
+            if (f.attname not in self.exclude) and (f is not mm.pk.attname) :
+                if f.attname in self.formfields:
+                    formfield = self.formfields[f.attname][0]
+                    ffargs = self.formfields[f.attname][1]
+                else:
+                    formfield = f.formfield
+                    ffargs = {}
+                # Handle Widgets    
+                if f.attname in self.widget_kwargs: #use what was given at form instantiation
+                    ffargs[&#x27;widget&#x27;] =self.widgets[f.attname][0](**self.widget_kwargs[f.attname][1])
+                elif f.attname in self.widgets: # use what was given at form definition
+                    ffargs[&#x27;widget&#x27;] =self.widgets[f.attname][0](**self.widgets[f.attname][1] )
+                self.fields[f.attname] = formfield(**ffargs)
+        self.base_fields=self.fields # don&#x27;t actually need this, but just in case someone tries to treat as a normal form
+
+    def save(self, **kwargs):
+        if not self.is_valid():
+            return None
+        rel_wait = [] # start with no many to many relations to worry about
+        q_wait = [] # start with no fields to queue until after initial save
+        if self.primary_key is None: # treat as new
+            pm = self.model(**kwargs)
+            # since this is new, put any waiting fields in the rel_wait list
+            for mf in pm.__class__._meta.many_to_many:
+                rel_wait.append(mf.attname)
+        else:
+            pm = self.model.objects.get(pk=self.primary_key)
+        for f in self.fields: 
+            if f not in rel_wait:
+                setattr(pm,f,self.clean_data[f])
+            else:
+                q_wait.append(f)
+        pm.save() # Must save here, so relations work
+        if len(q_wait) &gt; 0:  # something is queued, and can now be added since the insert is done and pm has a pk     
+            for f in q_wait:   # now that it&#x27;s inserted we can take care of the waiting relations
+                setattr(pm,f,self.clean_data[f])
+            pm.save()
+        return pm
+
+</pre>

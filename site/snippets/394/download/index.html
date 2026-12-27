@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 394</title>
+<pre>-- Paginator.py
+
+# BetterPaginator by spankalee
+# Orignal from: http://www.djangosnippets.org/snippets/219/
+# Downloaded: 08/22/2007 - davisp@neb.com
+
+from django.core.paginator import ObjectPaginator, InvalidPage
+from django.http import Http404
+
+class Paginator(ObjectPaginator):
+	def __init__(self, request=None, query_set=None, current_page=1, page_size=20, padding=3 ):
+		from re import sub
+		ObjectPaginator.__init__(self, query_set, page_size)
+		if request is None or query_set is None:
+			raise Http404
+		self.path = sub( r&#x27;page/\d+/?$&#x27;, &#x27;&#x27;, request.path )
+		self.path = sub( r&#x27;/$&#x27;, &#x27;&#x27;, self.path )
+		self.query_str = &#x27;?&#x27; + request.GET.urlencode()
+		if self.query_str == &#x27;?&#x27;:
+			self.query_str = &#x27;&#x27;
+		self.current_page = int( current_page )
+		self.page_size = page_size
+		start = self.current_page-1 - padding
+		end = self.current_page-1 + padding
+		if start &lt; 0:
+			end += 0 - start
+			start = 0
+			if end &gt;= self.pages:
+				end = self.pages-1
+		if end &gt;= self.pages:
+			start -= end - self.pages + 1
+			end = self.pages-1
+			if start &lt; 0:
+				start = 0
+		self.first = start+1
+		self.last = end+1
+		self.page_numbers = [ { &#x27;page&#x27;: (p+1), &#x27;url&#x27;: self.path + &#x27;/page/&#x27; + str(p+1) + &#x27;/&#x27; + self.query_str } \
+								for p in range( start, end+1 ) ]
+		self.first_url = self.path + &#x27;/page/1/&#x27; + self.query_str
+		self.prev_enabled = int( current_page ) &gt; int( self.first )
+		self.prev_url = self.path + &#x27;/page/&#x27; + str( self.current_page - 1 ) + &#x27;/&#x27; + self.query_str
+		self.next_enabled = int( current_page ) &lt; int( self.last )
+		self.next_url = self.path + &#x27;/page/&#x27; + str( self.current_page + 1 ) + &#x27;/&#x27; + self.query_str
+		self.last_url = self.path + &#x27;/page/&#x27; + str( self.pages ) + &#x27;/&#x27; + self.query_str
+		self.is_paginated = self.pages &gt; 1
+
+	def get_page(self, page_num=None):
+		try:
+			if page_num is None:
+				return ObjectPaginator.get_page(self, self.current_page-1)
+			else:
+				return ObjectPaginator.get_page(self, page_num)
+		except InvalidPage:
+			raise Http404
+
+-- pagination.html
+
+{% if paginator.is_paginated %}
+	{% ifnotequal paginator.current_page 1 %}
+		&lt;a class=&quot;pagination&quot; href=&quot;{{ paginator.first_url }}&quot;&gt;First&lt;/a&gt;
+	{% else %}
+		&lt;span class=&quot;pagination disabled&quot;&gt;First&lt;/a&gt;
+	{% endifnotequal %}
+
+	{% if paginator.prev_enabled %}
+		&lt;a class=&quot;pagination&quot; href=&quot;{{ paginator.prev_url }}&quot;&gt;Previous&lt;/a&gt;
+	{% else %}
+		&lt;span class=&quot;pagination disabled&quot;&gt;Previous&lt;/a&gt;
+	{% endif %}
+
+	{% for p in paginator.page_numbers %}
+		{% ifequal paginator.current_page p.page %}
+			&lt;span class=&quot;pagination current&quot;&gt;{{ p.page }}&lt;/span&gt;
+		{% else %}
+			&lt;a href=&quot;{{ p.url }}&quot;&gt;{{ p.page }}&lt;/a&gt;
+		{% endifequal %}
+	{% endfor %}
+
+	of {{ paginator.pages }}
+
+	{% if paginator.next_enabled %}
+		&lt;a class=&quot;pagination&quot; href=&quot;{{ paginator.next_url }}&quot;&gt;Next&lt;/a&gt;
+	{% else %}
+		&lt;span class=&quot;pagination disabled&quot;&gt;Next&lt;/a&gt;
+	{% endif %}
+
+	{% ifnotequal paginator.current_page paginator.pages %}
+		&lt;a class=&quot;pagination&quot; href=&quot;{{ paginator.last_url }}&quot;&gt;Last&lt;/a&gt;
+	{% else %}
+		&lt;span class=&quot;pagination disabled&quot;&gt;Last&lt;/a&gt;
+	{% endifnotequal %}
+
+	&lt;br&gt;
+{% endif %}
+Matched: {{ paginator.hits }}
+
+-- urls.py
+
+	url( r&#x27;^$&#x27;, &#x27;eureka.root.views.results_list&#x27; ),
+	url( r&#x27;^page/(?P&lt;page&gt;\d+)/$&#x27;, &#x27;eureka.root.views.results_list&#x27; ),
+
+-- views.py
+
+from eureka.root.paginator import Paginator, InvalidPage
+
+def results_list( request, object_id=None, page=1 ):
+        res = MyModel.objects.all() #Or similar
+        #...
+	paginator = Paginator( request, res, page )
+	return render( request, &#x27;root/result_list.html&#x27;, {
+			&#x27;search&#x27;: search,
+			&#x27;seq&#x27;: col == &#x27;seq&#x27;,
+			&#x27;lib&#x27;: lib,
+			&#x27;has_lib&#x27;: lib is not None,
+			&#x27;paginator&#x27;: paginator, 
+			&#x27;object_list&#x27;: paginator.get_page()
+		} )
+</pre>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1286</title>
+<pre>class CConfig(models.Model):
+	name			= models.CharField(max_length=128)
+	valuetype		= models.CharField(max_length=128)
+
+	def __unicode__(self):
+		return u&#x27;%s&#x27; % self.name
+
+	class Meta:
+		db_table = &#x27;config_client&#x27;
+		get_latest_by = &#x27;id&#x27;
+		ordering = [&#x27;name&#x27;]
+
+class Client(models.Model):
+	login		= models.CharField(max_length=64)
+	password	= models.CharField(max_length=16)
+	email		= models.CharField(max_length=128)
+
+	# firstname, surname etc. is stored in CConfig, this is designed for i8n purposes
+
+	def __unicode__(self):
+		return u&#x27;%s&#x27; % self.login
+
+	def __getattr__( self, name ):
+		# this method is called when the attribute for this class doesn&#x27;t exist
+		# access the shop config class!
+		try:
+			__cfg = CConfig.objects.get( name=name )
+			__attr = self.clientconfig_set.get( config=__cfg )
+		except:
+			raise AttributeError
+		else:
+			return u&#x27;%s&#x27; % __attr.value
+		raise AttributeError
+
+	def setVar( self, name, value ):
+		cfg = CConfig.objects.get( name=name )
+		try:
+			attr = self.clientconfig_set.get( config=cfg )
+		except:
+			attr = ClientConfig( config=cfg, client=self )
+			attr.save()
+
+		attr.value = value
+		attr.save()
+
+	def __setattr__( self, name, value ):
+		# this method is called when the attribute for this class doesn&#x27;t exist
+		# access the shop config class!
+		try:
+			# if not found, find or create
+			__cfg = CConfig.objects.get( name=name )
+		except:
+			# try to find attribute in normal object dict
+			# setattr( self, name, value )
+			self.__dict__[ name ] = value # this is old style 2.4
+		else:
+			self.setVar( name, value )
+
+class ClientConfig(models.Model):
+	client		= models.ForeignKey(Client)
+	config		= models.ForeignKey(CConfig)
+	value		= models.CharField(max_length=128)
+
+	def __unicode__(self):
+		return u&#x27;%s - %s - %s&#x27; % ( self.client, self.config, self.value )
+
+	class Meta:
+		db_table = &#x27;client_config&#x27;
+		get_latest_by = &#x27;id&#x27;
+		ordering = [&#x27;client&#x27;]
+
+if __name__ == &#x27;__main__&#x27;:
+	my_client = Client(email=&#x27;mymail@example.com&#x27;, login=&#x27;me&#x27;, password=&#x27;me&#x27;
+	my_client.save() # save first
+	my_client.longname = &#x27;Beaver&#x27;
+	my_client.species = &#x27;Chicken&#x27;
+	my_client.save()
+
+	# the .species and .longname must exist in the CConfig!</pre>

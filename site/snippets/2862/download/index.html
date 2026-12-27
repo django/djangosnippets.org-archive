@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2862</title>
+<pre>import re
+import sys
+from django.core.management.base import BaseCommand
+from django.db.models.loading import get_models
+from django.db import models
+
+LIST_FILTER = (
+    models.DateField,
+    models.DateTimeField,
+    models.ForeignKey,
+    models.BooleanField,
+)
+
+SEARCH_FIELD = (
+    &#x27;name&#x27;,
+    &#x27;slug&#x27;,
+)
+
+DATE_HIERARCHY = (
+    &#x27;created_at&#x27;,
+    &#x27;updated_at&#x27;,
+    &#x27;joined_at&#x27;,
+)
+
+PREPOPULATED_FIELDS = {
+    &#x27;slug&#x27;: (&#x27;name&#x27;,)
+}
+
+LIST_FILTER_TRESHOLD = 25
+RAW_ID_THRESHOLD = 100
+
+class Command(BaseCommand):
+
+    def handle(self, *args, **kwargs):
+        self.model_res = []
+
+        installed_apps = dict((a.__name__.rsplit(&#x27;.&#x27;, 1)[0], a)
+            for a in models.get_apps())
+
+        if not args:
+            print &gt;&gt;sys.stderr, &#x27;This command requires a (list of) app(s)&#x27;
+            for app in sorted(installed_apps):
+                print &gt;&gt;sys.stderr, &#x27;\t%r&#x27; % app
+            return
+
+        args = list(args)
+        app = installed_apps.get(args.pop(0))
+        for arg in args:
+            self.model_res.append(re.compile(arg, re.IGNORECASE))
+
+        self.handle_app(app, **kwargs)
+
+    def handle_app(self, app, **options):
+        models_dict = {}
+
+        for model in get_models(app):
+            name = model.__name__
+            field_names = []
+
+            if self.model_res:
+                for model_re in self.model_res:
+                    if model_re.search(name):
+                        break
+                else:
+                    continue
+
+            models_dict[name] = model_dict = {
+                &#x27;list_display&#x27;: [],
+                &#x27;list_filter&#x27;: [],
+                &#x27;raw_id_fields&#x27;: [],
+                &#x27;search_fields&#x27;: [],
+                &#x27;prepopulated_fields&#x27;: {},
+                &#x27;date_hierarchy&#x27;: None,
+            }
+
+            parent_fields = model._meta.parents.values()
+
+            for field in model._meta.local_many_to_many:
+                if(field.related.parent_model.objects.all()[:100].count()
+                        &lt;= 100):
+                    model_dict[&#x27;raw_id_fields&#x27;].append(field.name)
+
+            for field in model._meta.fields:
+                if field in parent_fields:
+                    continue
+
+                field_names.append(field.name)
+                model_dict[&#x27;list_display&#x27;].append(field.name)
+
+                if isinstance(field, LIST_FILTER):
+                    if isinstance(field, models.ForeignKey):
+                        related_count = (field.related.parent_model.objects
+                            .all()
+                            [:max(LIST_FILTER_TRESHOLD, RAW_ID_THRESHOLD)]
+                            .count()
+                        )
+
+                        if related_count &gt;= RAW_ID_THRESHOLD:
+                            model_dict[&#x27;raw_id_fields&#x27;].append(field.name)
+
+                        if related_count &lt;= LIST_FILTER_TRESHOLD:
+                            model_dict[&#x27;list_filter&#x27;].append(field.name)
+                    else:
+                        model_dict[&#x27;list_filter&#x27;].append(field.name)
+
+                if field.name in SEARCH_FIELD:
+                    model_dict[&#x27;search_fields&#x27;].append(field.name)
+
+            for field_name in DATE_HIERARCHY:
+                if field_name in field_names \
+                        and not model_dict[&#x27;date_hierarchy&#x27;]:
+                    model_dict[&#x27;date_hierarchy&#x27;] = field_name
+
+            for k, vs in sorted(PREPOPULATED_FIELDS.iteritems()):
+                if field_name in field_names \
+                        and not model_dict[&#x27;date_hierarchy&#x27;]:
+                    model_dict[&#x27;date_hierarchy&#x27;] = field_name
+
+                if k in field_names:
+                    incomplete = False
+                    for v in vs:
+                        if v not in field_names:
+                            incomplete = True
+                            break
+
+                    if not incomplete:
+                        model_dict[&#x27;prepopulated_fields&#x27;][k] = vs
+
+        print &#x27;import models&#x27;
+        print &#x27;from django.contrib import admin&#x27;
+        print
+
+        for name, model in sorted(models_dict.iteritems()):
+            print &#x27;\n\nclass %sAdmin(admin.ModelAdmin):&#x27; % name
+            for k, v in sorted(model.iteritems()):
+                if v:
+                    if isinstance(v, (list, set)):
+                        v = tuple(v)
+
+                    row = &#x27;    %s = %r&#x27; % (k, v)
+                    row_parts = []
+                    while len(row) &gt; 78:
+                        pos = row.rfind(&#x27; &#x27;, 0, 78)
+                        row_parts.append(row[:pos])
+                        row = &#x27;        &#x27; + row[pos:]
+
+                    row_parts.append(row)
+
+                    print &#x27;\n&#x27;.join(row_parts)
+
+        print &#x27;\n\n&#x27;
+        for name in sorted(models_dict):
+            print &#x27;admin.site.register(models.%s, %sAdmin)&#x27; % (name, name)</pre>

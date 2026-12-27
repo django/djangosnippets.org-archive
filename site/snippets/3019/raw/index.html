@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3019</title>
+<pre>from django.http import HttpResponse
+from django.db.models import Q, CharField
+
+import json
+from cStringIO import StringIO
+
+def datatables_view(request):
+    objects = MyModel.objects.all()
+    list_display = [&#x27;field1&#x27;, &#x27;field2&#x27;, ...]
+    list_filter = [f.name for f in MyModel._meta.fields if isinstance(f, CharField)] #a simple way to bring all CharFields, can be defined in specifics
+
+    # count total items:
+    iTotalRecords = objects.count()
+
+    #filter on list_filter using __contains
+    search = request.GET[&#x27;sSearch&#x27;]
+    queries = [Q(**{f+&#x27;__contains&#x27; : search}) for f in list_filter]
+    qs = reduce(lambda x, y: x|y, queries)
+    objects = objects.filter(qs)
+
+    #sorting
+    order = dict( enumerate(list_display) )
+    dirs = {&#x27;asc&#x27;: &#x27;&#x27;, &#x27;desc&#x27;: &#x27;-&#x27;}
+    ordering = dirs[request.GET[&#x27;sSortDir_0&#x27;]] + order[int(request.GET[&#x27;iSortCol_0&#x27;])]
+    objects = objects.order_by(order_by)
+
+    # count items after filtering:
+    iTotalDisplayRecords = objects.count()
+
+
+    # finally, slice according to length sent by dataTables:
+    start = int(request.GET[&#x27;iDisplayStart&#x27;])
+    length = int(request.GET[&#x27;iDisplayLength&#x27;])
+    objects = objects[ start : (start+length)]
+    
+    # extract information
+    data = [map(lambda field: getattr(obj, field), list_display) for obj in objects]
+
+    #define response
+    response = {
+        &#x27;aaData&#x27;: data,
+        &#x27;iTotalRecords&#x27;: iTotalRecords,
+        &#x27;iTotalDisplayRecords&#x27;: iTotalDisplayRecords,
+        &#x27;sEcho&#x27;: request.GET[&#x27;sEcho&#x27;]
+    }
+
+    #serialize to json
+    s = StringIO()
+    json.dump(response, s)
+    s.seek(0)
+    return HttpResponse(s.read())</pre>

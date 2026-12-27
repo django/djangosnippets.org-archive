@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 442</title>
+<pre>### DYNAMIC ###
+#Utilities for creating dynamic models, primarily to support the same model
+#in many db&#x27;s
+#################
+
+from django.db import connections
+from django.db import models
+from django.db.models import fields
+from django.db.models.fields.related import RelatedField
+from django.db.models import loading
+from django.db.models.manager import ManagerDescriptor
+
+def create_model(name, fields=None, app_label=&#x27;&#x27;, module=&#x27;&#x27;, options=None, admin=None):
+    &quot;&quot;&quot;One example of how to create a model dynamically at run-time. The majority
+    of this is taken from code.djangoproject.com/wiki/DynamicModels&quot;&quot;&quot;
+
+    class Meta:
+        # Using type(&#x27;Meta&#x27;, ...) gives a dictproxy error during model creation
+        pass
+
+    if app_label:
+        # app_label must be set using the Meta inner class
+        setattr(Meta, &#x27;app_label&#x27;, app_label)
+
+    # Update Meta with any options that were provided
+    if options is not None:
+        for key, value in options.items():
+            setattr(Meta, key, value)
+
+    # Set up a dictionary to simulate declarations within a class
+    attrs = {&#x27;__module__&#x27;: module, &#x27;Meta&#x27;: Meta}
+
+    # Add in any fields that were provided
+    if fields:
+        attrs.update(fields)
+
+    # Create an Admin inner class if admin options were provided
+    if admin is not None:
+        class Admin:
+            pass
+        for key, value in admin:
+            setattr(Admin, key, value)
+        attrs[&#x27;Admin&#x27;] = Admin
+
+    # Create the class, which automatically triggers ModelBase processing
+    return type(name, (models.Model,), attrs)
+  
+def copy_field(field):
+    &quot;&quot;&quot;Instantiate a new field, with all of the values from the old one, except the
+    to and to_field in the case of related fields&quot;&quot;&quot;
+            
+    base_kw = dict([(n, getattr(field,n, &#x27;_null&#x27;)) for n in fields.Field.__init__.im_func.func_code.co_varnames])
+    if isinstance(field, fields.related.RelatedField):
+        rel = base_kw.get(&#x27;rel&#x27;)
+        rel_kw = dict([(n, getattr(rel,n, &#x27;_null&#x27;)) for n in rel.__init__.im_func.func_code.co_varnames])
+        if isinstance(field, fields.related.ForeignKey):
+            base_kw[&#x27;to_field&#x27;] = rel_kw.pop(&#x27;field_name&#x27;)
+        base_kw.update(rel_kw)
+    base_kw.pop(&#x27;self&#x27;)
+
+    return field.__class__(**base_kw)
+    
+def get_names(model, other_db):
+    &quot;&quot;&quot;Get names for the new class and the (dummy) module it will be stored under&quot;&quot;&quot;
+    name = &quot;%s_%s&quot; % (model.__name__, other_db)
+    app_label = &quot;%s.%s&quot; %(other_db, model._meta.app_label)
+    return name, app_label
+
+def duplicate_model(model, other_db):
+    &quot;&quot;&quot;Given model and other_db (which is a key in django.db.__init__.connections)
+    create a new model called model.__name__ + other_db, where the default_manager&#x27;s
+    db points to the correct connection object. Return the new model and any reverse
+    relations that need to be created&quot;&quot;&quot;
+
+    meta_opts = [&#x27;db_table&#x27;,&#x27;db_tablespace&#x27;,&#x27;get_latest_by&#x27;,&#x27;order_with_respect_to&#x27;,\
+                &#x27;ordering&#x27;,&#x27;unique_together&#x27;,&#x27;verbose_name&#x27;,&#x27;verbose_name_plural&#x27;]
+    options = dict([(k, getattr(model._meta, k)) for k in meta_opts])
+    
+    name, app_label = get_names(model, other_db)
+    module = app_label
+    
+    #Copy the functions, properties and any defined managers
+    items = model.__dict__.items()
+    #Luckily all of the functions that django adds are called _curried
+    funcs = filter(lambda x: x[1].func_name != &#x27;_curried&#x27;, \
+                   [i for i in items if i[1].__class__.__name__ == &#x27;function&#x27;])
+    props = [i for i in items if i[1].__class__ == property]
+    managers =  [i for i in items if isinstance(i[1], ManagerDescriptor)]    
+    fields = dict(funcs + props + managers)
+
+    #None of the items in fields are *really* fields, they will be dealt with next
+    new_cls = create_model(name, fields, app_label, module, options)
+    setattr(new_cls, &#x27;db&#x27;, other_db)
+    
+    #Reset _meta.pk to None to allow correct functioning of Options.add_field
+    new_cls._meta.pk, new_cls._meta.has_auto_field = None, False
+    #reset fields to empty to get rid of id field created during model creation
+    new_cls._meta.fields = []
+    
+    new_cls._default_manager.db = connections[other_db]
+    fields = dict([(f.name, copy_field(f)) for f in model._meta.fields + model._meta.many_to_many])
+    for fld_name, f in fields.items():
+        if isinstance(f, RelatedField):
+            to = f.rel.to
+            if to == model:
+                new_to = new_cls
+            else:
+                new_to = duplicate_model(to, other_db)[0]
+            f.rel.to = new_to
+        new_cls.add_to_class(fld_name, f)
+        
+    #Make sure all of the reverse reltionships work too.
+    rev_related = []
+    for ro in model._meta.get_all_related_objects() \
+                            + model._meta.get_all_related_many_to_many_objects():
+        rel_model_name = get_names(ro.model, other_db)[0]
+        if not loading._app_models[module].has_key(rel_model_name.lower()): #is it already created?
+            rev_related.append(ro.model)
+            
+    return new_cls, rev_related
+
+def duplicate_model_and_rels(model,other_db):
+    &quot;&quot;&quot;This is necessary to prevent infinate recursion within duplicate_model&quot;&quot;&quot;
+    new_cls, rels = duplicate_model(model,other_db)
+    for r in rels:
+        duplicate_model(r, other_db)
+    return new_cls
+
+def migrate_table_structure(model, new_db_key):
+    &quot;&quot;&quot;Get the CREATE TABLE statement from the existing model and execute
+    it on the new db, in the new db&#x27;s sql dialect&quot;&quot;&quot;
+    new_db = connections[new_db_key]
+    builder = new_db.get_creation_module().builder
+    cursor = new_db.connection.cursor()
+    new_introspection_mod = new_db.get_introspection_module()
+    try:
+        assert model._meta.db_table.upper() not in \
+               [t.upper() for t in new_introspection_mod.get_table_list(cursor)], \
+                &#x27;Table %s already exists&#x27; % model._meta.db_table
+    except AssertionError:
+        return #Skip it if this table already exisits
+    #A BoundStatement&#x27;s __str__() is the SQL itself
+    create_table = builder.get_create_table(model)
+    cursor.execute(create_table[0][0].__str__())</pre>

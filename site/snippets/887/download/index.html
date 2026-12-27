@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 887</title>
+<pre>from httplib import HTTPConnection 
+from urlparse import urlparse, urlunparse
+from SOAPpy import WSDL 
+import amara 
+from django.contrib.auth.models import User
+
+AUTH_SERVER_NAME=&#x27;ip or name&#x27;
+AUTH_SERVER_PORT=port
+AUTH_APP_NAME=&#x27;app_name&#x27;
+AUTH_APP_PASSWD=&#x27;app_pass&#x27;
+
+class CrowdBackEnd():
+
+    def authenticate(self, username=None, password=None):
+        user_token = &quot;&quot;
+        try:
+            user_token = self.authUser(user_name=username,user_password=password)
+        except AttributeError:
+             return None
+        try:
+            user = User.objects.get(username__exact=username)
+        except:
+            temp_pass = User.objects.make_random_password(8)
+            user = User.objects.create_user(username, 
+                     username + &#x27;@nothing.net&#x27;,temp_pass)
+            user.is_staff = False
+            user.save()
+        # Success.
+        return user         
+    def get_user(self, user_id):
+        try:
+            return User.objects.get(pk=user_id)
+        except User.DoesNotExist:
+            return None         
+    def connectServer(self, body=None):
+        conn = HTTPConnection(AUTH_SERVER_NAME, AUTH_SERVER_PORT)
+        conn.connect()
+        conn.putrequest(&#x27;POST&#x27;, &#x27;/crowd/services/SecurityServer&#x27;)
+        conn.putheader(&#x27;Content-Length&#x27;, str(len(body)))
+        conn.putheader(&#x27;Content-type&#x27;, &#x27;text/xml; charset=&quot;utf-8&quot;&#x27;)
+        conn.putheader(&#x27;SOAPAction&#x27;, &#x27;urn:SecurityServer&#x27;)
+        conn.endheaders()
+        conn.send(body) 
+        return conn.getresponse().read()
+    def authApplication(self):  
+        body = u&#x27;&lt;soap:Envelope xmlns:soap=&quot;http://schemas.xmlsoap.org/soap/envelope/&quot; xmlns:xsd=&quot;http://www.w3.org/2001/XMLSchema&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot;&gt;&#x27;
+        body = body + u&#x27;&lt;soap:Body&gt;&#x27;
+        body = body + u&#x27;&lt;authenticateApplication xmlns=&quot;urn:SecurityServer&quot;&gt;&#x27;
+        body = body + u&#x27;&lt;in0&gt;&#x27;
+        body = body + u&#x27;&lt;credential xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;
+        body = body + u&#x27;&lt;credential&gt;&#x27;+ AUTH_APP_PASSWD +u&#x27;&lt;/credential&gt;&#x27;
+        body = body + u&#x27;&lt;/credential&gt;&#x27;
+        body = body + u&#x27;&lt;name xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ AUTH_APP_NAME +u&#x27;&lt;/name&gt;&#x27;
+        body = body + u&#x27;&lt;validationFactors xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot; xsi:nil=&quot;true&quot; /&gt;&#x27;
+        body = body + u&#x27;&lt;/in0&gt;&#x27;
+        body = body + u&#x27;&lt;/authenticateApplication&gt;&#x27;
+        body = body + u&#x27;&lt;/soap:Body&gt;&#x27;
+        body = body + u&#x27;&lt;/soap:Envelope&gt;&#x27;
+        doc = amara.parse(self.connectServer(body))
+        return doc.Envelope.Body.authenticateApplicationResponse.out.token.__str__() 
+
+    def findAllGroups(self):
+        body = u&#x27;&lt;soap:Envelope xmlns:soap=&quot;http://schemas.xmlsoap.org/soap/envelope/&quot; xmlns:xsd=&quot;http://www.w3.org/2001/XMLSchema&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot;&gt;&#x27;
+        body =  body + u&#x27;&lt;soap:Body&gt;&#x27;
+        body =  body + u&#x27;&lt;findAllPrincipalNames xmlns=&quot;urn:SecurityServer&quot;&gt;&#x27;
+        body =  body + u&#x27;&lt;in0&gt;&#x27;
+        body =  body + u&#x27;&lt;name xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ AUTH_APP_NAME +u&#x27;&lt;/name&gt;&#x27;
+        body =  body + u&#x27;&lt;token xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ self.authApplication() +u&#x27;&lt;/token&gt;&#x27;
+        body =  body + u&#x27;&lt;/in0&gt;&#x27;
+        body =  body + u&#x27;&lt;/findAllPrincipalNames&gt;&#x27;
+        body =  body + u&#x27;&lt;/soap:Body&gt;&#x27;
+        body =  body + u&#x27;&lt;/soap:Envelope&gt;&#x27;
+        doc = amara.parse(self.connectServer(body))
+        s = []
+        for element in  doc.Envelope.Body.findAllPrincipalNamesResponse.out.string:
+            s.append(element.__str__())
+        return s 
+
+    def authUser(self,user_name=None,user_password=None):
+        body = u&#x27;&lt;soap:Envelope xmlns:soap=&quot;http://schemas.xmlsoap.org/soap/envelope/&quot; xmlns:xsd=&quot;http://www.w3.org/2001/XMLSchema&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot;&gt;&#x27;
+        body =  body + u&#x27;&lt;soap:Body&gt;&#x27;
+        body =  body + u&#x27;&lt;authenticatePrincipal xmlns=&quot;urn:SecurityServer&quot;&gt;&#x27;
+        body =  body + u&#x27;&lt;in0&gt;&#x27;
+        body =  body + u&#x27;&lt;name xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ AUTH_APP_NAME +u&#x27;&lt;/name&gt;&#x27;
+        body =  body + u&#x27;&lt;token xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ self.authApplication() +u&#x27;&lt;/token&gt;&#x27;
+        body =  body + u&#x27;&lt;/in0&gt;&#x27;
+        body =  body + u&#x27;&lt;in1&gt;&#x27;
+        body =  body + u&#x27;&lt;application xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ AUTH_APP_NAME +u&#x27;&lt;/application&gt;&#x27;
+        body =  body + u&#x27;&lt;credential xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;
+        body =  body + u&#x27;&lt;credential&gt;&#x27;+ user_password +u&#x27;&lt;/credential&gt;&#x27;
+        body =  body + u&#x27;&lt;/credential&gt;&#x27;
+        body =  body + u&#x27;&lt;name xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot;&gt;&#x27;+ user_name +u&#x27;&lt;/name&gt;&#x27;
+        body =  body + u&#x27;&lt;validationFactors xmlns=&quot;http://authentication.integration.crowd.atlassian.com&quot; /&gt;&#x27;
+        body =  body + u&#x27;&lt;/in1&gt;&#x27;
+        body =  body + u&#x27;&lt;/authenticatePrincipal&gt;&#x27;
+        body =  body + u&#x27;&lt;/soap:Body&gt;&#x27;
+        body =  body + u&#x27;&lt;/soap:Envelope&gt;&#x27;
+        doc = amara.parse(self.connectServer(body))
+        return doc.Envelope.Body.authenticatePrincipalResponse.out.__str__()    
+        
+
+</pre>

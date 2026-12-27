@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2464</title>
+<pre>##### Here is the template tag code. It goes in a file named 
+# &quot;event_tags.py&quot; in a subdirectory of your app called &quot;templatetags&quot;.
+#####
+
+from calendar import HTMLCalendar
+from django import template
+from datetime import date
+from itertools import groupby
+
+from django.utils.html import conditional_escape as esc
+
+register = template.Library()
+
+def do_event_calendar(parser, token):
+    &quot;&quot;&quot;
+    The template tag&#x27;s syntax is {% event_calendar year month event_list %}
+    &quot;&quot;&quot;
+
+    try:
+        tag_name, year, month, event_list = token.split_contents()
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires three arguments&quot; % token.contents.split()[0]
+    return EventCalendarNode(year, month, event_list)
+
+
+class EventCalendarNode(template.Node):
+    &quot;&quot;&quot;
+    Process a particular node in the template. Fail silently.
+    &quot;&quot;&quot;
+
+    def __init__(self, year, month, event_list):
+        try:
+            self.year = template.Variable(year)
+            self.month = template.Variable(month)
+            self.event_list = template.Variable(event_list)
+        except ValueError:
+            raise template.TemplateSyntaxError
+
+    def render(self, context):
+        try:
+            # Get the variables from the context so the method is thread-safe.
+            my_event_list = self.event_list.resolve(context)
+            my_year = self.year.resolve(context)
+            my_month = self.month.resolve(context)
+            cal = EventCalendar(my_event_list)
+            return cal.formatmonth(int(my_year), int(my_month))
+        except ValueError:
+            return          
+        except template.VariableDoesNotExist:
+            return
+
+
+class EventCalendar(HTMLCalendar):
+    &quot;&quot;&quot;
+    Overload Python&#x27;s calendar.HTMLCalendar to add the appropriate events to
+    each day&#x27;s table cell.
+    &quot;&quot;&quot;
+
+    def __init__(self, events):
+        super(EventCalendar, self).__init__()
+        self.events = self.group_by_day(events)
+
+    def formatday(self, day, weekday):
+        if day != 0:
+            cssclass = self.cssclasses[weekday]
+            if date.today() == date(self.year, self.month, day):
+                cssclass += &#x27; today&#x27;
+            if day in self.events:
+                cssclass += &#x27; filled&#x27;
+                body = [&#x27;&lt;ul&gt;&#x27;]
+                for event in self.events[day]:
+                    body.append(&#x27;&lt;li&gt;&#x27;)
+                    body.append(&#x27;&lt;a href=&quot;%s&quot;&gt;&#x27; % event.get_absolute_url())
+                    body.append(esc(event.series.primary_name))
+                    body.append(&#x27;&lt;/a&gt;&lt;/li&gt;&#x27;)
+                body.append(&#x27;&lt;/ul&gt;&#x27;)
+                return self.day_cell(cssclass, &#x27;&lt;span class=&quot;dayNumber&quot;&gt;%d&lt;/span&gt; %s&#x27; % (day, &#x27;&#x27;.join(body)))
+            return self.day_cell(cssclass, &#x27;&lt;span class=&quot;dayNumberNoEvents&quot;&gt;%d&lt;/span&gt;&#x27; % (day))
+        return self.day_cell(&#x27;noday&#x27;, &#x27;&amp;nbsp;&#x27;)
+
+    def formatmonth(self, year, month):
+        self.year, self.month = year, month
+        return super(EventCalendar, self).formatmonth(year, month)
+
+    def group_by_day(self, events):
+        field = lambda event: event.date_and_time.day
+        return dict(
+            [(day, list(items)) for day, items in groupby(events, field)]
+        )
+
+    def day_cell(self, cssclass, body):
+        return &#x27;&lt;td class=&quot;%s&quot;&gt;%s&lt;/td&gt;&#x27; % (cssclass, body)
+
+# Register the template tag so it is available to templates
+register.tag(&quot;event_calendar&quot;, do_event_calendar)
+
+##### Here&#x27;s code for the view to look up the event objects for to put in 
+# the context for the template. It goes in your app&#x27;s views.py file (or 
+# wherever you put your views).
+#####
+
+def named_month(month_number):
+    &quot;&quot;&quot;
+    Return the name of the month, given the number.
+    &quot;&quot;&quot;
+    return date(1900, month_number, 1).strftime(&quot;%B&quot;)
+
+def this_month(request):
+    &quot;&quot;&quot;
+    Show calendar of events this month.
+    &quot;&quot;&quot;
+    today = datetime.now()
+    return calendar(request, today.year, today.month)
+
+
+def calendar(request, year, month, series_id=None):
+    &quot;&quot;&quot;
+    Show calendar of events for a given month of a given year.
+    ``series_id``
+    The event series to show. None shows all event series.
+
+    &quot;&quot;&quot;
+
+    my_year = int(year)
+    my_month = int(month)
+    my_calendar_from_month = datetime(my_year, my_month, 1)
+    my_calendar_to_month = datetime(my_year, my_month, monthrange(my_year, my_month)[1])
+
+    my_events = Event.objects.filter(date_and_time__gte=my_calendar_from_month).filter(date_and_time__lte=my_calendar_to_month)
+    if series_id:
+        my_events = my_events.filter(series=series_id)
+
+    # Calculate values for the calendar controls. 1-indexed (Jan = 1)
+    my_previous_year = my_year
+    my_previous_month = my_month - 1
+    if my_previous_month == 0:
+        my_previous_year = my_year - 1
+        my_previous_month = 12
+    my_next_year = my_year
+    my_next_month = my_month + 1
+    if my_next_month == 13:
+        my_next_year = my_year + 1
+        my_next_month = 1
+    my_year_after_this = my_year + 1
+    my_year_before_this = my_year - 1
+    return render_to_response(&quot;cal_template.html&quot;, { &#x27;events_list&#x27;: my_events,
+                                                        &#x27;month&#x27;: my_month,
+                                                        &#x27;month_name&#x27;: named_month(my_month),
+                                                        &#x27;year&#x27;: my_year,
+                                                        &#x27;previous_month&#x27;: my_previous_month,
+                                                        &#x27;previous_month_name&#x27;: named_month(my_previous_month),
+                                                        &#x27;previous_year&#x27;: my_previous_year,
+                                                        &#x27;next_month&#x27;: my_next_month,
+                                                        &#x27;next_month_name&#x27;: named_month(my_next_month),
+                                                        &#x27;next_year&#x27;: my_next_year,
+                                                        &#x27;year_before_this&#x27;: my_year_before_this,
+                                                        &#x27;year_after_this&#x27;: my_year_after_this,
+    }, context_instance=RequestContext(request))
+
+##### Here is the code to load and use the template tag in a template.
+
+{% load event_tags %}
+
+&lt;div id=&quot;calendar&quot;&gt;
+    {% event_calendar year month event_list %}
+&lt;/div&gt;</pre>

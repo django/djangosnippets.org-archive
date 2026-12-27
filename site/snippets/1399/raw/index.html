@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1399</title>
+<pre>######################
+# in urls.py
+
+    (r&#x27;^booklist/&#x27;,  object_list, {&#x27;queryset&#x27;: Book.objects.all()} ),
+    (r&#x27;^newbook/$&#x27;, addUpdateBooks),
+    (r&#x27;^book/(\d+)/$&#x27;, addUpdateBooks),
+
+######################
+# in models.py
+
+class Author(models.Model):
+    fname       = models.CharField(max_length=50)
+    lname       = models.CharField(max_length=50)
+    createdBy   = models.ForeignKey(User)
+    createdAt   = models.DateTimeField()
+
+class Book(models.Model):
+    name        = models.CharField(max_length=200, unique=True)
+    summary     = models.TextField()
+    author      = models.ForeignKey(Author)
+    createdBy   = models.ForeignKey(User)
+    createdAt   = models.DateTimeField()
+
+######################
+# in forms.py
+
+class AuthorForm(forms.ModelForm):
+    fname = forms.CharField(label=&quot;Author First Name&quot;)
+    lname = forms.CharField(label=&quot;Author Last Name&quot;)
+    class Meta:
+        model = Author
+        exclude = [&#x27;createdBy&#x27;, &#x27;createdAt&#x27;]
+        
+class BookForm(forms.ModelForm):
+    summary = forms.CharField(widget=forms.Textarea(attrs={&#x27;cols&#x27;:&#x27;17&#x27;, &#x27;rows&#x27;:&#x27;5&#x27;}))
+    class Meta:
+        model = Book
+        exclude = [&#x27;author&#x27;, &#x27;createdBy&#x27;, &#x27;createdAt&#x27;]
+
+######################
+# in views.py
+
+def addUpdateBooks(request, id=None):
+    
+    update_mode = False or (id is not None)
+
+    if request.method == &#x27;POST&#x27;:
+        new_book = None
+        book_data, auth_data = getBookData(request.POST)
+        if update_mode:
+            &quot; handle update after new data has been posted &quot;
+            book = Book.objects.get(pk=id)
+            b = BookForm(book_data, instance=book)
+            a = AuthorForm(auth_data, instance=book.author)
+            
+            if a.is_valid():
+                new_auth = a.save(commit=True)
+        
+                if b.is_valid():
+                    new_book = b.save(commit=False)
+                    new_book.author = new_auth
+                    new_book.save()
+        else:
+            &quot; handle creation of new objects &quot;
+            b = BookForm(book_data)
+            a = AuthorForm(auth_data)
+            now = datetime.datetime.now()
+            
+            if a.is_valid():
+                new_auth = a.save(commit=False)
+                new_auth.createdBy = request.user
+                new_auth.createdAt = now
+                
+                if b.is_valid():
+                    new_auth.save()
+                    new_book = b.save(commit=False)
+                    new_book.author = new_auth
+                    new_book.createdBy = request.user
+                    new_book.createdAt = now
+                    new_book.save()
+        
+        if new_book is not None:
+            &quot; create/update has succeeded &quot;
+            return HttpResponseRedirect(&quot;/booklist/&quot;)
+
+    else:
+        if id is not None:
+            &quot; request for an edit form. Fill the form with existing objects &quot;
+            book = Book.objects.get(pk=id)
+            b = BookForm(instance=book)
+            a = AuthorForm(instance=book.author)
+        else:
+            &quot; request for create form. Return empty &quot;
+            b = BookForm()
+            a = AuthorForm()
+    
+    return render_to_response(&#x27;cru_book.html&#x27;, 
+                              {&#x27;bForm&#x27;: b,
+                               &#x27;aForm&#x27;: a }, 
+                               RequestContext(request))
+
+def getBookData(post_data):
+    raw = post_data.copy()
+    book_data = {
+        &#x27;name&#x27;: raw[&#x27;name&#x27;],
+        &#x27;summary&#x27;: raw[&#x27;summary&#x27;],
+    }
+    auth_data = {
+        &#x27;fname&#x27;: raw[&#x27;fname&#x27;],
+        &#x27;lname&#x27;: raw[&#x27;lname&#x27;],
+    }
+    return book_data, auth_data
+
+</pre>

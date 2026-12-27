@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1440</title>
+<pre>from django.utils.functional import curry
+import Image
+import os
+
+class ThumbnailMixIn(object):
+
+    def add_accessor_methods(self, *args, **kwargs):
+        for size in self.image_sizes:
+            setattr(self, &#x27;get_%s_image_url&#x27; % size, curry(self._get_SIZE_image_url, size=size))
+
+    def _get_SIZE_image_url(self, size):
+        return self.get_image_url(size)
+
+    def create_thumbnails(self):
+        for size in self.image_sizes:
+            self.create_thumbnail(size)
+
+    def delete_thumbnails(self):
+        try:
+            for size in self.image_sizes:
+                os.remove(self.get_image_path(size))
+        except:
+            pass
+
+    def create_thumbnail(self, size):
+        image_size = self.image_sizes.get(size)
+        img = Image.open(self.image.path)
+        img.thumbnail((
+            image_size.get(&#x27;width&#x27;),
+            image_size.get(&#x27;height&#x27;)
+        ), Image.ANTIALIAS)
+        img.save(self.get_image_path(size))
+
+    def get_image_path(self, size):
+        return os.sep.join([
+            os.path.dirname(self.image.path),
+            self.get_image_filename(size)
+        ])
+
+    def get_image_url(self, size):
+        return &#x27;/&#x27;.join([
+            os.path.dirname(self.image.url),
+            self.get_image_filename(size)
+        ])
+
+    def get_image_filename(self,size):
+        return &#x27;_&#x27;.join([size,os.path.basename(self.image.path)])
+
+    def admin_thumbnail(self):
+        if self.image_sizes.has_key(&#x27;admin&#x27;):
+            return &#x27;&lt;img src=&quot;%s&quot; alt=&quot;&quot; /&gt;&#x27; % (self.get_image_url(&#x27;admin&#x27;))
+        return &#x27;&amp;nbsp;&#x27;
+    admin_thumbnail.allow_tags = True
+
+# The model
+class Photo(models.Model, ThumbnailMixIn):
+    title = models.CharField(max_length=200)
+    image = models.ImageField(upload_to=&#x27;photos&#x27;) # Must be named image.
+
+    image_sizes = {
+        &#x27;admin&#x27;: {&#x27;width&#x27;: 50, &#x27;height&#x27;: 50}, 
+        &#x27;small&#x27;: {&#x27;width&#x27;: 300, &#x27;height&#x27;: 300}, 
+        &#x27;medium&#x27;: {&#x27;width&#x27;: 500, &#x27;height&#x27;: 500}
+    }
+
+# Signals
+def add_accessor_methods(sender, instance, signal, *args, **kwargs):
+    if hasattr(instance, &#x27;add_accessor_methods&#x27;):
+        instance.add_accessor_methods()
+
+def create_thumbnails(sender, instance, signal, *args, **kwargs):
+    if hasattr(sender, &#x27;create_thumbnails&#x27;):
+        sender.create_thumbnails(instance)
+
+def delete_thumbnails(sender, instance, signal, *args, **kwargs):
+    if hasattr(sender, &#x27;delete_thumbnails&#x27;):
+        sender.delete_thumbnails(instance)
+
+post_init.connect(add_accessor_methods)
+post_save.connect(create_thumbnails, sender=Photo)
+post_delete.connect(delete_thumbnails, sender=Photo)
+
+</pre>

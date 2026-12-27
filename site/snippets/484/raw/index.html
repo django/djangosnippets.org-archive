@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 484</title>
+<pre>class Edittalkform(forms.Form):
+    def __init__(self, *args, **kwargs):
+            self.fields[&#x27;speaker&#x27;].choices = [(chld.id, 
+            chld.username) for chld in Delegate.objects.all()]
+ 
+    title = forms.CharField(max_length=250,
+                                            label=_(&quot;Talk Title&quot;)
+                                            )
+
+    speaker = forms.MultipleChoiceField(label=_(&quot;Speaker(s)&quot;),
+                                            choices=()
+                                            )
+
+            
+@user_passes_test(lambda u: u.is_anonymous()==False ,login_url=&quot;/web/login/&quot;)  
+@transaction.commit_on_success
+def edittalk(request,id):
+    if request.POST:
+        form = Edittalkform(request.POST)
+        if form.is_valid():
+            fm = form.cleaned_data
+            delgid = Delegate.objects.get(username=request.user).id
+            if str(delgid) not in fm[&#x27;speaker&#x27;]:
+                    form.errors[&#x27;speaker&#x27;] = [_(&quot;Your own username\
+                    is missing from the list of speakers&quot;)]
+            if not form.errors:
+                newtalk.title = fm[&#x27;title&#x27;]
+                newtalk.save()
+                # remove all the previous speakers
+                newtalk.speaker.clear()
+                for spk in fm[&#x27;speaker&#x27;]:
+                    newtalk.speaker.add(Delegate.objects.get(pk=int(spk)))
+                return HttpResponseRedirect(&quot;/web/talks/&quot; )
+    else:
+        tlk = Talk.objects.get(pk=id)
+        data = {
+                        &#x27;title&#x27;: tlk.title,
+                        &#x27;speaker&#x27;: [p.id for p in tlk.speaker.all()],
+                        }
+        
+        form = Edittalkform(data)
+    return render_to_response(&quot;web/edittalk.html&quot;,
+                              {&#x27;form&#x27;:form,
+                               &#x27;request&#x27;:request
+                               })</pre>

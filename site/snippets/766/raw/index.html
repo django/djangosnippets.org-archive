@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 766</title>
+<pre>import time
+from django.dispatch import dispatcher
+from django.core.signals import request_started
+from django.test.signals import template_rendered
+from django.conf import settings
+from django.db import connection
+from django.utils.encoding import force_unicode
+
+TEMPLATE = &quot;&quot;&quot;
+&lt;div id=&quot;debug&quot; style=&quot;clear:both;&quot;&gt;
+&lt;a href=&quot;#debugbox&quot;
+    onclick=&quot;this.style.display = &#x27;none&#x27;;   
+        document.getElementById(&#x27;debugbox&#x27;).style.display = &#x27;block&#x27;;
+        return false;&quot;
+    style=&quot;font-size: small; color: red; text-decoration: none; display: block; margin: 12px;&quot;
+&gt;+&lt;/a&gt;
+
+&lt;div style=&quot;display: none;clear: both; border: 1px solid red; padding: 12px; margin: 12px; overflow: scroll&quot; id=&quot;debugbox&quot;&gt;
+
+&lt;p&gt;Server-time taken: {{ server_time|floatformat:&quot;5&quot; }} seconds&lt;/p&gt;
+&lt;p&gt;Templates used:&lt;/p&gt;
+{% if templates %}
+&lt;ol&gt;
+    {% for template in templates %}
+        &lt;li&gt;&lt;strong&gt;{{ template.0 }}&lt;/strong&gt; loaded from &lt;samp&gt;{{ template.1 }}&lt;/samp&gt;&lt;/li&gt;
+    {% endfor %}
+&lt;/ol&gt;
+{% else %}
+    None
+{% endif %}
+&lt;p&gt;Template path:&lt;/p&gt; 
+{% if template_dirs %}
+    &lt;ol&gt;
+    {% for template in template_dirs %}
+        &lt;li&gt;{{ template }}&lt;/li&gt;
+    {% endfor %}
+    &lt;/ol&gt;
+{% else %}
+    None
+{% endif %}
+&lt;p&gt;SQL executed:&lt;/p&gt;
+{% if sql %}
+&lt;ol&gt;
+{% for query in sql %}
+    &lt;li&gt;&lt;pre&gt;{{ query.sql|linebreaksbr }}&lt;/pre&gt;&lt;p&gt;took {{ query.time|floatformat:&quot;3&quot; }} seconds&lt;/p&gt;&lt;/li&gt;
+{% endfor %}
+&lt;/ol&gt;
+&lt;p&gt;Total SQL time: {{ sql_total }}&lt;/p&gt;
+{% else %}
+    None
+{% endif %}
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;
+&quot;&quot;&quot;
+
+# Monkeypatch instrumented test renderer from django.test.utils - we could use
+# django.test.utils.setup_test_environment for this but that would also set up
+# e-mail interception, which we don&#x27;t want
+from django.test.utils import instrumented_test_render
+from django.template import Template, Context
+if Template.render != instrumented_test_render:
+    Template.original_render = Template.render
+    Template.render = instrumented_test_render
+# MONSTER monkey-patch
+old_template_init = Template.__init__
+def new_template_init(self, template_string, origin=None, name=&#x27;&lt;Unknown Template&gt;&#x27;):
+    old_template_init(self, template_string, origin, name)
+    self.origin = origin
+Template.__init__ = new_template_init
+
+class DebugFooter:
+    def process_request(self, request):
+        self.time_started = time.time()
+        self.templates_used = []
+        self.contexts_used = []
+        self.sql_offset_start = len(connection.queries)
+        dispatcher.connect(
+            self._storeRenderedTemplates, signal=template_rendered
+        )
+        
+    def process_response(self, request, response):
+        # Only include debug info for text/html pages not accessed via Ajax
+        if &#x27;text/html&#x27; not in response[&#x27;Content-Type&#x27;]:
+            return response
+        if request.is_ajax():
+            return response
+        if not settings.DEBUG:
+            return response
+        if response.status_code != 200:
+            return response
+        
+        templates = [
+            (t.name, t.origin and t.origin.name or &#x27;No origin&#x27;)
+            for t in self.templates_used
+        ]
+        sql_queries = connection.queries[self.sql_offset_start:]
+        # Reformat sql queries a bit
+        sql_total = 0.0
+        for query in sql_queries:
+            query[&#x27;sql&#x27;] = reformat_sql(query[&#x27;sql&#x27;])
+            sql_total += float(query[&#x27;time&#x27;])
+        
+        #import pdb; pdb.set_trace()
+        
+        
+        debug_content = Template(TEMPLATE).render(Context({
+            &#x27;server_time&#x27;: time.time() - self.time_started,
+            &#x27;templates&#x27;: templates,
+            &#x27;sql&#x27;: sql_queries,
+            &#x27;sql_total&#x27;: sql_total,
+            &#x27;template_dirs&#x27;: settings.TEMPLATE_DIRS,
+        }))
+        
+        content = response.content
+        response.content = force_unicode(content).replace(&#x27;&lt;/body&gt;&#x27;, debug_content)
+        
+        #import pdb; pdb.set_trace()
+        return response
+    
+    def _storeRenderedTemplates(self, signal, sender, template, context):
+        self.templates_used.append(template)
+        self.contexts_used.append(context)
+
+def reformat_sql(sql):
+    sql = sql.replace(&#x27;`,`&#x27;, &#x27;`, `&#x27;)
+    sql = sql.replace(&#x27;` FROM `&#x27;, &#x27;` \n  FROM `&#x27;)
+    sql = sql.replace(&#x27;` WHERE &#x27;, &#x27;` \n  WHERE &#x27;)
+    sql = sql.replace(&#x27; ORDER BY &#x27;, &#x27; \n  ORDER BY &#x27;)
+    return sql
+</pre>

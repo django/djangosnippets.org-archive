@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1323</title>
+<pre>from django.conf import settings
+from django.contrib.sites.models import Site
+from django.contrib.redirects.models import Redirect
+from random import choice, seed
+from os import urandom
+
+SHORTURL_CHARS = getattr(settings, &quot;SHORTURL_CHARS&quot;, &quot;bcdfghjklmnpqrstvwxyz2346789&quot;)
+SHORTURL_CHAR_NO = getattr(settings, &quot;SHORTURL_CHAR_NO&quot;, 5)
+SHORTURL_APPEND_SLASH = getattr(settings, &quot;SHORTURL_APPEND_SLASH&quot;, True)
+
+class ShortURLException: pass
+
+class ShortURL(object):
+    &quot;&quot;&quot;
+    A mixin that sets up short url redirects for models that have a get_absolute_url 
+    method.  Requires django.contrib.redirects to be installed to create redirects, and
+    django.contrib.redirects.middleware.RedirectFallbackMiddleware to use them. 
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        Seeds randomiser 
+        &quot;&quot;&quot;
+        seed(urandom(256))
+        super(ShortURL, self, *args, **kwargs)
+        
+    def get_short_url(self, *args, **kwargs):
+        &quot;&quot;&quot;
+        Finds the short url for the object&#x27;s absolute url in the Redirects model objects.  
+        If it doesn&#x27;t exist, generate a short url and create a new Redirect object.
+        &quot;&quot;&quot;
+        if not hasattr(self, &#x27;get_absolute_url&#x27;):
+            return None
+        else:
+            currenturl = self.get_absolute_url()
+            site = Site.objects.get(id=settings.SITE_ID)
+            redirects = Redirect.objects.filter(site=site, new_path=currenturl)
+            
+            for url in redirects:
+                if len(url.old_path) &lt;= SHORTURL_CHAR_NO + 1: #allow for leading slash
+                    shorturl = url.old_path
+                    break
+            else: 
+                shorturl = None
+                
+            if not shorturl:    
+                # Check we&#x27;ve got at least a 9 in ten chance of not colliding or throw an exception
+                if Redirect.objects.count() &gt; (len(SHORTURL_CHARS) ** SHORTURL_CHAR_NO) / 10:
+                    raise ShortURLException
+                while True:
+                    shorturl = &#x27;/&#x27;+&#x27;&#x27;.join([choice(SHORTURL_CHARS) for char in range(SHORTURL_CHAR_NO)]) 
+                    if not Redirect.objects.filter(site=site, old_path=shorturl):
+                        # save shorturl without trailing slash so redirect middleware will find both forms
+                        r = Redirect(site=site, old_path=shorturl, new_path=currenturl)
+                        r.save()
+                        break
+            
+            shorturl += &#x27;/&#x27; if SHORTURL_APPEND_SLASH else &#x27;&#x27;
+            return shorturl
+</pre>

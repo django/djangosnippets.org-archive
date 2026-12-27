@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2480</title>
+<pre>#retry/views.py file
+from django.http import HttpResponse, HttpResponseRedirect, HttpResponseNotFound, HttpResponseBadRequest, Http404
+from django.utils.http import urlencode
+from django.conf import settings
+from django.utils.encoding import iri_to_uri
+import time
+import logging
+logger = logging.getLogger(&#x27;retry&#x27;)
+# Create your views here.
+def retry_after(request):
+    default_timeout = settings.DEFAULT_RETRY_TIMEOUT
+    if not &#x27;redirect&#x27; in request.GET:
+        return HttpResponseBadRequest(&#x27;redirect parameter required&#x27;)
+    redirect = request.GET[&#x27;redirect&#x27;]
+    time_retry = time.time() + default_timeout
+    if &#x27;retry_after&#x27; in request.GET:
+        time_retry = int(float(request.GET[&#x27;retry_after&#x27;]))
+    if settings.DEBUG: logger.debug(&quot;RETRY AFTER GOT FOR: %s&quot; % redirect)
+    time_now = time.time()
+    if time_now &lt; time_retry:
+        if settings.DEBUG: logger.debug(&quot;RETRY AFTER IS FROM DUMB FOR: %s&quot; % redirect)
+        sleep_timeout = time_retry - time_now
+        if sleep_timeout &gt; default_timeout: sleep_timeout =  default_timeout
+        # the client is dumb, we need to wait on the server side
+        time.sleep(sleep_timeout)
+    time_now = time.time()
+    if time_now &lt; time_retry:
+        if settings.DEBUG: logger.debug(&quot;RESEND RETRY AFTER FOR: %s&quot; % redirect)
+        r = HttpResponseRedirect( iri_to_uri(request.path) + &#x27;?&#x27; + urlencode( {&#x27;retry_after&#x27;:int(time_retry), &#x27;redirect&#x27;:redirect} ) )
+        r[&#x27;Retry-After&#x27;] = int(time_retry - time_now) + 1
+        return r
+    # Tell a client to retrieve original URL
+    if settings.DEBUG: logger.debug(&quot;REDIRECT TO ORIGINAL URL FOR: %s&quot; % redirect)
+    r = HttpResponseRedirect( redirect )
+    return r
+</pre>

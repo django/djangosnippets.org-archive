@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 304</title>
+<pre>def update_id(func):
+    &#x27;&#x27;&#x27;A decorator for pulling a data object&#x27;s ID value out of a
+       user-defined sequence.  This gets around a limitation in 
+       django whereby we cannot supply our own sequence names.&#x27;&#x27;&#x27;
+    
+    def decorated_function(*args):
+        # Grab a reference to the data object we want to update.
+        data_object = args[0]
+        
+        # Only update the ID if there isn&#x27;t one yet.
+        if data_object.id is None:
+            # Construct the new sequence name based on the table&#x27;s meta data.
+            sequence_name = &#x27;pk_%s&#x27; % data_object._meta.db_table
+        
+            # Query the database for the next sequence value.
+            from django.db import connection
+            cursor = connection.cursor()
+            cursor.execute(&quot;SELECT nextval(%s)&quot;, [sequence_name])
+            row = cursor.fetchone()
+        
+            # Update the data object&#x27;s ID with the returned sequence value.
+            data_object.id = row[0]
+        
+        # Execute the function we&#x27;re decorating.
+        return func(*args)
+    
+    return decorated_function
+
+
+# Example model using the decorator to grab the ID.  Note that the ID
+# is a regular integer field and that it is not displayed in the admin.
+class FAQ(models.Model):
+    id = models.IntegerField(primary_key=True)
+    category = models.ForeignKey(FAQCategory)
+    question = models.CharField(maxlength=255)
+    answer = models.TextField()
+    published = models.BooleanField(default=False)
+    list_ordering = models.FloatField(max_digits=6, decimal_places=2, default=9999)
+    
+    def __str__(self):
+        return self.question
+    
+    @update_id
+    def save(self):
+        # Now actually save the object.
+        super(FAQ, self).save()
+    
+    class Meta:
+        db_table = &#x27;faqs&#x27;
+    
+    class Admin:
+        fields = (
+            (None, {&#x27;fields&#x27;: (&#x27;category&#x27;, &#x27;question&#x27;, &#x27;answer&#x27;, &#x27;published&#x27;, &#x27;list_ordering&#x27;)}),
+        )
+        list_display = (&#x27;question&#x27;, &#x27;category&#x27;, &#x27;list_ordering&#x27;)</pre>

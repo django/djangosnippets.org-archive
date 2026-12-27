@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1903</title>
+<pre>from django.forms.models import ModelMultipleChoiceField
+from django.forms.widgets import TextInput
+from django.forms.util import ValidationError
+from django.utils.encoding import force_unicode
+
+class ModelMultipleCommaField(ModelMultipleChoiceField):
+    widget = TextInput
+    
+    def clean(self,value):
+        if self.required and not value:
+            raise ValidationError(self.error_messages[&#x27;required&#x27;])
+        elif not self.required and not value:
+            return []
+        
+        value=value.split(&#x27;,&#x27;)
+        
+        if not isinstance(value, (list, tuple)):
+            raise ValidationError(self.error_messages[&#x27;list&#x27;])
+        
+        for pk in value:
+            try:
+                self.queryset.filter(pk=pk)
+            except ValueError:
+                raise ValidationError(self.error_messages[&#x27;invalid_pk_value&#x27;] % pk)
+        qs = self.queryset.filter(pk__in=value)
+        pks = set([force_unicode(o.pk) for o in qs])
+        
+        for val in value:
+            if force_unicode(val) not in pks:
+                raise ValidationError(self.error_messages[&#x27;invalid_choice&#x27;] % val)
+        return qs</pre>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 5</title>
+<pre>from django.utils.cache import patch_vary_headers
+from django.utils import translation
+from django.http import HttpResponseRedirect
+from django.conf.settings import DEBUG
+from django.utils.translation import gettext_lazy as _
+
+LANGUAGES = (
+	(&#x27;de&#x27;, _(&#x27;German&#x27;)),
+	(&#x27;en&#x27;, _(&#x27;English&#x27;)),
+	(&#x27;fr&#x27;, _(&#x27;French&#x27;)),
+	(&#x27;es&#x27;, _(&#x27;Spanish&#x27;)),
+	(&#x27;zh-cn&#x27;, _(&#x27;Simplified Chinese&#x27;)),
+	(&#x27;zh-tw&#x27;, _(&#x27;Traditional Chinese&#x27;)),
+	(&#x27;ko&#x27;, _(&#x27;Korean&#x27;)),
+)
+LANGUAGE_MAP = {
+	&#x27;zh-cn&#x27;: &#x27;cn&#x27;,
+	&#x27;zh-tw&#x27;: &#x27;tw&#x27;,
+}
+LANGUAGES_DICT = dict(LANGUAGES_SHORT)
+
+class LocaleMiddleware(object):
+	def validate_language(self, request, language):
+		# If DEBUG mode is enabled just set the language to en so we dont have to worry about redirects on our runserver
+		if DEBUG:
+			translation.activate(&#x27;en&#x27;)
+			return
+
+		host = request.META.get(&#x27;HTTP_HOST&#x27;).split(&#x27;.&#x27;)
+		
+		# If only the domain is requested redirect to www.&lt;domain&gt;
+		if len(host) == 2:
+			return HttpResponseRedirect(&#x27;http://www.%s&#x27; % request.META[&#x27;HTTP_HOST&#x27;])
+
+		host_path = host[0].split(&#x27;-&#x27;)
+		lang_code = len(host_path) &gt;= 2 and &#x27;-&#x27;.join(host_path[1:]) or None
+		# Validate the language selected
+		if not lang_code or len(lang_code) &gt; 2:
+			if lang_code in LANGUAGE_MAP:
+				lang_code = LANGUAGE_MAP[language]
+			elif lang_code not in LANGUAGES_DICT:
+				lang_code = &#x27;en&#x27;
+			return HttpResponseRedirect(&#x27;http://%s-%s.%s%s&#x27; % (host_path[0], lang_code, &#x27;.&#x27;.join(host[-2:]), request.path))
+
+		# If the language is CN or TW set it to the proper language. We could probably just reverse our LANGUAGE_MAP
+		# dictionary to do this automatically
+		if lang_code == &#x27;cn&#x27;:
+			real_lang_code = &#x27;zh-cn&#x27;
+		elif lang_code == &#x27;tw&#x27;:
+			real_lang_code = &#x27;zh-tw&#x27;
+		else:
+			real_lang_code = lang_code
+
+		# Store this in the session if it&#x27;s not already set
+		if translation.check_for_language(real_lang_code):
+			if hasattr(request, &#x27;session&#x27;) and request.session.get(&#x27;django_language&#x27;, None) != real_lang_code:
+				request.session[&#x27;django_language&#x27;] = real_lang_code
+		
+		request.LANGUAGE_CODE = lang_code
+		language = translation.get_language_from_request(request)
+		if not language:
+			language = &#x27;en&#x27;
+		translation.activate(language)
+		# If for some reason the language we activated doesn&#x27;t match our real language requested we redirect to the language activated
+		if language != real_lang_code:
+			return HttpResponseRedirect(&#x27;http://%s-%s.%s%s&#x27; % (host_path[0], language, &#x27;.&#x27;.join(host[-2:]), request.path))
+
+	def process_request(self, request):
+		language = translation.get_language_from_request(request)
+		return self.validate_language(request, language)
+
+	def process_response(self, request, response):
+		#patch_vary_headers(response, (&#x27;Accept-Language&#x27;,))
+		response[&#x27;Content-Language&#x27;] = translation.get_language()
+		translation.deactivate()
+		return response</pre>

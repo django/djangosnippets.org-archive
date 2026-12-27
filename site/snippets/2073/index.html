@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: ManyToManyField with maximum cardinality constraints</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>ManyToManyField with maximum cardinality constraints</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">ManyToManyField with maximum cardinality constraints</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/gsakkis/">gsakkis</a></dd>
+    <dt>Posted:</dt>
+    <dd>June 20, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.2</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/m2m-manytomanyfield/">m2m manytomanyfield</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2073/download.txt" download="2073.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2073/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>An extension of ManyToManyField for limiting the maximum number of relationships. See the docstring for more information and sample usage.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.db.models</span> <span class="kn">import</span> <span class="n">ManyToManyField</span><span class="p">,</span> <span class="n">Count</span><span class="p">,</span> <span class="n">signals</span>
+<span class="kn">from</span> <span class="nn">django.db.models.fields.related</span> <span class="kn">import</span> <span class="n">add_lazy_relation</span>
+
+<span class="k">class</span> <span class="nc">RelationCardinalityException</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="k">class</span> <span class="nc">MaxCardinalityManyToManyField</span><span class="p">(</span><span class="n">ManyToManyField</span><span class="p">):</span>
+    <span class="sd">&#39;&#39;&#39;A ManyToManyField that constrains the maximum number of relationships in</span>
+<span class="sd">    one or both directions.</span>
+
+<span class="sd">    An upper bound can be set for the forward relationships (``max_cardinality``)</span>
+<span class="sd">    and/or the reverse relationships (``reverse_max_cardinality``). If either is</span>
+<span class="sd">    left undefined (or None), it defaults to unbounded. Attempting to add one or</span>
+<span class="sd">    more relationships that would result in exceeding the bound(s) raises a</span>
+<span class="sd">    :class:`RelationCardinalityException`.</span>
+
+<span class="sd">    For symmetric relationships, ``max_cardinality`` and ``reverse_max_cardinality``</span>
+<span class="sd">    must be equal. As a shortcut, leaving one of the two undefined defaults to</span>
+<span class="sd">    the other, so just defining one of them is enough.</span>
+
+<span class="sd">    Example::</span>
+
+<span class="sd">        class Topping(models.Model):</span>
+<span class="sd">            name = models.CharField(max_length=128, unique=True)</span>
+
+<span class="sd">        class Pizza(models.Model):</span>
+<span class="sd">            name = models.CharField(max_length=128, unique=True)</span>
+<span class="sd">            toppings = MaxCardinalityManyToManyField(Topping,</span>
+<span class="sd">                                                     max_cardinality=2,</span>
+<span class="sd">                                                     reverse_max_cardinality=3)</span>
+
+<span class="sd">        &gt;&gt;&gt; mushrooms = Topping.objects.get_or_create(name=&#39;mushrooms&#39;)[0]</span>
+<span class="sd">        &gt;&gt;&gt; anchovies = Topping.objects.get_or_create(name=&#39;anchovies&#39;)[0]</span>
+<span class="sd">        &gt;&gt;&gt; mozzarella = Topping.objects.get_or_create(name=&#39;mozzarella&#39;)[0]</span>
+
+<span class="sd">        &gt;&gt;&gt; margherita = Pizza.objects.get_or_create(name=&#39;margherita&#39;)[0]</span>
+<span class="sd">        &gt;&gt;&gt; marinara = Pizza.objects.get_or_create(name=&#39;marinara&#39;)[0]</span>
+<span class="sd">        &gt;&gt;&gt; sicilian = Pizza.objects.get_or_create(name=&#39;sicilian&#39;)[0]</span>
+<span class="sd">        &gt;&gt;&gt; california = Pizza.objects.get_or_create(name=&#39;california&#39;)[0]</span>
+
+<span class="sd">        &gt;&gt;&gt; # try to exceed max_cardinality through &#39;toppings&#39;</span>
+<span class="sd">        &gt;&gt;&gt; margherita.toppings.add(mushrooms, anchovies)</span>
+<span class="sd">        &gt;&gt;&gt; margherita.toppings.add(mozzarella)</span>
+<span class="sd">        Traceback (most recent call last):</span>
+<span class="sd">        ...</span>
+<span class="sd">        RelationCardinalityException: No more pizza-topping relationships allowed for pizza.pk=1</span>
+<span class="sd">        &gt;&gt;&gt; margherita.toppings.clear()</span>
+
+<span class="sd">        &gt;&gt;&gt; # try to exceed max_cardinality through &#39;pizza_set&#39;</span>
+<span class="sd">        &gt;&gt;&gt; for topping in mushrooms, mozzarella:</span>
+<span class="sd">        &gt;&gt;&gt; ... topping.pizza_set = [marinara, sicilian]</span>
+<span class="sd">        &gt;&gt;&gt; anchovies.pizza_set.add(sicilian)</span>
+<span class="sd">        Traceback (most recent call last):</span>
+<span class="sd">        ...</span>
+<span class="sd">        RelationCardinalityException: No more pizza-topping relationships allowed for pizza.pk=3</span>
+<span class="sd">        &gt;&gt;&gt; for topping in mushrooms, mozzarella, anchovies:</span>
+<span class="sd">        &gt;&gt;&gt; ... topping.pizza_set.clear()</span>
+
+<span class="sd">        &gt;&gt;&gt; # try to exceed reverse_max_cardinality through &#39;pizza_set&#39;.</span>
+<span class="sd">        &gt;&gt;&gt; mushrooms.pizza_set.add(margherita, marinara, sicilian)</span>
+<span class="sd">        &gt;&gt;&gt; mushrooms.pizza_set.add(california)</span>
+<span class="sd">        Traceback (most recent call last):</span>
+<span class="sd">        ...</span>
+<span class="sd">        RelationCardinalityException: No more pizza-topping relationships allowed for topping.pk=1</span>
+<span class="sd">        &gt;&gt;&gt; mushrooms.pizza_set.clear()</span>
+
+<span class="sd">        &gt;&gt;&gt; # try to exceed reverse_max_cardinality through &#39;toppings&#39;</span>
+<span class="sd">        &gt;&gt;&gt; for pizza in margherita, marinara, sicilian:</span>
+<span class="sd">        ...     pizza.toppings = [mushrooms, mozzarella]</span>
+<span class="sd">        &gt;&gt;&gt; california.toppings.add(mushrooms)</span>
+<span class="sd">        RelationCardinalityException: No more pizza-topping relationships allowed for topping.pk=3</span>
+<span class="sd">    &#39;&#39;&#39;</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">to</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s">&#39;max_cardinality&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s">&#39;reverse_max_cardinality&#39;</span><span class="p">,</span> <span class="bp">None</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">(</span><span class="n">MaxCardinalityManyToManyField</span><span class="p">,</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__init__</span><span class="p">(</span><span class="n">to</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">symmetrical</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span>
+            <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span>
+            <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s">&#39;Symmetrical relationships must have equal &#39;</span>
+                                 <span class="s">&#39;forward and reverse max cardinality&#39;</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">contribute_to_class</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cls</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">(</span><span class="n">MaxCardinalityManyToManyField</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">contribute_to_class</span><span class="p">(</span><span class="n">cls</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span><span class="p">:</span>
+            <span class="n">through</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">through</span>
+            <span class="k">if</span> <span class="n">through</span><span class="p">:</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">through</span><span class="p">,</span> <span class="nb">basestring</span><span class="p">):</span>
+                    <span class="n">add_lazy_relation</span><span class="p">(</span><span class="n">cls</span><span class="p">,</span> <span class="bp">self</span><span class="p">,</span> <span class="n">through</span><span class="p">,</span>
+                        <span class="k">lambda</span> <span class="bp">self</span><span class="p">,</span> <span class="n">through</span><span class="p">,</span> <span class="n">cls</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">__connect_through_signals</span><span class="p">(</span><span class="n">through</span><span class="p">))</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">__connect_through_signals</span><span class="p">(</span><span class="n">through</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">__connect_through_signals</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">through</span><span class="p">):</span>
+
+        <span class="k">def</span> <span class="nf">validate_cardinalities</span><span class="p">(</span><span class="n">sender</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+            <span class="n">pk</span> <span class="o">=</span> <span class="n">instance</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">()</span>
+            <span class="c"># XXX: _base_manager or _default_manager ?</span>
+            <span class="n">exists</span> <span class="o">=</span> <span class="n">pk</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span> <span class="ow">and</span> <span class="n">instance</span><span class="o">.</span><span class="n">__class__</span><span class="o">.</span><span class="n">_base_manager</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="n">pk</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">exists</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_cardinality</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_column_name</span><span class="p">()),</span>
+                                           <span class="n">reverse</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_cardinality</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_reverse_name</span><span class="p">()),</span>
+                                           <span class="n">reverse</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+        <span class="n">signals</span><span class="o">.</span><span class="n">pre_save</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">validate_cardinalities</span><span class="p">,</span> <span class="n">sender</span><span class="o">=</span><span class="n">through</span><span class="p">,</span> <span class="n">weak</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+
+        <span class="k">def</span> <span class="nf">m2m_validate_cardinalities</span><span class="p">(</span><span class="n">sender</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="n">action</span><span class="p">,</span> <span class="n">reverse</span><span class="p">,</span> <span class="n">pk_set</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">action</span> <span class="o">!=</span> <span class="s">&#39;pre_add&#39;</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">pk_set</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="k">if</span> <span class="n">reverse</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_cardinality</span><span class="p">(</span><span class="o">*</span><span class="n">pk_set</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_cardinality</span><span class="p">(</span><span class="n">instance</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">(),</span>
+                                           <span class="n">reverse</span><span class="o">=</span><span class="bp">True</span><span class="p">,</span> <span class="n">num_added</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">pk_set</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_cardinality</span><span class="p">(</span><span class="n">instance</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">(),</span>
+                                           <span class="n">reverse</span><span class="o">=</span><span class="bp">False</span><span class="p">,</span> <span class="n">num_added</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">pk_set</span><span class="p">))</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_validate_cardinality</span><span class="p">(</span><span class="o">*</span><span class="n">pk_set</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+        <span class="n">signals</span><span class="o">.</span><span class="n">m2m_changed</span><span class="o">.</span><span class="n">connect</span><span class="p">(</span><span class="n">m2m_validate_cardinalities</span><span class="p">,</span> <span class="n">sender</span><span class="o">=</span><span class="n">through</span><span class="p">,</span> <span class="n">weak</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">_validate_cardinality</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">pks</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">kwargs</span><span class="p">[</span><span class="s">&#39;reverse&#39;</span><span class="p">]</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">symmetrical</span><span class="p">:</span>
+            <span class="n">field_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_field_name</span><span class="p">()</span>
+            <span class="n">threshold</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_cardinality</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">field_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">m2m_reverse_field_name</span><span class="p">()</span>
+            <span class="n">threshold</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">reverse_max_cardinality</span>
+        <span class="k">if</span> <span class="n">threshold</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">threshold</span> <span class="o">-=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;num_added&#39;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">pk</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_counts</span><span class="p">(</span><span class="n">field_name</span><span class="p">,</span> <span class="n">pks</span><span class="p">)</span><span class="o">.</span><span class="n">iteritems</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">count</span> <span class="o">&gt;</span> <span class="n">threshold</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">RelationCardinalityException</span><span class="p">(</span><span class="s">&#39;No more </span><span class="si">%s</span><span class="s"> allowed for </span><span class="si">%s</span><span class="s">.pk=</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span>
+                    <span class="nb">unicode</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">through</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">verbose_name_plural</span><span class="p">),</span> <span class="n">field_name</span><span class="p">,</span> <span class="n">pk</span><span class="p">))</span>
+
+    <span class="k">def</span> <span class="nf">_get_counts</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">field_name</span><span class="p">,</span> <span class="n">pks</span><span class="p">):</span>
+        <span class="n">pk2count</span> <span class="o">=</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">pks</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>  <span class="c"># ensure that all pks have a count</span>
+        <span class="n">pk2count</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">through</span><span class="o">.</span><span class="n">_default_manager</span><span class="o">.</span><span class="n">values_list</span><span class="p">(</span><span class="n">field_name</span><span class="p">)</span><span class="o">.</span>
+            <span class="nb">filter</span><span class="p">(</span><span class="o">**</span><span class="p">{</span><span class="n">field_name</span><span class="o">+</span><span class="s">&#39;__in&#39;</span><span class="p">:</span> <span class="n">pk2count</span><span class="p">})</span><span class="o">.</span><span class="n">annotate</span><span class="p">(</span><span class="n">Count</span><span class="p">(</span><span class="n">field_name</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="n">pk2count</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

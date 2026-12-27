@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 140</title>
+<pre>from django.db.models import get_model
+from django.template import Library, Node, TemplateSyntaxError
+from apps.tagging.models import Tag
+
+register = Library()
+
+class TagsCloudForModelNode(Node):
+    def __init__(self, model, varname, step):
+        self.varname, self.step = varname, step
+        self.model = get_model(*model.split(&#x27;.&#x27;))
+
+    def render(self, context):
+        context[self.varname] = Tag.objects.cloud_for_model(self.model,
+                                                            self.step)
+        return &#x27;&#x27;
+
+def do_tags_cloud_for_model(parser, token):
+    &quot;&quot;&quot;
+    Retrieves a tag cloud for the given model
+
+    Example usage::
+
+        {% tags_cloud_for_model app.Model as object_list %}
+        {% tags_cloud_for_model articles.Article as object_list step 6 %}
+    &quot;&quot;&quot;
+    step = 4
+    bits = token.contents.split()
+    if len(bits) &lt; 4:
+        raise TemplateSyntaxError(&#x27;%s tag requires three arguments&#x27; % bits[0])
+    if bits[2] != &#x27;as&#x27;:
+        raise TemplateSyntaxError(&quot;second argument to %s tag must be &#x27;as&#x27;&quot; % bits[0])
+    if len(bits) &gt; 4:
+        if bits[4] != &#x27;step&#x27;:
+            raise TemplateSyntaxError(&quot;optional fourth argument to %s tag must\
+                                       be &#x27;step&#x27;&quot; % bits[0])
+        try:
+            step = int(bits[5])
+        except IndexError:
+            raise TemplateSyntaxError(&quot;optional fifth argument after step is \
+                                       required&quot;)
+        except ValueError:
+            raise TemplateSyntaxError(&quot;optional fifth argument after step is \
+                                       not an integer&quot;)
+    return TagsCloudForModelNode(bits[1], bits[3], step)
+
+register.tag(&#x27;tags_cloud_for_model&#x27;, do_tags_cloud_for_model)</pre>

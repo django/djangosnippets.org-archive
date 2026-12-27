@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2520</title>
+<pre>import os, urllib, urllib2, mimetypes
+from urlparse import urlparse
+
+from django.forms.widgets import FileInput, CheckboxInput, TextInput
+
+from django.core.validators import URLValidator
+from django.core.exceptions import ValidationError
+
+from django.core.files import File
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.files.temp import NamedTemporaryFile
+
+from django.utils.html import escape, conditional_escape
+from django.utils.translation import ugettext, ugettext_lazy
+from django.utils.encoding import StrAndUnicode, force_unicode
+from django.utils.safestring import mark_safe
+
+FILE_INPUT_CONTRADICTION = object()
+
+class URLFileInput(FileInput):
+    initial_text = ugettext_lazy(&#x27;Currently&#x27;)
+    input_text = ugettext_lazy(&#x27;Change&#x27;)
+    clear_checkbox_label = ugettext_lazy(&#x27;Clear&#x27;)
+    url_text_label = ugettext_lazy(&#x27;From URL&#x27;)
+
+    template_with_initial = u&#x27;&lt;p class=&quot;file-upload&quot;&gt;%(initial_text)s: %(initial)s %(clear_template)s&lt;br /&gt;%(url_template)s&lt;br /&gt;%(input_text)s: %(input)s&lt;/p&gt;&#x27;
+    template_only_url = u&#x27;&lt;p class=&quot;file-upload&quot;&gt;%(url_template)s&lt;br /&gt;%(input_text)s: %(input)s&lt;/p&gt;&#x27;
+    
+    template_with_clear = u&#x27;&lt;span class=&quot;clearable-file-input&quot;&gt;%(clear)s &lt;label for=&quot;%(clear_checkbox_id)s&quot;&gt;%(clear_checkbox_label)s&lt;/label&gt;&lt;/span&gt;&#x27;
+    template_with_url = u&#x27;%(url_text_label)s: %(url)s&#x27;
+
+    def clear_checkbox_name(self, name):
+        &quot;&quot;&quot;
+        Given the name of the file input, return the name of the clear checkbox
+        input.
+        &quot;&quot;&quot;
+        return name + &#x27;-clear&#x27;
+
+    def clear_checkbox_id(self, name):
+        &quot;&quot;&quot;
+        Given the name of the clear checkbox input, return the HTML id for it.
+        &quot;&quot;&quot;
+        return name + &#x27;_id&#x27;
+
+    def url_text_name(self, name):
+        &quot;&quot;&quot;
+        Given the name of the file input, return the name of the url text
+        input.
+        &quot;&quot;&quot;
+        return name + &#x27;-url-clear&#x27;
+
+    def url_text_id(self, name):
+        &quot;&quot;&quot;
+        Given the name of the url text input, return the HTML id for it.
+        &quot;&quot;&quot;
+        return name + &#x27;_url_id&#x27;
+
+    def render(self, name, value, attrs=None):
+        substitutions = {
+            &#x27;initial_text&#x27;: self.initial_text,
+            &#x27;input_text&#x27;: self.input_text,
+            &#x27;clear_template&#x27;: &#x27;&#x27;,
+            &#x27;clear_checkbox_label&#x27;: self.clear_checkbox_label,
+            &#x27;url_text_label&#x27;: self.url_text_label,
+        }
+        
+        template = self.template_only_url
+        substitutions[&#x27;input&#x27;] = super(URLFileInput, self).render(name, value, attrs)
+
+        if value and hasattr(value, &quot;url&quot;):
+            template = self.template_with_initial
+            substitutions[&#x27;initial&#x27;] = (u&#x27;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&#x27;
+                                        % (escape(value.url),
+                                           escape(force_unicode(value))))
+            if not self.is_required:
+                checkbox_name = self.clear_checkbox_name(name)
+                checkbox_id = self.clear_checkbox_id(checkbox_name)
+                substitutions[&#x27;clear_checkbox_name&#x27;] = conditional_escape(checkbox_name)
+                substitutions[&#x27;clear_checkbox_id&#x27;] = conditional_escape(checkbox_id)
+                substitutions[&#x27;clear&#x27;] = CheckboxInput().render(checkbox_name, False, attrs={&#x27;id&#x27;: checkbox_id})
+                substitutions[&#x27;clear_template&#x27;] = self.template_with_clear % substitutions
+        
+        text_name = self.url_text_name(name)
+        text_id = self.url_text_id(text_name)
+        substitutions[&#x27;url_text_name&#x27;] = conditional_escape(text_name)
+        substitutions[&#x27;url_text_id&#x27;] = conditional_escape(text_id)
+        substitutions[&#x27;url&#x27;] = TextInput().render(text_name, &quot;&quot;, attrs={&#x27;id&#x27;: text_id, &quot;style&quot;:&quot;width:400px&quot;})
+        substitutions[&#x27;url_template&#x27;] = self.template_with_url % substitutions
+
+        return mark_safe(template % substitutions)
+
+    def value_from_datadict(self, data, files, name):
+        upload = super(URLFileInput, self).value_from_datadict(data, files, name)
+        if not self.is_required and CheckboxInput().value_from_datadict(
+            data, files, self.clear_checkbox_name(name)):
+            if upload:
+                # If the user contradicts themselves (uploads a new file AND
+                # checks the &quot;clear&quot; checkbox), we return a unique marker
+                # object that FileField will turn into a ValidationError.
+                return FILE_INPUT_CONTRADICTION
+            # False signals to clear any existing value, as opposed to just None
+            return False
+        
+        url = TextInput().value_from_datadict(data, files, 
+                self.url_text_name(name))
+        if url:
+            validate = URLValidator(verify_exists=False)
+            try:
+                validate(url)
+            except ValidationError, e:
+                url = None
+            
+            parsed_url = urlparse(url)
+            name = os.path.basename(parsed_url[2])
+            ext = os.path.splitext(parsed_url[2])[1]
+            
+            if url and ext in [&quot;.png&quot;, &quot;.gif&quot;, &quot;.jpg&quot;]:
+                opener = urllib2.build_opener()
+                opener.addheaders = [(&#x27;User-agent&#x27;, &#x27;Mozilla/5.0&#x27;)]
+                ze_file = opener.open(url).read()
+                upload = SimpleUploadedFile(name=name, content=ze_file, content_type=mimetypes.guess_type(name))
+        
+        return upload</pre>

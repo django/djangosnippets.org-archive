@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2571</title>
+<pre>def haystack_monkey_load(sqs):
+    &quot;&quot;&quot;
+    it loads all Items for given SearchQuerySet and attaches them as &quot;object&quot; in each SearchResult
+    &quot;&quot;&quot;
+    model_dict = {&#x27;app.item&#x27;: Item, &#x27;another_app.comment&#x27;: Comment}
+    for model_key, model in model_dict.items():
+        items_id = [sr.pk for sr in sqs if sr.app_label+&quot;.&quot;+sr.model_name == model_key]
+        items = model.objects.filter(id__in=items_id).select_related()
+        for item in items:
+            for sr in sqs:
+                if item.id == sr.pk and sr.app_label+&quot;.&quot;+sr.model_name == model_key:
+                    sr.object = item
+    return sqs
+
+
+class SpecialSearchView(SearchView):
+    def build_page(self):
+        &quot;&quot;&quot; for example special SearchView that uses haystack_monkey_load for pagination &quot;&quot;&quot;
+        paginator = paginator(self.results, self.results_per_page)
+        try:
+            page = paginator.page(self.request.GET.get(&#x27;page&#x27;, 1))
+            page.object_list = haystack_monkey_load(page.object_list)
+        except InvalidPage:
+            raise Http404
+        return (paginator, page)
+</pre>

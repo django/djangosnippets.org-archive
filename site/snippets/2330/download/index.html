@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2330</title>
+<pre># -*- coding: utf-8 -*-
+import urllib2
+from xml.dom import minidom
+from django.core.management.base import NoArgsCommand
+ 
+class Command(NoArgsCommand):
+    &quot;&quot;&quot;
+        &lt;clients type=&quot;array&quot;&gt;
+            &lt;client&gt;
+                &lt;adres-www&gt;www.example.com&lt;/adres-www&gt;
+                &lt;email&gt;address@example.com&lt;/email&gt;
+                &lt;id type=&quot;integer&quot;&gt;666&lt;/id&gt;
+                &lt;info&gt;Services&lt;/info&gt;
+                &lt;kod-pocztowy&gt;33-350&lt;/kod-pocztowy&gt;
+                &lt;miejscowosc&gt;Kraków&lt;/miejscowosc&gt;
+                &lt;nazwa-firmy&gt;Some company&lt;/nazwa-firmy&gt;
+                &lt;nip&gt;123 456 78 90&lt;/nip&gt;
+                &lt;numer-telefonu&gt;666 667 668&lt;/numer-telefonu&gt;
+                &lt;ulica&gt;ul. test&lt;/ulica&gt;
+            &lt;/client&gt;
+        &lt;/clients&gt;
+    &quot;&quot;&quot;
+    help = &#x27;Connect to Infakt API&#x27;
+
+    def handle_noargs(self, **options):
+
+        api_key = &quot;API_KEY_FROM_INFAKT&quot;
+        uri = &#x27;http://www.infakt.pl&#x27;
+        username = &#x27;YOUR_USERNAME&#x27;
+        password = &#x27;YOUR_PASSWORD&#x27; + api_key
+
+        try:
+            auth_handler = urllib2.HTTPBasicAuthHandler()
+            auth_handler.add_password(realm=&#x27;Application&#x27;,
+                                      uri=uri,
+                                      user=username,
+                                      passwd=password)
+            opener = urllib2.build_opener(auth_handler)
+            urllib2.install_opener(opener)
+
+            # get clients from infakt
+            response = urllib2.urlopen(uri+&quot;/api/clients.xml&quot;)
+            xmlString = response.read()
+            xml = minidom.parseString(xmlString)
+            cnt = 0
+            for client in xml.getElementsByTagName(&#x27;client&#x27;):
+                cnt += 1
+                def _get(n):
+                    try:
+                        return client.getElementsByTagName(n)[0].firstChild.data
+                    except AttributeError, e:
+                        return None
+
+                infakt_id = _get(&#x27;id&#x27;)
+                legal_name = _get(&#x27;nazwa-firmy&#x27;)
+                nip = _get(&#x27;nip&#x27;)
+                notes = _get(&#x27;info&#x27;) or &quot; &quot; + &quot;(Infakt id: %s)&quot; % infakt_id
+                website = _get(&#x27;adres-www&#x27;)
+                email = _get(&#x27;email&#x27;)
+                phone = _get(&#x27;numer-telefonu&#x27;)        
+                zip_code = _get(&#x27;kod-pocztowy&#x27;)
+                city = _get(&#x27;miejscowosc&#x27;)                
+                street = _get(&#x27;ulica&#x27;)
+
+                # 
+                # Import Company or other model from your models and sync them
+                #
+                try:
+                    company = Company.objects.get(infakt_id=infakt_id)
+                except Company.DoesNotExist:
+                    company = Company()
+
+                company.legal_name=legal_name
+                company.nip=nip
+                company.notes=notes
+                company.infakt_id=infakt_id
+                company.save()
+                
+                print company
+
+        except Exception, e:
+            print &#x27;Nie mozna uzyskac listy klientow z API Infakt! (%s)&#x27; % e</pre>

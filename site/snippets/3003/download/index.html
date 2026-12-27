@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3003</title>
+<pre>import base64
+from time import mktime
+from datetime import datetime, date
+
+from django.db.models import Q
+from django.core.serializers.base import SerializationError
+
+import simplejson as json
+
+
+dt2ts = lambda obj: mktime(obj.timetuple()) if isinstance(obj, date) else obj
+
+
+class QSerializer(object):
+    &quot;&quot;&quot;
+    A Q object serializer base class. Pass base64=True when initalizing
+    to base64 encode/decode the returned/passed string.
+
+    By default the class provides loads/dumps methods that wrap around
+    json serialization, but they may be easily overwritten to serialize
+    into other formats (i.e xml, yaml, etc...)
+    &quot;&quot;&quot;
+    b64_enabled = False
+
+    def __init__(self, base64=False):
+        if base64:
+            self.b64_enabled = True
+
+    def prepare_value(self, qtuple):
+        if qtuple[0].endswith(&quot;__range&quot;) and len(qtuple[1]) == 2:
+            qtuple[1] = (datetime.fromtimestamp(qtuple[1][0]),
+                         datetime.fromtimestamp(qtuple[1][1]))
+        return qtuple
+
+    def serialize(self, q):
+        &quot;&quot;&quot;
+        Serialize a Q object.
+        &quot;&quot;&quot;
+        children = []
+        for child in q.children:
+            if isinstance(child, Q):
+                children.append(self.serialize(child))
+            else:
+                children.append(child)
+        serialized = q.__dict__
+        serialized[&#x27;children&#x27;] = children
+        return serialized
+
+    def deserialize(self, d):
+        &quot;&quot;&quot;
+        Serialize a Q object.
+        &quot;&quot;&quot;
+        children = []
+        for child in d.pop(&#x27;children&#x27;):
+            if isinstance(child, dict):
+                children.append(self.deserialize(child))
+            else:
+                children.append(self.prepare_value(child))
+        query = Q()
+        query.children = children
+        query.connector = d[&#x27;connector&#x27;]
+        query.negated = d[&#x27;negated&#x27;]
+        query.subtree_parents = d[&#x27;subtree_parents&#x27;]
+        return query
+
+    def dumps(self, obj):
+        if not isinstance(obj, Q):
+            raise SerializationError
+        string = json.dumps(self.serialize(obj), default=dt2ts)
+        if self.b64_enabled:
+            return base64.b64encode(string)
+        return string
+
+    def loads(self, string):
+        if self.b64_enabled:
+            d = json.loads(base64.b64decode(string))
+        else:
+            d = json.loads(string)
+        return self.deserialize(d)
+</pre>

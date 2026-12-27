@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 811</title>
+<pre>&quot;&quot;&quot;
+In the Django template system.  There is a small caveat that you need to 
+recognize when developing your own template tags.
+
+When Django parses the Node tree it creates a template.Node instance for 
+each template tag in the template.  The node tree is just like our beloved 
+HTML DOM.  
+
+So for instance take the following::
+
+    &lt;ul&gt;
+      &lt;li&gt;1&lt;/li&gt;
+      &lt;li&gt;2&lt;/li&gt;
+      &lt;li&gt;3&lt;/li&gt;
+      &lt;li&gt;4&lt;/li&gt;
+      &lt;li&gt;5&lt;/li&gt;    
+    &lt;/ul&gt;
+
+That turns into something like this::
+
+    &lt;ul:Element&gt;
+      &lt;li:HTMLElement&gt;
+      &lt;li:HTMLElement&gt;
+      &lt;li:HTMLElement&gt;
+      &lt;li:HTMLElement&gt;
+      &lt;li:HTMLElement&gt;
+
+The indention shows that the li&#x27;s are child nodes of the ul tag. Each li in a 
+different instance of an HTMLElement, each with their own state.
+
+So for a Django Template take the following::
+
+    {% block content %}
+      {% firstof var1 var2 var3 %}
+      {% firstof var1 var2 var3 %}
+      {% firstof var1 var2 var3 %}
+      {% firstof var1 var2 var3 %}  
+    {% endblock %}
+
+The node tree would look like this::
+
+    &lt;BlockNode&gt;
+      &lt;FirstOfNode&gt;
+      &lt;FirstOfNode&gt;
+      &lt;FirstOfNode&gt;
+      &lt;FirstOfNode&gt;  
+
+So we have a block node with four FirstOfNode instances
+
+In python this would translate roughly to::
+
+    f1 = FirstOfNode(...)
+    f2 = FirstOfNode(...)
+    f3 = FirstOfNode(...)
+    f4 = FirstOfNode(...)
+    
+    f1.render()
+    f2.render()
+    f3.render()
+    f4.render()
+
+Everything looks fine here.  Render is called once per node instance.
+
+Now, check this out::
+
+    {% block content %} 
+      {% for i in value_list %} 
+        {% repr obj %} 
+      {% endfor %} 
+    {% endblock %}
+
+The node tree that django builds would look something like this::
+
+    &lt;BlockNode&gt; 
+      &lt;ForNode&gt; 
+        &lt;ReprNode&gt;
+
+Now each node in that tree is it&#x27;s own object instance with it&#x27;s own
+state.  This can be an issue if you don&#x27;t realize one thing, each node
+is persistent while the template is rendering.
+
+Let me write out how the template rendering of the a loop would look
+in python with the ReprNode::
+
+    repr_node = ReprNode(&quot;obj&quot;)
+    
+    for i in range(10): 
+        repr_node.render(context)
+
+Can you tell what the problem?  We&#x27;re calling the render method
+on the same instance of the Node.
+
+Let&#x27;s peek under the covers and look at ReprNode&#x27;s definition::
+  
+    class ReprNode(template.Node): 
+        def __init__(self, obj) 
+            self.obj = obj
+    
+        def render(self, context): 
+            self.obj = template.resolve_variable(self.obj, context)
+            return str(self.obj)
+    
+        def do_repr(parser, token): 
+            tag_name, obj = token.split_contents()
+            return ReprNode(obj)
+
+
+Now look at what&#x27;s going on.  self.obj is assumed to be the name of the 
+variable in the context.  That&#x27;s fine when render is called once.  When render
+called a second time, self.obj is now the actual value of obj from the context.
+What happens when you try to resolve that?  You get a VariableDoesNotExist 
+error, uh oh!
+
+I made the assumption that render() is only called once.  You don&#x27;t realize 
+that inside a for tag, the render method is called repeatedly.  This can cause
+tons of issues.  If it wasn&#x27;t a huge design change, Template Nodes should 
+probably be Static classes.
+
+I don&#x27;t know if this is technically a bug in the Django templating system, 
+bad design, bad documentation, or just simply poor assumptions on my part, but
+I came across this issue today and it took stepping through PDB to find the 
+problem with my custom template tag (the ReprNode was completely made up for 
+the example)
+
+Example code &lt;http://www.djangosnippets.org/snippets/811/&gt;
+&quot;&quot;&quot;
+from django import template
+register = template.Library()
+
+class ReprNode(template.Node):
+    def __init__(self, obj):
+        self.obj = obj
+
+    def render(self, context):
+        self.obj = template.resolve_variable(self.obj, context)
+        return str(self.obj)
+
+@register.tag
+def repr(parser, token):
+    # Get the tag_name and the variable name of the start variable
+    tag_name, start_exp = token.split_contents()
+
+    return ReprNode(start_exp)
+
+
+# This allows me to do everything in one file
+template.add_to_builtins(__name__)
+
+
+def test_reprtag():
+    t = template.Template(&quot;&quot;&quot;
+  {% for i in counter %}
+  mystr: {% repr mystr %}
+  {% endfor %}
+&quot;&quot;&quot;)
+
+    print t.render(template.Context({&quot;mystr&quot;: &quot;foo&quot;,
+                                     &quot;counter&quot;: range(10)}))
+
+if __name__ == &#x27;__main__&#x27;:
+    test_reprtag()</pre>

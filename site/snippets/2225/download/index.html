@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2225</title>
+<pre>from django.core.management.base import BaseCommand, CommandError
+from optparse import make_option
+from django.db.models.loading import get_models, get_apps, get_app
+from django.core.exceptions import ImproperlyConfigured
+import os
+
+class Command(BaseCommand):
+  option_list = BaseCommand.option_list + (
+    make_option(&#x27;--all-applications&#x27;, &#x27;-a&#x27;, action=&#x27;store_true&#x27;, dest=&#x27;all_applications&#x27;,
+      help=&#x27;Automaticly include all applications from INSTALLED_APPS&#x27;),
+    make_option(&#x27;--output&#x27;, &#x27;-o&#x27;, action=&#x27;store&#x27;, dest=&#x27;outputfile&#x27;,
+      help=&#x27;Render output file. Type of output dependend on file extensions. Use png,jpg or pdf to render graph to image to.&#x27;),
+    make_option(&#x27;--scale&#x27;, &#x27;-s&#x27;, action=&#x27;store&#x27;, dest=&#x27;scale&#x27;,
+      help=&#x27;Set a scale percentage. Applies only for -o&#x27;),
+    make_option(&#x27;--scruffy&#x27;,&#x27;&#x27;, action=&#x27;store_true&#x27;, dest=&#x27;scruffy&#x27;,
+      help=&#x27;Make a scuffy diagram&#x27;)
+  )
+  args = &#x27;[appname appname]&#x27;
+  help = &#x27;Generating model class diagram for yuml.me&#x27;
+  label = &#x27;application name&#x27;
+  
+  yuml = &#x27;&#x27;
+  YUMLME_URL=&quot;http://yuml.me/diagram/&quot;
+    
+  def handle(self, *args, **options):
+    if len(args) &lt; 1 and not options[&#x27;all_applications&#x27;]:
+      raise CommandError(&quot;need one or more arguments for appname&quot;)
+    self.generate_yuml(args, **options)
+    if options[&#x27;outputfile&#x27;]:
+      self.render_to(**options)
+    else:
+      self.print_output()
+  
+  def render_to(self, **options):
+    import urllib2,urllib
+    filename = options[&#x27;outputfile&#x27;]
+    extension = os.path.splitext(filename)[1]
+    url_yuml = urllib.quote(self.yuml.strip().replace(&quot;\n&quot;,&quot;, &quot;))
+
+    if options[&#x27;scale&#x27;]:
+      self.YUMLME_URL = self.YUMLME_URL + &quot;scale:%s&quot; % options[&#x27;scale&#x27;]
+    if options[&#x27;scruffy&#x27;]:
+      if self.YUMLME_URL[-1]!=&quot;/&quot;:
+        self.YUMLME_URL += &quot;;&quot;
+      self.YUMLME_URL = self.YUMLME_URL + &quot;scruffy&quot;
+    
+    try:
+      if self.YUMLME_URL[-1]==&quot;/&quot;:
+        self.YUMLME_URL = self.YUMLME_URL[:-1]
+      r = urllib2.urlopen(&quot;%s/class/%s%s&quot; % (self.YUMLME_URL, url_yuml, extension))
+    except urllib2.HTTPError, e:
+      raise CommandError(&quot;Error occured while generating %s, %s&quot; % (extension,e))
+    
+    resp = r.read()
+    f = open(options[&#x27;outputfile&#x27;],&#x27;w+&#x27;)
+    f.write(resp)
+    f.close()
+  
+  def print_output(self):
+    print self.yuml.encode(&#x27;utf-8&#x27;)
+  
+  def generate_yuml(self,app_labels,**options):
+    imported_objects = {}        
+
+    if not options[&#x27;all_applications&#x27;]:
+      for application in app_labels:
+        try:
+          app_mod = get_app(application)
+          app_models = get_models(app_mod)
+          if not app_models:
+            continue
+          model_labels = &quot;, &quot;.join([model.__name__ for model in app_models])
+          for model in app_models:
+            try:
+              imported_objects[model.__name__] = getattr(__import__(app_mod.__name__, {}, {}, model.__name__), model.__name__)
+            except AttributeError, e:
+              continue
+        except ImproperlyConfigured, e:
+          raise CommandError(&quot;Specified application not found: %s&quot; % e)
+    else:
+      for app_mod in get_apps():
+        app_models = get_models(app_mod)
+        if not app_models:
+          continue
+        model_labels = &quot;, &quot;.join([model.__name__ for model in app_models])
+        for model in app_models:
+          try:
+            imported_objects[model.__name__] = getattr(__import__(app_mod.__name__, {}, {}, model.__name__), model.__name__)
+          except AttributeError, e:
+            continue
+    
+    for model_name in imported_objects:
+      model = imported_objects[model_name]
+      self.yuml += &quot;[%s|&quot; % (model._meta.module_name)
+      relations = {}
+      for field in model._meta.fields:
+        if field.__class__.__name__==&#x27;ForeignKey&#x27;:
+          relations[field.attname] = field.related.parent_model._meta.module_name
+        self.yuml += &quot;%s (%s);&quot; % (field.attname, field.__class__.__name__)
+      self.yuml += &quot;]\n&quot; 
+      if len(relations)&gt;0:
+        for column in relations:
+          self.yuml += &quot;[%s]-%s&gt;[%s]\n&quot;% (model._meta.module_name,column,relations[column])</pre>

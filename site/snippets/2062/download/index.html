@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2062</title>
+<pre>from django.core.urlresolvers import reverse
+from django.conf import settings
+from django.http import HttpResponseNotFound
+from couponcn.middleware.threadinglocal import tl
+import django
+
+def _reverse(*args, **kwargs):
+    url = reverse(*args, **kwargs)
+    subdomain, path = url.split(&#x27;:&#x27;, 1)
+    protocol = tl.request.is_secure() and &#x27;https://&#x27; or &#x27;http://&#x27;
+    return &#x27;%s%s%s/%s&#x27; % (protocol, subdomain[1:], settings.BASE_DOMAIN, path)
+django.core.urlresolvers.reverse = _reverse
+
+class SubdomainMiddleware(object):
+    def process_request(self, request):
+        subdomain = request.get_host().split(settings.BASE_DOMAIN, 1)
+        if len(subdomain)  &lt; 2 or subdomain[0] == &#x27;&#x27;:
+            return HttpResponseNotFound()
+        request.path_info = &#x27;/%s:%s&#x27; % (subdomain[0], request.path_info)
+
+
+from threading import local
+tl = local()
+class ThreadingLocalMiddleware(object):
+    def process_request(self, request):
+        tl.request = request
+        </pre>

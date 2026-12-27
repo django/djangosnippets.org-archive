@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1290</title>
+<pre>forms.py
+========
+    from django.forms.formsets import BaseFormSet, formset_factory, ValidationError
+
+
+    class BaseDynamicFormSet(BaseFormSet):
+        def __init__(self, data=None, *args, **kwargs):
+            self.extra=0
+            super(BaseDynamicFormSet, self).__init__(*args, **kwargs)
+
+            if data:
+                # code based on django.forms.formsets.py
+                # BaseFormSet __init__
+                self.data = data
+                self.is_bound = True
+                self.management_form.data = data
+                self.management_form.is_bound = True
+                if self.management_form.is_valid():
+                    self._total_form_count = \
+                        self.management_form.cleaned_data[&#x27;TOTAL_FORMS&#x27;]
+                    self._initial_form_count = \
+                        self.management_form.cleaned_data[&#x27;INITIAL_FORMS&#x27;]
+                else:
+                    raise ValidationError(
+                        &#x27;ManagementForm data is missing or has been tampered with&#x27;)
+
+        def _defered_init(self):
+            self.management_form.initial[&#x27;TOTAL_FORMS&#x27;] = len(self.forms)
+
+
+    class BaseQuizDynamicFormSet(BaseDynamicFormSet):
+        def __init__(self, quiz, *args, **kwargs):
+            super(BaseQuizDynamicFormSet, self).__init__(*args, **kwargs)
+            self.add_forms(quiz)
+            super(BaseQuizDynamicFormSet, self)._defered_init()
+
+        def add_forms(self, quiz_id):
+            # Malcolm&#x27;s create_quiz_forms logic now goes here
+            questions = Question.objects.filter(quiz__pk=quiz_id).order_by(&#x27;id&#x27;)
+            for pos, question in enumerate(questions):
+                prefix = &#x27;%s-%s&#x27; % (self.prefix, pos)
+                form = QuestionForm(question, self.data, prefix=prefix)
+                self.forms.append(form)
+            if not self.forms:
+                raise Http404(&#x27;Invalid quiz id.&#x27;)
+
+
+    QuizFormSet = formset_factory(
+        QuizForm, formset=BaseQuizDynamicFormSet)
+
+
+views.py
+========
+
+    def quiz_form(request, quiz_id):
+        if request.method == &#x27;POST&#x27;:
+            formset = QuizFormSet(quiz_id, data=request.POST)
+            answers = []
+            if formset.is_valid():
+                for form in formset.forms:
+                    answers.append(str(int(form.is_correct())))
+                return HttpResponseRedirect(&#x27;%s?a=%s&#x27;
+                        % (reverse(&#x27;result-display&#x27;,args=[quiz_id]), &#x27;&#x27;.join(answers)))
+        else:
+            formset = QuizFormSet(quiz_id)
+
+        return render_to_response(&#x27;quiz.html&#x27;, locals())
+
+
+template
+========
+
+Just change this:
+    {% for form in forms %}
+to this:
+    {% for form in formset.forms %}</pre>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1847</title>
+<pre># coding:utf-8
+&#x27;&#x27;&#x27;
+Created on 2009-12-30
+
+@author: Jason Green
+@author-email: guileen@gmail.com
+
+
+in settings.py:
+JINJA_EXTS=(&#x27;jinja2.ext.i18n&#x27;,&#x27;youproject.app.extensions.csrf_token&#x27;,)
+
+use in jinja2 template just like django template:
+&lt;form ...&gt;{% csrf_token %}...&lt;/form&gt;
+&#x27;&#x27;&#x27;
+from jinja2 import nodes
+from jinja2.ext import Extension
+from django.utils.safestring import mark_safe
+import traceback
+
+
+class CsrfExtension(Extension):
+    # a set of names that trigger the extension.
+    tags = set([&#x27;csrf_token&#x27;])
+
+    def __init__(self, environment):
+        self.environment = environment
+
+    def parse(self, parser):
+        try:
+            token = parser.stream.next()
+            return nodes.Output([self.call_method(&#x27;_render&#x27;, [nodes.Name(&#x27;csrf_token&#x27;,&#x27;load&#x27;)])]).set_lineno(token.lineno)
+
+        except:
+            traceback.print_exc()
+
+    def _render(self, csrf_token):
+        &quot;&quot;&quot;Helper callback.&quot;&quot;&quot;
+        if csrf_token:
+            if csrf_token == &#x27;NOTPROVIDED&#x27;:
+                return mark_safe(u&quot;&quot;)
+            else:
+                return mark_safe(u&quot;&lt;div style=&#x27;display:none&#x27;&gt;&lt;input type=&#x27;hidden&#x27; name=&#x27;csrfmiddlewaretoken&#x27; value=&#x27;%s&#x27; /&gt;&lt;/div&gt;&quot; % (csrf_token))
+        else:
+            # It&#x27;s very probable that the token is missing because of
+            # misconfiguration, so we raise a warning
+            from django.conf import settings
+            if settings.DEBUG:
+                import warnings
+                warnings.warn(&quot;A {% csrf_token %} was used in a template, but the context did not provide the value.  This is usually caused by not using RequestContext.&quot;)
+            return u&#x27;&#x27;
+
+csrf_token=CsrfExtension</pre>

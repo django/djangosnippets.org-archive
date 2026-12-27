@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2057</title>
+<pre># models.py
+
+class MyModel(models.Model):
+    position = models.IntegerField()    # The position field
+    ...
+
+    def save(self, *args, **kwargs):
+        model = self.__class__
+        
+        if self.position is None:
+            # Append
+            try:
+                last = model.objects.order_by(&#x27;-position&#x27;)[0]
+                self.position = last.position + 1
+            except IndexError:
+                # First row
+                self.position = 0
+        
+        return super(MyModel, self).save(*args, **kwargs)
+    
+    class Meta:
+        ordering = (&#x27;position&#x27;,)
+
+
+# admin.py
+
+class MyModelAdmin(admin.ModelAdmin):
+
+    class Media:
+        js = (
+            &#x27;js/jquery.min.js&#x27;,
+            &#x27;js/jquery-ui.min.js&#x27;,
+            &#x27;js/admin-list-reorder.js&#x27;,
+        )
+    
+    list_editable = [&#x27;position&#x27;]  # &#x27;position&#x27; is the name of the model field which holds the position of an element
+
+admin.site.register(MyModel, MyModelAdmin)
+
+
+# admin-list-reorder.js
+
+$(document).ready(function() {
+    // Set this to the name of the column holding the position
+    pos_field = &#x27;position&#x27;;
+    
+    // Determine the column number of the position field
+    pos_col = null;
+    
+    cols = $(&#x27;#result_list tbody tr:first&#x27;).children()
+    
+    for (i = 0; i &lt; cols.length; i++) {
+        inputs = $(cols[i]).find(&#x27;input[name*=&#x27; + pos_field + &#x27;]&#x27;)
+        
+        if (inputs.length &gt; 0) {
+            // Found!
+            pos_col = i;
+            break;
+        }
+    }
+    
+    if (pos_col == null) {
+        return;
+    }
+    
+    // Some visual enhancements
+    header = $(&#x27;#result_list thead tr&#x27;).children()[pos_col]
+    $(header).css(&#x27;width&#x27;, &#x27;1em&#x27;)
+    $(header).children(&#x27;a&#x27;).text(&#x27;#&#x27;)
+    
+    // Hide position field
+    $(&#x27;#result_list tbody tr&#x27;).each(function(index) {
+        pos_td = $(this).children()[pos_col]
+        input = $(pos_td).children(&#x27;input&#x27;).first()
+        //input.attr(&#x27;type&#x27;, &#x27;hidden&#x27;)
+        input.hide()
+        
+        label = $(&#x27;&lt;strong&gt;&#x27; + input.attr(&#x27;value&#x27;) + &#x27;&lt;/strong&gt;&#x27;)
+        $(pos_td).append(label)
+    });
+    
+    // Determine sorted column and order
+    sorted = $(&#x27;#result_list thead th.sorted&#x27;)
+    sorted_col = $(&#x27;#result_list thead th&#x27;).index(sorted)
+    sort_order = sorted.hasClass(&#x27;descending&#x27;) ? &#x27;desc&#x27; : &#x27;asc&#x27;;
+    
+    if (sorted_col != pos_col) {
+        // Sorted column is not position column, bail out
+        console.info(&quot;Sorted column is not %s, bailing out&quot;, pos_field);
+        return;
+    }
+    
+    $(&#x27;#result_list tbody tr&#x27;).css(&#x27;cursor&#x27;, &#x27;move&#x27;)
+    
+    // Make tbody &gt; tr sortable
+    $(&#x27;#result_list tbody&#x27;).sortable({
+        axis: &#x27;y&#x27;,
+        items: &#x27;tr&#x27;,
+        cursor: &#x27;move&#x27;,
+        update: function(event, ui) {
+            item = ui.item
+            items = $(this).find(&#x27;tr&#x27;).get()
+            
+            if (sort_order == &#x27;desc&#x27;) {
+                // Reverse order
+                items.reverse()
+            }
+            
+            $(items).each(function(index) {
+                pos_td = $(this).children()[pos_col]
+                input = $(pos_td).children(&#x27;input&#x27;).first()
+                label = $(pos_td).children(&#x27;strong&#x27;).first()
+                
+                input.attr(&#x27;value&#x27;, index)
+                label.text(index)
+            });
+            
+            // Update row classes
+            $(this).find(&#x27;tr&#x27;).removeClass(&#x27;row1&#x27;).removeClass(&#x27;row2&#x27;)
+            $(this).find(&#x27;tr:even&#x27;).addClass(&#x27;row1&#x27;)
+            $(this).find(&#x27;tr:odd&#x27;).addClass(&#x27;row2&#x27;)
+        }
+    });
+});
+</pre>

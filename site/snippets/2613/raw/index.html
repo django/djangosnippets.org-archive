@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2613</title>
+<pre>&quot;&quot;&quot;
+
+Author: Harmanas S. C.
+
+Description:
+
+    Was inspired by: http://djangosnippets.org/snippets/1939/
+    I rewrote it from scratch because it wasn&#x27;t working on my
+    install.
+
+Installation Instructions:
+    1) Specify app ordering in settings.py
+    2) Place the custom templatetag in one of your installed
+    apps templatetag folders.
+    3) Add the template code to your &#x27;admin/index.html&#x27;
+    template.
+
+&quot;&quot;&quot;
+
+&quot;&quot;&quot;
+1) In settings.py
+&quot;&quot;&quot;
+...
+...
+ADMIN_REORDER = (
+        (&quot;Auth&quot;, (&quot;Users&quot;, &quot;Groups&quot;)), 
+        (&quot;Dashboard&quot;, (&quot;Dashboards&quot;, &quot;Querys&quot;, &quot;Query templates&quot;, &quot;Charts&quot;)),
+        (&quot;Sites&quot;, (&quot;Sites&quot;))
+)
+...
+...
+
+
+&quot;&quot;&quot;
+2) In /templatetags/custom_tags.py
+&quot;&quot;&quot;
+
+from django.template.base import Node, NodeList, Template, Context, Variable
+from django.template.base import get_library, Library, InvalidTemplateLibrary
+from django import template
+from django.conf import settings
+from string import strip, replace
+from re import sub
+
+class AppOrderNode(Node):
+    &quot;&quot;&quot;
+        Reorders the app_list and child model lists on the admin index page.
+    &quot;&quot;&quot;
+    def render(self, context):
+        if &#x27;app_list&#x27; in context:
+            app_list = list(context[&#x27;app_list&#x27;])
+            ordered = []
+            # look at each app in the user order
+            for app in settings.ADMIN_REORDER:
+                app_name, app_models = app[0], app[1]
+                # look at each app in the orig order
+                for app_def in app_list:
+                    if app_def[&#x27;name&#x27;] == app_name:
+                        model_list = list(app_def[&#x27;models&#x27;])
+                        mord = []
+                        # look at models in user order
+                        for model_name in app_models:
+                            # look at models in orig order
+                            for model_def in model_list:
+                               if model_def[&#x27;name&#x27;] == model_name:
+                                   mord.append(model_def)
+                                   model_list.remove(model_def)
+                                   break
+                        mord[len(mord):] = model_list
+                        ordered.append({&#x27;app_url&#x27;: app_def[&#x27;app_url&#x27;],
+                            &#x27;models&#x27;: mord, &#x27;name&#x27;: app_def[&#x27;name&#x27;]})
+                        app_list.remove(app_def)
+                        break
+            ordered[len(ordered):] = app_list
+            context[&#x27;app_list&#x27;] = ordered
+        return &#x27;&#x27;
+
+def app_order(parser, token):
+    return AppOrderNode()
+var = register.tag(app_order)
+
+
+&quot;&quot;&quot;
+3) In &#x27;admin/index.html&#x27; template.
+&quot;&quot;&quot;
+
+...
+...
+{% load custom_tags %}
+{% if app_list %}
+    {% app_order %}
+    {% for app in app_list %}
+        &lt;div class=&quot;module table_module&quot;&gt;
+...
+...</pre>

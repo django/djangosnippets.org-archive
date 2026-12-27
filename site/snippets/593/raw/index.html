@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 593</title>
+<pre>from django.template import Library, Node, TemplateSyntaxError
+from django.conf import settings
+import twitter
+
+register = Library()
+
+class TwitterStatusNode(Node):
+	def __init__(self, tweet, tweet_time, tweet_url):
+		self.tweet = tweet
+		self.tweet_time = tweet_time
+		self.tweet_url = tweet_url
+	
+	def render(self, context):
+		try:
+			api = twitter.Api()
+			most_recent_status = api.GetUserTimeline(settings.TWITTER_USERNAME)[0]
+			context[self.tweet] = most_recent_status.text
+			context[self.tweet_time] = most_recent_status.relative_created_at
+			context[self.tweet_url] = &quot;http://twitter.com/%s/statuses/%s&quot; % (settings.TWITTER_USERNAME, most_recent_status.id)
+		except:
+			context[self.tweet] = &quot;Ack! Looks like Twitter&#x27;s codes are broken!&quot;
+			context[self.tweet_time] = &quot;&quot;
+			context[self.tweet_url] = &quot;&quot;
+		return &#x27;&#x27;
+
+@register.tag(name=&#x27;get_twitter_status&#x27;)
+def twitter_status(parser, token):
+	&quot;&quot;&quot;
+	Call this tag with: 
+		get_twitter_status as tweet_var tweet_time_var tweet_url_var
+	&quot;&quot;&quot;
+	bits = token.split_contents()
+	if len(bits) != 5:
+		raise TemplateSyntaxError, &quot;%s takes 4 arguments&quot; % bits[0]
+	if bits[1] != &quot;as&quot;:
+		raise TemplateSyntaxError, &quot;First argument for %s should be &#x27;as&#x27;&quot; % bits[0]
+	return TwitterStatusNode(bits[2], bits[3], bits[4])
+
+######################################################
+# Alternative to the above tag
+######################################################
+
+class TwitterStatusNode(Node):
+	def __init__(self, tweet):
+		self.tweet = tweet
+	
+	def render(self, context):
+		try:
+			api = twitter.Api()
+			most_recent_status = api.GetUserTimeline(settings.TWITTER_USERNAME)[0]
+			context[self.tweet] = {
+				&quot;status&quot;: &quot;%s&quot; % most_recent_status.text,
+				&quot;url&quot;: &quot;http://twitter.com/%s/statuses/%s&quot; % (settings.TWITTER_USERNAME, most_recent_status.id),
+				&quot;time&quot;: &quot;%s&quot; % most_recent_status.relative_created_at,
+			}			
+		except:
+			context[self.tweet] = {
+				&quot;status&quot;: &quot;Ack! Looks like Twitter&#x27;s codes are broken!&quot;,
+				&quot;url&quot;: &quot;&quot;,
+				&quot;time&quot;: &quot;&quot;,
+			}			
+		return &#x27;&#x27;
+
+@register.tag(name=&#x27;get_twitter_status&#x27;)
+def twitter_status(parser, token):
+	&quot;&quot;&quot;
+	Call this tag with: 
+		get_twitter_status as tweet
+	&quot;&quot;&quot;
+	bits = token.split_contents()
+	if len(bits) != 3:
+			raise TemplateSyntaxError, &quot;%s takes 2 arguments&quot; % bits[0]	
+	if bits[1] != &quot;as&quot;:
+		raise TemplateSyntaxError, &quot;First argument for %s should be &#x27;as&#x27;&quot; % bits[0]
+	return TwitterStatusNode(bits[2])</pre>

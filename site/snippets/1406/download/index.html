@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1406</title>
+<pre>import base64
+import httplib
+from soaplib import client
+from django.test.client import Client as DjangoTestClient
+
+
+def Client(url, impl, username=None, password=None):
+    &quot;&quot;&quot; soaplib test client
+
+        url:        protocol://[username:password@]host[:port]/path
+        impl:       soaplib web service description
+        username:   for basic auth
+        password:   for basic auth
+
+        Usage example (with django soaplib webservice snippet)
+
+        The service (app/view.py):
+        from soaplib_handler import DjangoSoapApp, soapmethod, soap_types
+        class HelloWorldService(DjangoSoapApp):
+            __tns__ = &#x27;http://my.namespace.org/soap/
+
+            @soapmethod(soap_types.String, _returns soap_types.String)
+            def hello(who):
+                return &#x27;Hello %s!&#x27;
+        hello_world_service = HelloWorldService()        
+
+        Your urls.py:
+        urlpatterns = patterns(
+            &#x27;&#x27;,
+            (r&#x27;^hello_world/&#x27;, &#x27;app.views.hello_world_service&#x27;),
+            (r&#x27;^hello_world/service.wsdl&#x27;, &#x27;app.views.hello_world_service&#x27;),
+        )
+
+        Accessing the web service with patched soaplib client        
+        &gt;&gt;&gt; from django_soaplib_client import Client
+        &gt;&gt;&gt; cl = Client(&#x27;http://localhost:8000/hello_service/&#x27;, HelloWorldService())
+        &gt;&gt;&gt; cl.hello(&#x27;buddy&#x27;)
+        Hello buddy!
+        &gt;&gt;&gt; cl = Client(&#x27;http://localhost:8000/hello_service/&#x27;, HelloWorldService(), 
+        ...        &#x27;username&#x27;, &#x27;password&#x27;) # with authentication
+        &gt;&gt;&gt;
+    &quot;&quot;&quot;
+    if username:
+        protocol, rest = url.split(&#x27;://&#x27;)
+        url = &#x27;%s://%s:%s@%s&#x27; % (protocol, username, password or &#x27;&#x27;, rest)
+    return client.make_service_client(url, impl)
+
+
+class FakeHTTPConnection(object):
+    &quot;&quot;&quot; Replacement to root all requests to Django test client.
+        host is something like: [username:password@]host[:port]
+        soaplib client may not work with https.
+    &quot;&quot;&quot;
+
+    username = &#x27;&#x27;
+    password = &#x27;&#x27;
+
+    def __init__(self, host):
+        &quot;&quot;&quot; Initializer.
+
+            host:port part is ignored
+        &quot;&quot;&quot;
+        self._connection = DjangoTestClient()
+        self._response = None
+        if &#x27;@&#x27; in host:
+            self.username, self.password = host.split(&#x27;@&#x27;)[0].split(&#x27;:&#x27;)
+
+    def request(self, method, path, body=None, headers=None):
+        &quot;&quot;&quot; Route request to Django test client.
+
+            method:     GET, POST, etc.
+            path:       path part of URL
+            body:       text to send to the host
+            headers:    headers dict: { header_name: (header, value), ...}
+        &quot;&quot;&quot;
+        extra = {}
+        if headers:
+            for key, value in headers.items():
+                key = &#x27;HTTP_&#x27; + key.upper().replace(&#x27;-&#x27;, &#x27;_&#x27;)
+                extra[key] = value
+        extra[&#x27;REQUEST_METHOD&#x27;] = method
+        if self.username:
+            auth = &#x27;%s:%s&#x27; % (self.username, self.password)
+            auth = &#x27;Basic %s&#x27; % base64.encodestring(auth)
+            auth = auth.strip()
+            extra[&#x27;HTTP_AUTHORIZATION&#x27;] = auth
+        if body:
+            resp = self._connection.post(path, body,
+                content_type=&#x27;dummy&#x27;, **extra)
+        else:
+            resp = self._connection.get(path, **extra)
+        self._response = resp
+
+    def getresponse(self):
+        &quot;&quot;&quot; Get reponse from Django. &quot;&quot;&quot;
+        return FakeHTTPResponse(self._response)
+
+    def close(self):
+        &quot;&quot;&quot; Close request and related response object. &quot;&quot;&quot;
+        if self._response:
+            self._response.close()
+
+
+class FakeHTTPResponse(object):
+    &quot;&quot;&quot; Replacement to get response from Django test client. &quot;&quot;&quot;
+
+    def __init__(self, response):
+        &quot;&quot;&quot; Initializer.
+
+            response: Django HttpResponse object.
+        &quot;&quot;&quot;
+        self._response = response
+        self.status = response.status_code
+        self.reason = httplib.responses[self.status]
+
+    def read(self):
+        &quot;&quot;&quot; Read response body (from Django test client). &quot;&quot;&quot;
+        return self._response.content
+
+    def getheaders(self):
+        &quot;&quot;&quot; Get response headers. &quot;&quot;&quot;
+        return self._response._headers.values()
+
+class httplib_replacement:
+    &quot;&quot;&quot; Replacement for monkey patching httplib.
+
+        Web only need HTTPConnection.
+    &quot;&quot;&quot;
+    HTTPConnection = FakeHTTPConnection
+
+
+# monkey patch httlib in soaplib client with our fake class
+client.httplib = httplib_replacement
+</pre>

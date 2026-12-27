@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2356</title>
+<pre>from django.contrib.admin.filterspecs import FilterSpec, ChoicesFilterSpec
+from django.utils.encoding import smart_unicode
+from django.db.models import Count
+
+class CustomChoiceFilterSpec(ChoicesFilterSpec):
+	def __init__(self, f, request, params, model, model_admin):	   
+		super(CustomChoiceFilterSpec, self).__init__(f, request, params, model, model_admin)
+		self.lookup_kwarg = &#x27;%s__id__exact&#x27; % f.name # Change this to match the search of your object
+		self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+		self.objects = model.objects.all()
+		self.foreign_key = f.name
+		self.foreign_key_count = {} 
+		for item in model.objects.values(f.name).annotate(count=Count(&#x27;pk&#x27;)):
+			self.foreign_key_count[item[f.name]] = item[&#x27;count&#x27;]
+
+	def choices(self, cl):
+		yield {&#x27;selected&#x27;: self.lookup_val is None,
+			   &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg]),
+			   &#x27;display&#x27;: (&#x27;All&#x27;)}
+		items = set([getattr(i, self.foreign_key) for i in self.objects])
+		for k in items:
+			if k is None:
+				kk = None
+			else:
+				kk = k.id
+			yield {&#x27;selected&#x27;: smart_unicode(k) == self.lookup_val,
+					&#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: kk}), # Change .id to match what you are searching for
+					&#x27;display&#x27;: &#x27;%s (%s)&#x27; % (k, self.foreign_key_count[kk])}
+
+FilterSpec.filter_specs.insert(0, (lambda f: getattr(f, &#x27;compact_filter&#x27;, False), CustomChoiceFilterSpec))
+</pre>

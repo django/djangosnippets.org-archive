@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2216</title>
+<pre># just a demo example
+# the actual code is at http://gist.github.com/608595
+
+from django.db import models
+from polymorphic import polymorphic_manager
+
+
+class Player(models.Model):
+    hitpoints = models.PositiveIntegerField(default=100)
+
+    # polymorphic_on field
+    race = models.SmallIntegerField(choices=enumerate([&#x27;Elf&#x27;, &#x27;Troll&#x27;, &#x27;Human&#x27;]))
+
+    # keep the default (non-polymorphic) manager
+    objects = models.Manager()
+
+    # a new manager polymorphic on Player.race
+    objects_by_race = polymorphic_manager(on=race)
+
+    def __unicode__(self):
+        return u&#x27;Player(%s)&#x27; % self.pk
+
+
+class Elf(Player):
+    bows = models.PositiveIntegerField(default=0)
+
+    # polymorphic manager for race=0
+    objects = Player.objects_by_race.polymorphic_identity(0)
+
+    def __unicode__(self):
+        return u&#x27;Elf(%s)&#x27; % self.pk
+
+
+class Troll(Player):
+    axes = models.PositiveIntegerField(default=0)
+
+    # polymorphic manager for race=1
+    objects = Player.objects_by_race.polymorphic_identity(1)
+
+    def __unicode__(self):
+        return u&#x27;Troll(%s)&#x27; % self.pk
+
+
+class Human(Player):
+
+    # polymorphic manager for race=2
+    objects = Player.objects_by_race.polymorphic_identity(2)
+
+    class Meta:
+        proxy = True
+
+    def __unicode__(self):
+        return u&#x27;Human(%s)&#x27; % self.pk
+
+
+def test():
+    from random import choice
+    Player.objects.all().delete()
+
+    # create a bunch of random type players
+    for i in xrange(10):
+        choice([Elf, Troll, Human]).objects.create()
+
+    # retrieval through the polymorphic manager returns instances of the right class
+    print &quot;Automatically downcast players:&quot;, Player.objects_by_race.all()
+
+    # retrieval through default Player manager returns Player instances as usual
+    players = Player.objects.all()
+    print &quot;Non-downcast players:&quot;, players
+
+    # but they can be explicitly downcast to the right class
+    print &quot;Explicitly downcast players:&quot;, map(Player.objects_by_race.downcast, players)
+
+    # retrieving the instances of a specific class works as expected
+    print &quot;Elfs:&quot;, Elf.objects.all()
+    print &quot;Trolls:&quot;, Troll.objects.all()
+    print &quot;Humans:&quot;, Human.objects.all()
+
+test()
+</pre>

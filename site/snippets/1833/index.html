@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: FormWizard inside view with proper context handling and site templating support, without having to use urls.py</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>FormWizard inside view with proper context handling and site templating support, without having to use urls.py</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">FormWizard inside view with proper context handling and site templating support, without having to use urls.py</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/sleepycal/">sleepycal</a></dd>
+    <dt>Posted:</dt>
+    <dd>December 11, 2009</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.1</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/requestcontext/">requestcontext</a> <a href="/tags/views/">views</a> <a href="/tags/context/">context</a> <a href="/tags/form/">form</a> <a href="/tags/urlspy/">urls.py</a> <a href="/tags/wizard/">wizard</a> <a href="/tags/formwizard/">formwizard</a> <a href="/tags/viewspy/">views.py</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1833/download.txt" download="1833.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1833/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Okay - so I came across a really annoying problem earlier, where I wasn't able to <em>easily</em> load a formwizard as a segment into an existing view, and wrap it using my existing site template layouts. This was <em>REALLY</em> annoying. Especially since I wanted to keep as much of a 'overall' templating and application logic in the views.py (and just leave the forms.py to handle the form and its own templating for the form pages)
+</p>
+<p>I spent about 2 hours trying to make this as conventional as possible, and finally came up with a solution. The result is something which looks as similar to the usual functionality. This also meant that there is seperation between form styling and overall site styling, so your forms can be used between multiple sites, and if your overall site template uses extends, then the context support keeps this nicely in order.
+</p>
+<p>This also allows you to initialise the formwizard in a nicer way.. Of course, in each file, you'll need to import the necessary bits (like importing the testform from the view etc)
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73</pre></td><td class="code"><div class="highlight"><pre><span class="c">######### libs.py ####################################</span>
+<span class="c"># This gives you the extra functionality you&#39;ll need </span>
+<span class="c">######################################################</span>
+<span class="k">from</span> <span class="nn">django.contrib.formtools.wizard</span> <span class="k">import</span> <span class="n">FormWizard</span>
+
+<span class="k">class</span> <span class="nc">FormWizardSnip</span><span class="p">(</span><span class="n">FormWizard</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+        <span class="c"># Override the extra context</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">extra_context</span> <span class="o">=</span> <span class="n">context</span>
+
+        <span class="c"># Call the original init</span>
+        <span class="nb">super</span><span class="p">(</span><span class="n">FormWizardSnip</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__init__</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_forms</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">(</span><span class="n">FormWizardSnip</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">__call__</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">render_to_wizard</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="n">f</span><span class="p">(</span><span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">c</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+<span class="c">######## forms.py ####################################</span>
+<span class="c"># This is the place where the forms go</span>
+<span class="c">######################################################</span>
+
+<span class="k">from</span> <span class="nn">django</span> <span class="k">import</span> <span class="n">forms</span>
+<span class="k">from</span> <span class="nn">django.shortcuts</span> <span class="k">import</span> <span class="n">render_to_response</span>
+<span class="k">from</span> <span class="nn">webapp.libs</span> <span class="k">import</span> <span class="n">FormWizardSnip</span>
+<span class="k">from</span> <span class="nn">django.template</span> <span class="k">import</span> <span class="n">RequestContext</span>
+
+<span class="k">class</span> <span class="nc">testform_step1</span><span class="p">(</span><span class="n">forms</span><span class="o">.</span><span class="n">Form</span><span class="p">):</span>
+    <span class="n">subject</span> <span class="o">=</span> <span class="n">forms</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mf">100</span><span class="p">)</span>
+    <span class="n">sender</span> <span class="o">=</span> <span class="n">forms</span><span class="o">.</span><span class="n">EmailField</span><span class="p">()</span>
+
+<span class="k">class</span> <span class="nc">testform_step2</span><span class="p">(</span><span class="n">forms</span><span class="o">.</span><span class="n">Form</span><span class="p">):</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">forms</span><span class="o">.</span><span class="n">CharField</span><span class="p">(</span><span class="n">widget</span><span class="o">=</span><span class="n">forms</span><span class="o">.</span><span class="n">Textarea</span><span class="p">)</span>
+
+<span class="k">class</span> <span class="nc">testform</span><span class="p">(</span> <span class="n">FormWizardSnip</span> <span class="p">):</span>
+    <span class="c"># We define the form list here, rather than in the __init__() call. MUCH nicer!!!</span>
+    <span class="n">_forms</span> <span class="o">=</span> <span class="p">[</span><span class="n">CreateNewGateway_step1</span><span class="p">,</span> <span class="n">CreateNewGateway_step2</span><span class="p">]</span>
+
+    <span class="k">def</span> <span class="nf">get_template</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">step</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s">&#39;wizard_step</span><span class="si">%s</span><span class="s">.html&#39;</span> <span class="o">%</span> <span class="n">step</span>
+
+    <span class="k">def</span> <span class="nf">done</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">form_list</span><span class="p">):</span>
+        <span class="c"># Compile extra content</span>
+        <span class="n">o</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">extra_context</span>
+        <span class="n">o</span><span class="p">[</span><span class="s">&#39;form_data&#39;</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">form</span><span class="o">.</span><span class="n">cleaned_data</span> <span class="k">for</span> <span class="n">form</span> <span class="ow">in</span> <span class="n">form_list</span><span class="p">]</span>
+        
+        <span class="c"># Build the request context</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="n">RequestContext</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">o</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">render_to_response</span><span class="p">(</span><span class="s">&#39;wizard_done.html&#39;</span><span class="p">,</span> <span class="n">context_instance</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
+
+<span class="c">######## views.py ####################################</span>
+<span class="c"># This is the view function which your urls.py has hit</span>
+<span class="c">######################################################</span>
+<span class="k">from</span> <span class="nn">libs</span> <span class="k">import</span> <span class="n">render_to_wizard</span>
+<span class="k">from</span> <span class="nn">forms</span> <span class="k">import</span> <span class="n">testform</span>
+
+<span class="k">def</span> <span class="nf">test</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+    <span class="c"># perform your application logic here (user testing etc)</span>
+
+    <span class="c"># Build the request context (this can be used by your overall site templates etc)</span>
+    <span class="n">context</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s">&#39;templateOptions&#39;</span>       <span class="p">:</span>   <span class="s">&#39;etc etc&#39;</span>
+    <span class="p">}</span>
+
+    <span class="c"># Call the correct parent function with the correct context</span>
+    <span class="k">return</span> <span class="n">render_to_wizard</span><span class="p">(</span><span class="n">testform</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">,</span> <span class="n">request</span><span class="o">=</span><span class="n">request</span><span class="p">)</span>
+
+
+
+<span class="n">Thats</span> <span class="n">it</span><span class="err">!</span> <span class="n">I</span> <span class="n">hope</span> <span class="n">this</span> <span class="n">helps</span> <span class="n">someone</span><span class="err">!</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3264" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/DimmuR/">DimmuR</a> (on September 13, 2010):</dt>
+          <dd class="px-2 pt-2"><p>First of all - it's great tutorial and thanks for that.</p>
+<p>Your _forms should be:</p>
+<p>_forms = [testform_step1, testform_step2]</p>
+<p>instad of :</p>
+<p>_forms = [CreateNewGateway_step1, CreateNewGateway_step2]</p>
+<p>Also parsing extra_context didn't work for me but i've manage to find way out by:</p>
+<p>changing FormWizardSnip <strong>init</strong> and <strong>call</strong> functions to:</p>
+<p>class FormWizardSnip(FormWizard):</p>
+<pre><code>def __init__(self, context): 
+    super(FormWizardSnip, self).__init__(self._forms) 
+    self.extra_context = context
+
+def __call__(self, request, *args, **kwargs):
+    kwargs = dict(self.extra_context, **kwargs )  
+    return super(FormWizardSnip, self).__call__(request, *args, **kwargs)
+</code></pre>
+<p>made it work great.
+I hope it helps</p>
+          <p class="px-2"><a href="#c3264">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1430</title>
+<pre>from blog.models import Entry, Blogmark, Quotation
+from baseconv import base62
+from django.http import HttpResponsePermanentRedirect, Http404
+from django.shortcuts import get_object_or_404
+
+BASE_URL = &#x27;http://simonwillison.net&#x27;
+SHORT_BASE_URL = &#x27;http://swtiny.eu/&#x27;
+PREFIXES = {
+    &#x27;E&#x27;: Entry,
+    &#x27;B&#x27;: Blogmark,
+    &#x27;Q&#x27;: Quotation,
+}
+
+def redirect_view(request, tiny):
+    &quot;This should be hooked up to /shorten/(.*) in the URLconf&quot;
+    if not tiny:
+        return HttpResponsePermanentRedirect(BASE_URL + &#x27;/&#x27;)
+    prefix = tiny[0]
+    tiny = tiny[1:]
+    try:
+       model = PREFIXES[prefix] 
+       id = base62.to_decimal(tiny)
+    except (ValueError, KeyError):
+       raise Http404
+    obj = get_object_or_404(model, pk = id)
+    url = obj.get_absolute_url()
+    if not url.startswith(&#x27;http://&#x27;) and not url.startswith(&#x27;https://&#x27;):
+        url = BASE_URL + url
+    return HttpResponsePermanentRedirect(url)
+
+def shorten(obj):
+    &quot;Returns a shorter URL for a Django model object, or None if not available&quot;
+    found = None
+    for prefix, model in PREFIXES.items():
+        if model._meta.db_table == obj._meta.db_table:
+            found = prefix
+    if not found:
+        return None
+    return SHORT_BASE_URL + found + base62.from_decimal(obj.id)
+
+</pre>

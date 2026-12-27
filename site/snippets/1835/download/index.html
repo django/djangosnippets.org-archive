@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1835</title>
+<pre>from django import forms
+from django.conf import settings
+try:
+    from hashlib import md5
+except ImportError:
+    from md5 import md5
+
+class SecureForm(forms.Form):
+    &quot;&quot;&quot;
+    &gt;&gt;&gt; from django import forms
+    &gt;&gt;&gt; class TF(SecureForm):                         
+    ...    name  = forms.CharField(max_length=10)     
+    ...    age   = forms.IntegerField(widget=forms.HiddenInput())
+    ...    email = forms.EmailField(widget=forms.HiddenInput(), required=False)
+    ...                                                                        
+    &gt;&gt;&gt;
+    &gt;&gt;&gt; t = TF(initial={&#x27;age&#x27;:20})
+    &gt;&gt;&gt; p = TF({&#x27;name&#x27;:&#x27;theju&#x27;,&#x27;age&#x27;: 30, &#x27;form_hash&#x27;: t.initial[&#x27;form_hash&#x27;]})
+    &gt;&gt;&gt; p.is_valid()
+    False
+    &gt;&gt;&gt; p.errors
+    {&#x27;__all__&#x27;: [u&#x27;Form has been tampered!&#x27;]}
+    &gt;&gt;&gt; p = TF({&#x27;name&#x27;:&#x27;theju&#x27;,&#x27;age&#x27;: 20, &#x27;form_hash&#x27;: t.initial[&#x27;form_hash&#x27;], 
+    ...         &#x27;email&#x27;: &#x27;test@example.com&#x27;})
+    &gt;&gt;&gt; p.is_valid()
+    False
+    &gt;&gt;&gt; p.errors
+    {&#x27;__all__&#x27;: [u&#x27;Form has been tampered!&#x27;]}
+    &gt;&gt;&gt; t = TF(initial={&#x27;age&#x27;: 20, &#x27;email&#x27;: &#x27;test@example.com&#x27;})
+    &gt;&gt;&gt; p = TF({&#x27;name&#x27;:&#x27;theju&#x27;,&#x27;age&#x27;: 20, &#x27;form_hash&#x27;: t.initial[&#x27;form_hash&#x27;], 
+    ...         &#x27;email&#x27;: &#x27;test@example.com&#x27;})
+    &gt;&gt;&gt; p.is_valid()
+    True
+    &gt;&gt;&gt; p = TF({&#x27;name&#x27;:&#x27;theju&#x27;,&#x27;age&#x27;: 20, &#x27;form_hash&#x27;: &#x27;nonsense&#x27;, 
+    ...         &#x27;email&#x27;: &#x27;test@example.com&#x27;})
+    &gt;&gt;&gt; p.is_valid()
+    False
+    &gt;&gt;&gt; p.errors
+    {&#x27;__all__&#x27;: [u&#x27;Form has been tampered!&#x27;]}
+    &gt;&gt;&gt;
+    &gt;&gt;&gt; class TestForm(SecureForm):
+    ...    name = forms.CharField(max_length=10)
+    ...    age  = forms.IntegerField()
+    ...
+    &gt;&gt;&gt; t = TestForm({&#x27;name&#x27;:&#x27;theju&#x27;,&#x27;age&#x27;:50})
+    &gt;&gt;&gt; t.is_valid()
+    True
+    &gt;&gt;&gt; t.errors
+    {}
+    &gt;&gt;&gt; t = TF(initial={&quot;name&quot;: &quot;theju&quot;, &quot;age&quot;: 20, &quot;email&quot;: &quot;test@example.com&quot;}, 
+    ...        exclude_fields=[&quot;email&quot;])
+    &gt;&gt;&gt; t.initial[&#x27;form_hash&#x27;]
+    &#x27;98a7d8b771644c7e86717c2e03d8f0a9&#x27;
+    &gt;&gt;&gt; p = TF({&quot;name&quot;: &quot;theju&quot;, &quot;age&quot;: 30, &quot;email&quot;: &quot;test@example.com&quot;, 
+    ...         &quot;form_hash&quot;: t.initial[&quot;form_hash&quot;]}, exclude_fields=[&quot;email&quot;])
+    &gt;&gt;&gt; p.is_valid()
+    False
+    &gt;&gt;&gt; p.errors
+    {&#x27;__all__&#x27;: [u&#x27;Form has been tampered!&#x27;]}
+    &gt;&gt;&gt; p = TF({&quot;name&quot;: &quot;theju&quot;, &quot;age&quot;: 20, &quot;email&quot;: &quot;test1@example.com&quot;, 
+    ...         &quot;form_hash&quot;: t.initial[&quot;form_hash&quot;]}, exclude_fields=[&quot;email&quot;])
+    &gt;&gt;&gt; p.is_valid()
+    True
+    &gt;&gt;&gt; p.errors
+    {}
+    &gt;&gt;&gt; p = TF({&quot;name&quot;: &quot;theju&quot;, &quot;age&quot;: 20, &quot;email&quot;: &quot;test1@example.com&quot;, 
+    ...         &quot;form_hash&quot;: t.initial[&quot;form_hash&quot;]}, exclude_fields=(&quot;email&quot;,))
+    &gt;&gt;&gt; p.is_valid()
+    True
+    &gt;&gt;&gt; p.errors
+    {}
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        exclude_fields = kwargs.pop(&quot;exclude_fields&quot;, None)
+        super(SecureForm, self).__init__(*args, **kwargs)
+        form_hash = forms.CharField(widget=forms.HiddenInput(), required=False)
+        self.fields.update({&#x27;form_hash&#x27;: form_hash})
+        self.exclude_fields = [&quot;form_hash&quot;]
+        if exclude_fields and isinstance(exclude_fields, (list, tuple)):
+            self.exclude_fields += list(exclude_fields)
+        hash_str = u&quot;&quot;
+        for name, field in self.fields.items():
+            if field.widget.is_hidden and name not in self.exclude_fields and (self.initial.get(name, None) or field.initial):
+                hash_str += unicode(self.initial.get(name, None) or field.initial)
+        if hash_str:
+            hash_val = md5(hash_str.encode(&quot;utf-8&quot;) + settings.SECRET_KEY).hexdigest()
+            self.initial[&#x27;form_hash&#x27;] = hash_val
+
+    def clean(self):
+        cleaned_data = super(SecureForm, self).clean()
+        hash_str = u&quot;&quot;
+        for name, field in self.fields.items():
+            if field.widget.is_hidden and name not in self.exclude_fields and cleaned_data.get(name, None):
+                hash_str += unicode(cleaned_data[name])
+        if hash_str:
+            hash_val = md5(hash_str.encode(&quot;utf-8&quot;) + settings.SECRET_KEY).hexdigest()
+            if hash_val and hash_val != cleaned_data[&#x27;form_hash&#x27;]:
+                raise forms.ValidationError(&quot;Form has been tampered!&quot;)
+        return cleaned_data
+
+
+if __name__ == &#x27;__main__&#x27;:
+    import doctest
+    doctest.testmod()</pre>

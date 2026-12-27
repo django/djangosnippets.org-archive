@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2884</title>
+<pre>def fast_floatformat(number, places=-1, use_thousand_separator=False):
+    &quot;&quot;&quot;simple_floatformat(number:object, places:int) -&gt; str
+    
+    Like django.template.defaultfilters.floatformat but not locale aware
+    and between 40 and 200 times faster
+    &quot;&quot;&quot;
+    try:
+        number = float(number)
+    except (ValueError, TypeError):
+        return &#x27;&#x27;
+    
+    # floatformat makes -0.0 == 0.0
+    if number == 0:
+        number = 0
+    
+    neg_places = False
+    if places &lt; 0:
+        places = abs(places)
+        neg_places = True
+    
+    if places == 0:
+        # %.0f will truncate rather than round
+        number = round(number, places)
+    
+    # .format is noticably slower than %-formatting, use it only if necessary
+    if use_thousand_separator:
+        format_str = &quot;{:,.%sf}&quot; % places
+        formatted_number = format_str.format(number)
+    else:
+        format_str = &quot;%%.%sf&quot; % places
+        formatted_number = format_str % number
+    
+    # -places means formatting to places, unless they&#x27;re all 0 after places
+    if neg_places:
+        str_number = str(number)
+        if not &quot;.&quot; in str_number:
+            return str_number
+        if len(str_number) &gt; len(formatted_number):
+            return formatted_number
+        int_part, _, _ = formatted_number.partition(&quot;.&quot;)
+        if str_number.rstrip(&quot;0&quot;)[-1] == &quot;.&quot;:
+            return int_part
+    
+    return formatted_number
+
+
+# TEST AND VALIDATION
+from django.template.defaultfilters import floatformat, special_floats
+from decimal import Decimal as Decimal
+
+
+vals = [
+    None,
+    &#x27;&#x27;,
+    1,
+    1.9,
+    2.0,
+    0.1385798798,
+    0.2,
+    -0.5,
+    -0.0,
+    -5.0038,
+    18343.3582828389,
+    Decimal(&quot;-0.0&quot;),
+    Decimal(&quot;5.000083387&quot;),
+    Decimal(&quot;0E-7&quot;),
+    Decimal(&quot;780000.388&quot;),
+    &quot;-0.5&quot;,
+    &quot;3.80&quot;,
+    &quot;foo&quot;,
+]
+vals.extend(special_floats)
+
+
+def test_floatformat():
+    for val in vals:
+        yield check_equal, val, floatformat(val), fast_floatformat(val)
+        yield check_equal, val, floatformat(val, 7), fast_floatformat(val, 7)
+        yield check_equal, val, floatformat(val, -7), fast_floatformat(val, -7)
+        yield check_equal, val, floatformat(val, 0), fast_floatformat(val, 0)
+
+
+def check_equal(orig, a, b):
+    assert a == b, &#x27;(%s) %s not equal with %s&#x27; % (orig, a, b)
+</pre>

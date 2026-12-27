@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1322</title>
+<pre>from xmlrpclib import loads, dumps, Fault, ResponseError
+
+from django.http import HttpResponse, HttpResponseNotAllowed
+from django.utils.functional import wraps
+from django.utils.html import strip_spaces_between_tags
+
+
+METHOD_NOT_SUPPORTED = Fault(0, &quot;method not supported&quot;)
+
+class XMLRPC(object):
+    def __init__(self):
+        self.handlers = {}
+
+    def register(self, xmlrpcname):
+        &quot;decorator to add an XML-RPC method&quot;
+        def inner(func):
+            self.handlers[xmlrpcname] = func
+            return func
+        return wraps(func)(inner)
+
+    def view(self, request):
+        &quot;view function for handling an XML-RPC request&quot;
+        if request.method != &quot;POST&quot;:
+            return HttpResponseNotAllowed(&quot;POST&quot;)
+
+        try:
+            args, method = loads(request.raw_post_data)
+        except ResponseError:
+            return HttpResponseNotAllowed(&quot;XML-RPC&quot;)
+
+        if method is None:
+            return HttpResponseNotAllowed(&quot;XML-RPC&quot;)
+
+        if method not in self.handlers:
+            result = METHOD_NOT_SUPPORTED
+        else:
+            try:
+                result = self.handlers[method](*args)
+            except Fault, fault:
+                result = fault
+
+        result = isinstance(result, tuple) and result or (result,)
+        result = strip_spaces_between_tags(dumps(result, methodresponse=True))
+
+        response = HttpResponse(mimetype=&quot;text/xml&quot;)
+        response.write(result)
+        response[&quot;Content-Length&quot;] = len(response.content)
+        return response
+</pre>

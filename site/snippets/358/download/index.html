@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 358</title>
+<pre>from django.db import connection
+from time import time
+from operator import add
+import re
+
+class StatsMiddleware(object):
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        &quot;&quot;&quot;
+        In your base template, put this:
+        {% if debug %}  &lt;div id=&quot;stats&quot;&gt;&lt;!-- STATS: Total: %(totTime).2fs &lt;br/&gt;
+        Python: %(pyTime).2fs &lt;br/&gt;
+        DB: %(dbTime).2fs &lt;br/&gt;
+        Queries: %(queries)d --&gt;&lt;/div&gt; {% endif %}
+
+        Here&#x27;s the css style I use:
+        #stats { background-color: #ddd; font-size: 65%; padding: 5px;
+        z-index: 1000; position: absolute; right: 5px; top: 5px;
+        -moz-opacity: .7; opacity: .7;}
+        &quot;&quot;&quot;
+
+        #This stuff will only happen if debug is already on
+        if not settings.DEBUG:
+            return None
+
+        # get number of db queries before we do anything
+        n = len(connection.queries)
+
+        # time the view
+        start = time()
+        response = view_func(request, *view_args, **view_kwargs)
+        totTime = time() - start
+
+        # compute the db time for the queries just run
+        queries = len(connection.queries) - n
+        if queries:
+            dbTime = reduce(add, [float(q[&#x27;time&#x27;])
+                                  for q in connection.queries[n:]])
+        else:
+            dbTime = 0.0
+
+        # and backout python time
+        pyTime = totTime - dbTime
+
+        stats = {
+            &#x27;totTime&#x27;: totTime,
+            &#x27;pyTime&#x27;: pyTime,
+            &#x27;dbTime&#x27;: dbTime,
+            &#x27;queries&#x27;: queries,
+            }
+
+        # replace the comment if found
+        if response and response.content:
+            s = response.content
+            regexp = re.compile(r&#x27;(?P&lt;cmt&gt;&lt;!--\s*STATS:(?P&lt;fmt&gt;.*?)--&gt;)&#x27;)
+            match = regexp.search(s)
+            if match:
+                s = s[:match.start(&#x27;cmt&#x27;)] + \
+                    match.group(&#x27;fmt&#x27;) % stats + \
+                    s[match.end(&#x27;cmt&#x27;):]
+                response.content = s
+
+        return response
+</pre>

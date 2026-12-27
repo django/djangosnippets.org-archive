@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 478</title>
+<pre># Download devkit from recaptcha.org, and get a pub/private key
+# and place captcha.py from the module in your application directory
+# and add the RECAPTCHA_PUB_KEY and RECAPTCHA_PRIVATE_KEY vars
+# to your settings
+
+# Then add recaptcha_views.py to your root app directory with the following:
+
+from django.contrib.comments.views.comments import post_free_comment
+from django.http import Http404
+import captcha
+import settings
+
+def free_comment_wrapper(request,extra_context={},context_processors=None):
+    if request.POST:
+        check_captcha = captcha.submit(request.POST.get(&#x27;recaptcha_challenge_field&#x27;,&#x27;&#x27;), 
+               request.POST.get(&#x27;recaptcha_response_field&#x27;,&#x27;&#x27;), settings.RECAPTCHA_PRIVATE_KEY,   
+               request.META[&#x27;REMOTE_ADDR&#x27;])
+        if check_captcha.is_valid is False:
+            raise Http404, &quot;Invalid Captcha Attempt&quot;
+        extra_context[&quot;recaptcha_html&quot;]=captcha.displayhtml(settings.RECAPTCHA_PUB_KEY)
+        return post_free_comment(request,extra_context,context_processors)
+    raise Http404,&quot;Only POSTs are allowed&quot;
+
+# This is a wrapper around post_free_comment, so preempt it in urls.py
+
+    (r&#x27;^comments/postfree/$&#x27;,&#x27;recaptcha_views.free_comment_wrapper&#x27;),
+    (r&#x27;^comments/&#x27;,include(&#x27;django.contrib.comments.urls.comments&#x27;)),
+
+# Now, to deal with the security, I needed a special template tag to generate the hash
+
+from django.contrib.comments.models import Comment
+from django.contrib.contenttypes.models import ContentType
+
+def comment_security_hash(blogentry,opts):
+    targ=&#x27;%s:%s&#x27;%(ContentType.objects.get_for_model(blogentry).id,blogentry.id)
+    return {&quot;hash&quot;:Comment.objects.get_security_hash(opts,&#x27;&#x27;,&#x27;&#x27;,targ)}
+
+register.inclusion_tag(&quot;blog/templatetags/comment_security_hash.html&quot;)(comment_security_hash)
+
+# I wanted this to work with a generic detail view, so here is mine
+# (setup for the model &quot;BlogEntry&quot; in &quot;blogs&quot;).
+
+  (r&#x27;^blog/(?P&lt;slug&gt;[\w-]+)/$$&#x27;, &#x27;django.views.generic.list_detail.object_detail&#x27;,{&#x27;queryset&#x27;:BlogEntry.objects.public(),&#x27;slug_field&#x27;:&#x27;slug&#x27;,&quot;extra_context&quot;:{&quot;recaptcha_html&quot;:captcha.displayhtml(settings.RECAPTCHA_PUB_KEY),&quot;contenttype_id&quot;:ContentType.objects.get(app_label__exact=&quot;blog&quot;,model__exact=&quot;blogentry&quot;).id}}),
+
+# It is Really messy, but I use extra_context to get recaptcha_html 
+# (the iframe) and then i pass  in the contettype_id to build the target input field.
+
+# Finally, in the template code, we have to build a custom comment form.
+
+         &lt;form action=&quot;/comments/postfree/&quot; method=&quot;post&quot;&gt;
+                &lt;p&gt;&lt;label for=&quot;id_person_name&quot;&gt;Your name:&lt;/label&gt; &lt;input type=&quot;text&quot; id=&quot;id_person_name&quot; name=&quot;person_name&quot; /&gt;&lt;/p&gt;
+                &lt;p&gt;&lt;label for=&quot;id_comment&quot;&gt;Comment:&lt;/label&gt;&lt;br /&gt;&lt;textarea name=&quot;comment&quot; id=&quot;id_comment&quot; rows=&quot;10&quot; cols=&quot;60&quot;&gt;&lt;/textarea&gt;&lt;/p&gt;
+                &lt;p&gt;
+                &lt;input type=&quot;hidden&quot; name=&quot;options&quot; value=&quot;ip&quot; /&gt;
+                &lt;input type=&quot;hidden&quot; name=&quot;target&quot; value=&quot;{{ contenttype_id }}:{{ object.id }}&quot; /&gt;
+                &lt;input type=&quot;hidden&quot; name=&quot;gonzo&quot; value={% comment_security_hash object &quot;ip&quot; %} /&gt;
+                {{ recaptcha_html }} 
+                &lt;input type=&quot;submit&quot; name=&quot;post&quot; value=&quot;Post Comment&quot; /&gt;
+                &lt;/p&gt;
+            &lt;/form&gt;
+
+# Now this is hardly an ideal setup, but allows me to use recaptcha with the 
+# current trunk comments module. This gives me some time to work on 
+# (or find out who is working on) captcha support in the actual trunk.
+
+</pre>

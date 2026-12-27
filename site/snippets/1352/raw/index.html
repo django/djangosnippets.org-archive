@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1352</title>
+<pre># based on django.templates.loaders.filesystem
+# imports # {{{
+from django.conf import settings
+from django.template import TemplateDoesNotExist
+from django.utils._os import safe_join
+ 
+from gitology.config import settings as gsettings
+# }}}
+ 
+# get_template_sources # {{{
+def get_template_sources(template_name, template_dirs=None):
+    if not hasattr(gsettings.threadlocal, &quot;theme&quot;):
+        print &quot;get_template_sources no threadlocal&quot;
+        return
+    theme = gsettings.threadlocal.theme + &quot;/&quot;
+    if not template_dirs:
+        template_dirs = settings.TEMPLATE_DIRS
+    for template_dir in template_dirs:
+        try:
+            yield safe_join(template_dir, theme + template_name)
+        except ValueError:
+            # The joined path was located outside of template_dir.
+            pass
+# }}}
+ 
+# load_template_source # {{{
+def load_template_source(template_name, template_dirs=None):
+    tried = []
+    for filepath in get_template_sources(template_name, template_dirs):
+        try:
+            return (open(filepath).read().decode(settings.FILE_CHARSET), filepath)
+        except IOError:
+            tried.append(filepath)
+    if tried:
+        error_msg = &quot;Tried %s&quot; % tried
+    else:
+        error_msg = &quot;Your TEMPLATE_DIRS setting is empty. Change it to point to at least one template directory.&quot;
+    raise TemplateDoesNotExist, error_msg
+# }}}
+ 
+load_template_source.is_usable = True
+
+################################
+# view decorator to pick theme #
+################################
+
+from django.conf import settings
+import threading
+
+settings.threadlocal = threading.local()
+
+# select_theme # {{{
+def select_theme(view_func):
+    def wrapped(request, *args, **kw):
+        if request.GET.get(&quot;theme&quot;):
+            settings.threadlocal.theme = request.GET[&quot;theme&quot;]
+        elif &quot;THEME&quot; in request.COOKIES:
+            settings.threadlocal.theme = request.COOKIES[&quot;THEME&quot;]
+        elif &quot;THEME&quot; in request.session:
+            settings.threadlocal.theme = request.session[&quot;THEME&quot;]
+        elif &quot;THEME&quot; in gsettings.DEFAULTS:
+            settings.threadlocal.theme = settings.DEFAULT_THEME
+        return view_func(request, *args, **kw)
+    wrapped.__doc__ = view_func.__doc__
+    wrapped.__dict__ = view_func.__dict__
+    return wrapped
+# }}}</pre>

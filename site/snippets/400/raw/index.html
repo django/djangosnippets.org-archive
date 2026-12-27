@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 400</title>
+<pre>import csv
+import datetime
+from cStringIO import StringIO
+from django.http import HttpResponse
+from signet.canvas.models import Submission
+
+@login_required
+def ftype_batch(request, ftype):
+    cv_id = FTYPE_SETS[ftype][&#x27;cv&#x27;].id
+    return run_batch(fname_pre=ftype,
+                     qs=Submission.objects.filter(responder__id=1,
+                                                  chart__id=cv_id,
+                                                  submit_date__isnull=True))
+
+def run_batch(fname_pre, qs):
+    # Create the HttpResponse object with the appropriate CSV header.
+    response = HttpResponse(mimetype=&#x27;text/csv&#x27;)
+    sd = datetime.datetime.now()
+    fname = &#x27;%s-%s.csv&#x27; % (fname_pre, sd.strftime(&#x27;%Y%m%d-%H%M-%s&#x27;))
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s&#x27; % fname
+    response._container = write_batch(qs, sd)
+    response._is_string = False
+
+    return response
+
+def write_batch(qs, d):
+    i = 0
+    sf = StringIO()
+    writer = csv.writer(sf, quoting=csv.QUOTE_NONE)
+    for s in qs:
+        print &#x27;Row #%d&#x27; % (i + 1,)
+        #Clear contents so we don&#x27;t return duplicate rows (and conserve memory)
+        sf.truncate(0)
+        s_responses = s.responses()
+        srk = sorted(s_responses.keys())
+        row = [repr(s_responses[k]).strip() for k in srk]
+
+        writer.writerow(row)
+        s.submit_date = d
+        s.save()
+        i += 1
+        yield sf.getvalue()
+</pre>

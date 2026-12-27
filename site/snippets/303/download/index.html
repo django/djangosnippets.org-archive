@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 303</title>
+<pre>&quot;&quot;&quot;Autocomplete support for foreign keys.
+Requires the protoculous JavaScript library.&quot;&quot;&quot;
+
+# Widget
+
+# originally from http://www.djangosnippets.org/snippets/253/
+
+from django import newforms as forms
+from django.newforms.widgets import TextInput, flatatt
+from django.newforms.util import smart_unicode
+
+from django.utils.html import escape
+
+class AutoCompleteField(TextInput):
+    def __init__(self, url=&#x27;&#x27;, options=None, attrs=None):
+        self.url = url
+        self.options = {&#x27;paramName&#x27;: &#x27;text&#x27;}
+        if options:
+            self.options.update(options)
+        if attrs is None:
+            attrs = {}
+        self.attrs = attrs
+
+    def render(self, name, value=None, attrs=None):
+        final_attrs = self.build_attrs(attrs, name=name)
+        if value:
+            value = smart_unicode(value)
+            final_attrs[&#x27;value&#x27;] = escape(value)
+        if not self.attrs.has_key(&#x27;id&#x27;):
+            final_attrs[&#x27;id&#x27;] = &#x27;id_%s&#x27; % name
+        return (u&#x27;&#x27;&#x27;&lt;input type=&quot;text&quot;%(attrs)s /&gt;&lt;div class=&quot;autocomplete&quot; id=&quot;box_%(name)s&quot;&gt;&lt;/div&gt;
+&lt;script type=&quot;text/javascript&quot;&gt;new Ajax.Autocompleter(&#x27;%(id)s&#x27;, &#x27;box_%(name)s&#x27;, &#x27;%(url)s&#x27;, %(options)s);&lt;/script&gt;&#x27;&#x27;&#x27;
+        ) % {
+            &#x27;attrs&#x27;: flatatt(final_attrs),
+            &#x27;name&#x27;: name,
+            &#x27;id&#x27;: final_attrs[&#x27;id&#x27;],
+            &#x27;url&#x27;: self.url,
+            &#x27;options&#x27;: plist_from_dict(self.options)
+        }
+
+def plist_from_dict(d):
+    &quot;&quot;&quot;Convert a Python dict into a JavaScript property list.
+    The order of the items in the returned string is undefined.&quot;&quot;&quot;
+    return &#x27;{&#x27; + &#x27;, &#x27;.join([&#x27;%s: %r&#x27; % kv for kv in d.items()]) + &#x27;}&#x27;
+
+# Query helper
+
+from django.db.models import Model, Q
+
+def autocomplete_query(text, model_or_qs, fields):
+    &quot;&quot;&quot;Return just those rows of model that contain
+    all of the words of text in the fields string list.
+
+    Instead of a Model class, you may also pass an initial QuerySet
+    instance, e.g. for prefiltering or setting a different order.
+
+    If a field name starts with a caret (^), the term is a prefix match
+    (field LIKE &quot;word%&quot;), otherwise it is a full search (field LIKE &quot;%word%&quot;).&quot;&quot;&quot;
+
+    # check if a Model or a QuerySet was passed
+    if issubclass(model_or_qs, Model):
+        qs = model_or_qs.objects.all()
+    else:
+        qs = model_or_qs
+
+    # pre-calculate the filter terms, they&#x27;ll be user once per word
+    terms = [
+        f.startswith(&#x27;^&#x27;) and f[1:] + &#x27;__istartswith&#x27; or f + &#x27;__icontains&#x27;
+        for f in fields
+    ]
+
+    # look for each word in every field -- this queryset represents
+    # the statement
+    #
+    # SELECT * FROM model_or_qs
+    # WHERE (field1 LIKE &#x27;%word1%&#x27; OR field2 LIKE &#x27;%word1%&#x27; OR ...)
+    #   AND (field1 LIKE &#x27;%word2%&#x27; OR field2 LIKE &#x27;%word2%&#x27; OR ...)
+    #   AND (field1 LIKE ...)
+    #   ...
+	#
+    for word in text.split():
+        q = Q()
+        for term in terms:
+            q = q | Q(**{term: word})
+        qs = qs.filter(q)
+
+    return qs
+
+# View helper
+
+from django.http import HttpResponse
+
+def autocomplete_response(text, model_or_qs, fields, max_count=50):
+    &quot;&quot;&quot;Return the unordered list that is required by the Ajax.AutoCompleter.
+    The field value will be the item&#x27;s id; its __str__ is displayed
+    along with it, but not stored.&quot;&quot;&quot;
+
+    qs = autocomplete_query(text, model_or_qs, fields)
+    if qs.count() &gt; max_count:
+        result = [(0, _(&#x27;Too many results, please enter more&#x27;))]
+    else:
+        result = [(d.id, &#x27;%s&#x27; % d) for d in qs]
+    result = &#x27;\n&#x27;.join([
+        &#x27;&lt;li&gt;%d&lt;span class=&quot;informal&quot;&gt;) %s&lt;/span&gt;&lt;/li&gt;&#x27; % (id, escape(name))
+        for id, name in result
+    ])
+
+    return HttpResponse(&#x27;&lt;ul&gt;&#x27; + result + &#x27;&lt;/ul&gt;&#x27;)</pre>

@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Compact primary keys</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Compact primary keys</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Compact primary keys</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/bernd-wechner/">bernd-wechner</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 22, 2017</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.10</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/primary-key/">primary-key</a> <a href="/tags/compact/">compact</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/10620/download.txt" download="10620.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/10620/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>If the primary key on a table is an integer, it can be desirable after a lot of adding and removing either during testing (as was my case) or otherwise, to tidy up the key space a little and see the primary keys run up as unbroken sequences from 1.</p>
+<p>An excellent snippet here:
+    https://djangosnippets.org/snippets/2915/</p>
+<p>showed us how change the primary key value from in a given table and in all tables that relate to it (have a foreign key pointing into it). </p>
+<p>We can exploit that to achieve this outcome with integrity. For any given table we just fetch the primary keys into a sorted list and then walk the list assigning key 1, 2, 3, 4 etc where needed (if it doesn't already have that key).Because our list is sorted we're always moving tuples down the ladder of available keys to next empty slot basically until we've compacted the whole list.</p>
+<p>And voila. Mission accomplished.</p>
+<p>Works in with database introspection, in part because the integrity of relations is a little obscured by the ORM which hides intermediary tables in ManyToMany relationships and such. At the database API level these concerns all disappear.</p>
+<p>Built and tested with Django 1.11 but the form only goes to 1.10 here. Not even sure it works on 1.10. Certainly the snippet I based it on didn't work in 1.11 and need some updating.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186</pre></div></td><td class="code"><div class="highlight"><pre><span></span><span class="c1"># -*- coding: utf-8 -*-</span>
+<span class="c1"># code is in the public domain</span>
+<span class="c1">#</span>
+<span class="c1"># Based on:</span>
+<span class="c1">#     https://djangosnippets.org/snippets/2915/</span>
+<span class="c1">#</span>
+<span class="c1"># Place this file in:</span>
+<span class="c1">#     myapp/management/commands/compact_primary_key.py</span>
+<span class="c1">#</span>
+<span class="c1"># and it should then be available as:</span>
+<span class="c1"># </span>
+<span class="c1"># ./manage.py compact_primary_keys table_name_re</span>
+<span class="c1">#</span>
+<span class="c1"># A regular expression is formed with ^table_name_re$</span>
+<span class="c1">#</span>
+<span class="c1"># So to compact all the tables in a typical app &#39;app_.*&#39; would cover it.</span>
+<span class="c1">#</span>
+<span class="c1"># Back up your database before trying this ;-). </span>
+<span class="sa">u</span><span class="sd">&#39;&#39;&#39;</span>
+
+<span class="sd">Management command to update a compact primary keys on specified tables in an integral</span>
+<span class="sd">way - meaning all relationships are updated too and data integrity is maintained.</span>
+
+<span class="sd">Only works on tables where the primary key is one integer column. The point being to</span>
+<span class="sd">adjust the keys so they run from 1 sequentially up.</span>
+
+<span class="sd">This fills any gaps in the key space that may have crept in due to deletions or such.</span>
+
+<span class="sd">Does use django&#39;s db introspection feature. Tables don&#39;t need to have django ORM models.</span>
+
+<span class="sd">Usage: manage.py update_primary_key table_name column_name value_old value_new</span>
+<span class="sd">&#39;&#39;&#39;</span>
+<span class="kn">import</span> <span class="nn">logging</span>
+<span class="kn">import</span> <span class="nn">re</span>
+
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.core.management.base</span> <span class="kn">import</span> <span class="n">BaseCommand</span><span class="p">,</span> <span class="n">CommandError</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">connection</span>
+<span class="kn">from</span> <span class="nn">django.db.transaction</span> <span class="kn">import</span> <span class="n">atomic</span>
+
+<span class="n">table_list</span><span class="o">=</span><span class="bp">None</span>
+<span class="k">def</span> <span class="nf">get_table_list</span><span class="p">(</span><span class="n">cursor</span><span class="p">):</span>
+    <span class="k">global</span> <span class="n">table_list</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">table_list</span><span class="p">:</span>
+        <span class="n">table_list</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">table_names</span><span class="p">(</span><span class="n">cursor</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">table_list</span>
+
+<span class="n">relations</span><span class="o">=</span><span class="p">{}</span> <span class="c1"># Cache</span>
+<span class="k">def</span> <span class="nf">get_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">):</span>
+    <span class="n">rels</span><span class="o">=</span><span class="n">relations</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">table_name</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">rels</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+        <span class="n">rels</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">get_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+        <span class="n">relations</span><span class="p">[</span><span class="n">table_name</span><span class="p">]</span><span class="o">=</span><span class="n">rels</span>
+    <span class="k">return</span> <span class="n">rels</span>
+
+<span class="k">def</span> <span class="nf">get_back_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">):</span>
+    <span class="n">backs</span><span class="o">=</span><span class="p">[]</span>
+    <span class="n">relations_back</span><span class="o">=</span><span class="p">{}</span>
+    <span class="k">for</span> <span class="n">ref_table</span> <span class="ow">in</span> <span class="n">get_table_list</span><span class="p">(</span><span class="n">cursor</span><span class="p">):</span>
+        <span class="n">ref_relations</span><span class="o">=</span><span class="n">get_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">ref_table</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">ref_col_idx</span><span class="p">,</span> <span class="n">ref_relation</span> <span class="ow">in</span> <span class="n">ref_relations</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">to_col</span><span class="o">=</span><span class="n">ref_relation</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">to_table</span><span class="o">=</span><span class="n">ref_relation</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">to_table</span><span class="o">!=</span><span class="n">table_name</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="c1"># Found a reference to table_name</span>
+            <span class="n">backs</span><span class="o">=</span><span class="n">relations_back</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">to_col</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">backs</span><span class="p">:</span>
+                <span class="n">backs</span><span class="o">=</span><span class="p">[]</span>
+                <span class="n">relations_back</span><span class="p">[</span><span class="n">to_col</span><span class="p">]</span><span class="o">=</span><span class="n">backs</span>
+            <span class="n">backs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">ref_col_idx</span><span class="p">,</span> <span class="n">ref_table</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">backs</span><span class="p">,</span> <span class="n">relations_back</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">update_db</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">,</span> <span class="n">col</span><span class="p">,</span> <span class="n">value_old</span><span class="p">,</span> <span class="n">value_new</span><span class="p">):</span>
+    <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">&quot;Updating table </span><span class="si">%s</span><span class="s2">, record </span><span class="si">%s</span><span class="s2"> becomes record </span><span class="si">%s</span><span class="s2"> (primary key is: </span><span class="si">%s</span><span class="s2">)&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">,</span> <span class="n">value_old</span><span class="p">,</span> <span class="n">value_new</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
+    <span class="n">relations</span> <span class="o">=</span> <span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">get_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+    
+    <span class="n">_</span><span class="p">,</span> <span class="n">relations_back</span> <span class="o">=</span> <span class="n">get_back_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+    
+    <span class="k">if</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">relations_back</span><span class="p">:</span>
+        <span class="n">relations_all</span> <span class="o">=</span> <span class="n">relations_back</span><span class="p">[</span><span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+        <span class="c1">#Find if there are any relations for the relations themselves. </span>
+        <span class="c1">#This case is mainly to support model inheritance</span>
+        <span class="k">for</span> <span class="n">rel</span> <span class="ow">in</span> <span class="n">relations_back</span><span class="p">[</span><span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">]:</span>
+            <span class="n">_</span><span class="p">,</span> <span class="n">_relations_back</span> <span class="o">=</span> <span class="n">get_back_relations</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">rel</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">rel</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="n">_relations_back</span><span class="p">:</span>
+                <span class="n">relations_all</span> <span class="o">+=</span> <span class="n">_relations_back</span><span class="p">[</span><span class="n">rel</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">relations_all</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="n">sql</span><span class="o">=</span><span class="s1">&#39;select count(*) from &quot;</span><span class="si">%s</span><span class="s1">&quot; where &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+    <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">,</span> <span class="p">[</span><span class="n">value_old</span><span class="p">])</span>
+    <span class="n">count</span><span class="o">=</span><span class="n">cursor</span><span class="o">.</span><span class="n">fetchone</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">sql</span><span class="o">=</span><span class="n">sql</span> <span class="o">%</span> <span class="n">value_old</span>
+    <span class="k">if</span> <span class="n">count</span><span class="o">==</span><span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;No row found: </span><span class="si">%s</span><span class="s1">&#39;</span> <span class="o">%</span> <span class="n">sql</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">count</span><span class="o">&gt;</span><span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;More than one row found???: </span><span class="si">%s</span><span class="s1">&#39;</span> <span class="o">%</span> <span class="n">sql</span><span class="p">)</span>
+    
+    <span class="k">def</span> <span class="nf">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">,</span> <span class="n">args</span><span class="p">):</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">sql</span> <span class="o">%</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">args</span><span class="p">))</span>
+        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">,</span> <span class="n">args</span><span class="p">)</span>
+        
+    <span class="n">execute</span><span class="p">(</span><span class="s1">&#39;update &quot;</span><span class="si">%s</span><span class="s1">&quot; set &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s where &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">),</span> <span class="p">[</span><span class="n">value_new</span><span class="p">,</span> <span class="n">value_old</span><span class="p">])</span>
+    <span class="k">for</span> <span class="n">col_idx</span><span class="p">,</span> <span class="n">ref_table</span> <span class="ow">in</span> <span class="n">relations_all</span><span class="p">:</span>
+        <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="s1">&#39;update &quot;</span><span class="si">%s</span><span class="s1">&quot; set &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s where &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">),</span> <span class="p">[</span><span class="n">value_new</span><span class="p">,</span> <span class="n">value_old</span><span class="p">])</span>
+        <span class="n">ref_descr</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">get_table_description</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">ref_table</span><span class="p">)</span>
+        
+        <span class="k">for</span> <span class="n">ref_col</span> <span class="ow">in</span> <span class="n">ref_descr</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">ref_col</span><span class="o">.</span><span class="n">name</span><span class="o">==</span><span class="n">col_idx</span><span class="p">:</span>
+                <span class="k">break</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;Column </span><span class="si">%r</span><span class="s1"> not in table </span><span class="si">%r</span><span class="s1">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">table_name</span><span class="p">))</span>
+        
+        <span class="n">execute</span><span class="p">(</span><span class="s1">&#39;update &quot;</span><span class="si">%s</span><span class="s1">&quot; set &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s where &quot;</span><span class="si">%s</span><span class="s1">&quot; = </span><span class="si">%%</span><span class="s1">s&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">ref_table</span><span class="p">,</span> <span class="n">ref_col</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">ref_col</span><span class="o">.</span><span class="n">name</span><span class="p">),</span> <span class="p">[</span><span class="n">value_new</span><span class="p">,</span> <span class="n">value_old</span><span class="p">])</span>
+
+<span class="k">def</span> <span class="nf">get_val_list</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">col</span><span class="p">,</span> <span class="n">table_name</span><span class="p">):</span>
+    <span class="n">sql</span><span class="o">=</span><span class="s1">&#39;select </span><span class="si">%s</span><span class="s1"> from &quot;</span><span class="si">%s</span><span class="s1">&quot;&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+    <span class="n">cursor</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sql</span><span class="p">)</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">cursor</span><span class="o">.</span><span class="n">fetchall</span><span class="p">()]</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">compact_table</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">):</span>
+    <span class="n">descr</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">get_table_description</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+    <span class="n">const</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">get_constraints</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+    
+    <span class="n">pk_col</span><span class="o">=</span><span class="bp">None</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">const</span><span class="p">:</span>
+        <span class="n">c</span><span class="o">=</span><span class="n">const</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">c</span><span class="p">[</span><span class="s1">&#39;primary_key&#39;</span><span class="p">]:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="s1">&#39;columns&#39;</span><span class="p">])</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">pk_col</span><span class="o">=</span><span class="n">c</span><span class="p">[</span><span class="s1">&#39;columns&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">descr</span><span class="p">:</span>
+                    <span class="k">if</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="o">==</span><span class="n">pk_col</span><span class="p">:</span>
+                        <span class="k">break</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;Column </span><span class="si">%r</span><span class="s1"> not in table </span><span class="si">%r</span><span class="s1">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">pk_col</span><span class="p">,</span> <span class="n">table_name</span><span class="p">))</span>
+                
+                <span class="n">pk_type</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">introspection</span><span class="o">.</span><span class="n">get_field_type</span><span class="p">(</span><span class="n">col</span><span class="o">.</span><span class="n">type_code</span><span class="p">,</span> <span class="n">col</span><span class="p">)</span>
+                <span class="n">is_int</span> <span class="o">=</span> <span class="n">pk_type</span> <span class="ow">in</span> <span class="p">[</span><span class="s1">&#39;IntegerField&#39;</span><span class="p">,</span> <span class="s1">&#39;AutoField&#39;</span><span class="p">,</span> <span class="s1">&#39;BigIntegerField&#39;</span><span class="p">,</span> <span class="s1">&#39;BigAutoField&#39;</span><span class="p">]</span>
+                
+                <span class="k">if</span> <span class="n">is_int</span><span class="p">:</span>
+                    <span class="k">break</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;Primary Key in table </span><span class="si">%r</span><span class="s1"> is not an integer.&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">))</span>                            
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;Primary Key in table </span><span class="si">%r</span><span class="s1"> consists of multiple columns.&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">))</span>                            
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;Table </span><span class="si">%r</span><span class="s1"> has no primary key.&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">table_name</span><span class="p">))</span>       
+    
+    <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">descr</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">col</span><span class="o">.</span><span class="n">name</span><span class="o">==</span><span class="n">pk_col</span><span class="p">:</span>
+            <span class="k">break</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CommandError</span><span class="p">(</span><span class="s1">&#39;Column </span><span class="si">%r</span><span class="s1"> not in table </span><span class="si">%r</span><span class="s1">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">pk_col</span><span class="p">,</span> <span class="n">table_name</span><span class="p">))</span>
+
+    <span class="n">pks</span> <span class="o">=</span> <span class="n">get_val_list</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">col</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+    
+    <span class="k">for</span> <span class="n">new_pk</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">pks</span><span class="p">)</span><span class="o">+</span><span class="mi">1</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">new_pk</span> <span class="o">!=</span> <span class="n">pks</span><span class="p">[</span><span class="n">new_pk</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+            <span class="n">update_db</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">,</span> <span class="n">col</span><span class="p">,</span> <span class="n">pks</span><span class="p">[</span><span class="n">new_pk</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">new_pk</span><span class="p">)</span>
+                
+<span class="k">class</span> <span class="nc">Command</span><span class="p">(</span><span class="n">BaseCommand</span><span class="p">):</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="s1">&#39;table_name column_name value_old value_new&#39;</span>
+    <span class="n">help</span> <span class="o">=</span> <span class="s1">&#39;Update a primary key and update all child-tables with a foreign key to this table.&#39;</span>
+    
+    <span class="k">def</span> <span class="nf">add_arguments</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">parser</span><span class="p">):</span>
+        <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s1">&#39;table_name_re&#39;</span><span class="p">)</span>    
+    
+    <span class="nd">@atomic</span>
+    <span class="k">def</span> <span class="nf">handle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">):</span>
+        <span class="n">rootLogger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s1">&#39;&#39;</span><span class="p">)</span>
+        <span class="n">rootLogger</span><span class="o">.</span><span class="n">setLevel</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">INFO</span><span class="p">)</span>
+
+        <span class="n">table_name_re</span> <span class="o">=</span> <span class="n">options</span><span class="p">[</span><span class="s1">&#39;table_name_re&#39;</span><span class="p">]</span>
+        
+        <span class="n">cursor</span><span class="o">=</span><span class="n">connection</span><span class="o">.</span><span class="n">cursor</span><span class="p">()</span>
+        
+        <span class="n">all_tables</span> <span class="o">=</span> <span class="n">get_table_list</span><span class="p">(</span><span class="n">cursor</span><span class="p">)</span>
+
+        <span class="n">RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">&#39;^&#39;</span> <span class="o">+</span> <span class="n">table_name_re</span> <span class="o">+</span> <span class="sa">r</span><span class="s1">&#39;$&#39;</span><span class="p">)</span>
+        
+        <span class="n">tables</span> <span class="o">=</span> <span class="p">[</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">all_tables</span> <span class="k">if</span> <span class="n">RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">t</span><span class="p">)]</span>
+        
+        <span class="k">for</span> <span class="n">table_name</span> <span class="ow">in</span> <span class="n">tables</span><span class="p">:</span>
+            <span class="n">compact_table</span><span class="p">(</span><span class="n">cursor</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

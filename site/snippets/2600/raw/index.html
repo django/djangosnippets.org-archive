@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2600</title>
+<pre>&quot;&quot;&quot;
+Decrease the verbosity of writing view tests.
+
+Old way:
+
+    self.client.get(reverse(&quot;my-view&quot;))
+    self.client.post(reverse(&quot;my-view&quot;), data={&quot;key&quot;: &quot;value&quot;})
+    self.client.login(&quot;username&quot;, &quot;password&quot;)
+    self.client.get(reverse(&quot;my-other-view&quot;))
+    self.client.logout()
+
+    self.client.post(reverse(&quot;my-other-view&quot;), data={&quot;key&quot;: &quot;value&quot;}
+    self.assertEqual(response.status_code, 302)
+    self.assertEqual(response[&quot;Location&quot;], &quot;http://remoteserver/&quot;)
+
+    session = self.client.session
+    session[&quot;key&quot;] = &quot;value&quot;
+    session.save()
+
+New way:
+
+    self.client.get(&quot;my-view&quot;)
+    self.client.post(&quot;my-view&quot;, data={&quot;key&quot;: &quot;value&quot;})
+    with self.login(&quot;username&quot;, &quot;password&quot;):
+        self.client.get(&quot;my-other-view&quot;)
+
+    self.assertRedirectsTo(response, &quot;http://remoteserver/&quot;)
+
+    session = self.session
+    session[&quot;key&quot;] = &quot;value&quot;
+    session.save()
+
+By default also patches the template loader and initiates the client session.
+&quot;&quot;&quot;
+
+from django.conf import settings
+from django.core.urlresolvers import reverse
+from django.template import Template
+from django.test import TestCase
+from django.utils.importlib import import_module
+import django.template.loader
+
+
+class login(object):
+    def __init__(self, testcase, user, password):
+        self.testcase = testcase
+        success = testcase.client.login(username=user, password=password)
+        self.testcase.assertTrue(
+            success,
+            &quot;login with username=%r, password=%r failed&quot; % (user, password)
+        )
+
+    def __enter__(self):
+        pass
+
+    def __exit__(self, *args):
+        self.testcase.client.logout()
+
+
+class LazyTestCase(TestCase):
+    patch_templates = True
+
+    def login(self, user, password):
+        return login(self, user, password)
+
+    def get(self, url_name, data=None, *args, **kwargs):
+        data = data or {}
+        return self.client.get(
+            reverse(url_name, args=args, kwargs=kwargs), data
+        )
+
+    def post(self, url_name, data=None, *args, **kwargs):
+        return self.client.post(
+            reverse(url_name, args=args, kwargs=kwargs), data
+        )
+
+    @property
+    def session(self):
+        return self.client.session
+
+    def load_data(self):
+        return
+
+    def setUp(self):
+        if self.patch_templates:
+            self.get_template = django.template.loader.get_template
+            def get_template(*args, **kwargs):
+                return Template(&quot;&quot;)
+            django.template.loader.get_template = get_template
+
+        if &quot;django.contrib.sessions&quot; in settings.INSTALLED_APPS:
+            # Workaround for https://code.djangoproject.com/ticket/15740
+            engine = import_module(settings.SESSION_ENGINE)
+            store = engine.SessionStore()
+            store.save()
+            self.client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+
+        self.load_data()
+
+    def tearDown(self):
+        if self.patch_templates:
+            django.template.loader.get_template = self.get_template
+
+    def assertRedirectsTo(self, response, url):
+        &quot;&quot;&quot;
+        Assert that a response redirects to a specific url without trying to
+        load the other page.
+        &quot;&quot;&quot;
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response[&quot;Location&quot;], url)</pre>

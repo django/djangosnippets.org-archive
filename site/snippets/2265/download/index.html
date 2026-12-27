@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2265</title>
+<pre># -*- coding: utf-8 -*-
+&quot;&quot;&quot;
+Templatetag that fixes problems with request.GET manipulation in templates.
+Example usage:
+
+Add static var with static value to get:
+* {% urlget &#x27;var&#x27;=&#x27;val&#x27; %}
+
+Add dynamic val (from template vars) to static variable:
+* {% urlget &#x27;var&#x27;=val %}
+
+Using dynamic variable names works similiar - adding dynamic varialbe
+(from template vars):
+* {% urlget var=&#x27;val&#x27; %}
+
+Clearing variable from GET string:
+* {% urlget &#x27;var&#x27;=&#x27;&#x27; %}
+
+Retrieving GET string:
+* {% urlget %}
+&quot;&quot;&quot;
+
+
+from django.template import Library
+from django import template
+
+register = Library()
+
+
+def do_urlget(parser, token):
+    u&quot;&quot;&quot;Prepare data for urlget&quot;&quot;&quot;
+    tmp = token.split_contents()
+    if len(tmp) &gt; 1:
+        _tag_name, data = tmp
+    else:
+        _tag_name = tmp
+        data = None
+    return URLGetNode(data)
+
+
+class URLGetNode(template.Node):
+    u&quot;&quot;&quot;urlget renderer class&quot;&quot;&quot;
+
+    def __init__(self, data):
+        u&quot;&quot;&quot;Setup parameters&quot;&quot;&quot;
+        super(URLGetNode, self).__init__()
+        self.data = data
+
+    def get_value(self, val, context):
+        u&quot;&quot;&quot;
+        Read value of variable from template context or return variable name
+        as value
+        &quot;&quot;&quot;
+        if (val[0] == val[-1] and val[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;)):
+            val = val[1:-1]
+        else:
+            val = template.Variable(val).resolve(context)
+        return unicode(val)
+
+    def render(self, context):
+        &quot;&quot;&quot;Render new GET string&quot;&quot;&quot;
+        request = context[&#x27;request&#x27;]
+        get_data = request.GET.copy()
+
+        tag_params = {}
+        if self.data:
+            param_list = self.data.split(&#x27;&amp;&#x27;)
+
+            # Setup tag parameters
+            for item in param_list:
+                param_key, param_val = item.split(&#x27;=&#x27;)
+                key = self.get_value(param_key, context)
+                val = self.get_value(param_val, context)
+                tag_params[key] = val
+
+            for key, val in tag_params.items():
+                if key in get_data:
+                    del get_data[key]
+                    if val:
+                        get_data.update({key: val})
+                else:
+                    get_data.update({key: val})
+
+            output = get_data.urlencode()
+            if output:
+                return u&quot;?%s&quot; % output
+            else:
+                return &quot;&quot;
+
+register.tag(&#x27;urlget&#x27;, do_urlget)
+</pre>

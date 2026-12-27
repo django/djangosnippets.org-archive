@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10669</title>
+<pre>from itertools import chain
+from django import forms
+from django.contrib.admin import widgets
+from django.utils.encoding import smart_unicode, force_unicode, force_text
+from django.utils.html import escape, conditional_escape
+
+
+class MPTTModelChoiceIterator(forms.models.ModelChoiceIterator):
+    &quot;&quot;&quot;MPTT version of ModelChoiceIterator&quot;&quot;&quot;
+    def choice(self, obj):
+        &quot;&quot;&quot;Overriding choice method&quot;&quot;&quot;
+        tree_id = getattr(obj, self.queryset.model._mptt_meta.tree_id_attr, 0)
+        left = getattr(obj, self.queryset.model._mptt_meta.left_attr, 0)
+        return super(MPTTModelChoiceIterator,
+                     self).choice(obj) + ((tree_id, left),)
+
+
+class MPTTModelMultipleChoiceField(forms.ModelMultipleChoiceField):
+    &quot;&quot;&quot;MPTT version of ModelMultipleChoiceField&quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        self.level_indicator = kwargs.pop(&#x27;level_indicator&#x27;, &#x27;+--&#x27;)
+        super(MPTTModelMultipleChoiceField, self).__init__(*args, **kwargs)
+
+    def label_from_instance(self, obj):
+        &quot;&quot;&quot;Creates labels which represent the tree level of each node
+        when generating option labels.&quot;&quot;&quot;
+        return u&#x27;%s %s&#x27; % (self.level_indicator * getattr(
+            obj, obj._mptt_meta.level_attr), smart_unicode(obj))
+
+    def _get_choices(self):
+        &quot;&quot;&quot;Overriding _get_choices&quot;&quot;&quot;
+        if hasattr(self, &#x27;_choices&#x27;):
+            return self._choices
+        return MPTTModelChoiceIterator(self)
+
+    choices = property(_get_choices, forms.ChoiceField._set_choices)
+
+
+class MPTTFilteredSelectMultiple(widgets.FilteredSelectMultiple):
+    &quot;&quot;&quot;MPTT version of FilteredSelectMultiple&quot;&quot;&quot;
+    def render_options(self, choices, selected_choices):
+        &quot;&quot;&quot;
+        This is copy&#x27;n&#x27;pasted from django.forms.widgets Select(Widget)
+        change to the for loop and render_option so they will unpack
+        and use our extra tuple of mptt sort fields (if you pass in
+        some default choices for this field, make sure they have the
+        extra tuple too!)
+        &quot;&quot;&quot;
+        def render_option(option_value, option_label, sort_fields):
+            &quot;&quot;&quot;Inner scope render_option&quot;&quot;&quot;
+            option_value = force_unicode(option_value)
+            selected_html = (option_value in selected_choices) \
+                and u&#x27; selected=&quot;selected&quot;&#x27; or &#x27;&#x27;
+            return u&#x27;&lt;option value=&quot;%s&quot; data-tree-id=&quot;%s&quot; &#x27; \
+                   &#x27;data-left-value=&quot;%s&quot;%s&gt;%s&lt;/option&gt;&#x27; % (
+                       escape(option_value),
+                       sort_fields[0],
+                       sort_fields[1],
+                       selected_html,
+                       conditional_escape(force_unicode(option_label)),
+                   )
+        # Normalize to strings.
+        selected_choices = set([force_unicode(v) for v in selected_choices])
+        output = []
+        for option_value, option_label, sort_fields in chain(
+                self.choices, choices):
+            if isinstance(option_label, (list, tuple)):
+                output.append(u&#x27;&lt;optgroup label=&quot;%s&quot;&gt;&#x27; % escape(
+                    force_unicode(option_value)))
+                for option in option_label:
+                    output.append(render_option(*option))
+                output.append(u&#x27;&lt;/optgroup&gt;&#x27;)
+            else:
+                output.append(render_option(option_value, option_label,
+                                            sort_fields))
+        return u&#x27;\n&#x27;.join(output)
+
+    def optgroups(self, name, value, attrs=None):
+        &quot;&quot;&quot;Return a list of optgroups for this widget.
+
+        Adapted from django.forms.widgets.ChoiceWidget.optgroups method, the only change was
+        adding `(t, p)` in the for loop&quot;&quot;&quot;
+        groups = []
+        has_selected = False
+
+        for index, (option_value, option_label, (t, l)) in enumerate(chain(self.choices)):
+            if option_value is None:
+                option_value = &#x27;&#x27;
+
+            subgroup = []
+            if isinstance(option_label, (list, tuple)):
+                group_name = option_value
+                subindex = 0
+                choices = option_label
+            else:
+                group_name = None
+                subindex = None
+                choices = [(option_value, option_label)]
+            groups.append((group_name, subgroup, index))
+
+            for subvalue, sublabel in choices:
+                selected = (
+                    force_text(subvalue) in value and
+                    (has_selected is False or self.allow_multiple_selected)
+                )
+                if selected is True and has_selected is False:
+                    has_selected = True
+                subgroup.append(self.create_option(
+                    name, subvalue, sublabel, selected, index,
+                    subindex=subindex, attrs=attrs,
+                ))
+                if subindex is not None:
+                    subindex += 1
+        return groups
+
+    class Media:
+        # extend = False
+        js = (&quot;admin/js/core.js&quot;,
+              &quot;js/mptt_m2m_selectbox.js&quot;,
+              &quot;admin/js/SelectFilter2.js&quot;,)</pre>

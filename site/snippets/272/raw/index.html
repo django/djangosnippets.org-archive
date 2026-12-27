@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 272</title>
+<pre>from django.conf import settings
+from django.db.models.query import QuerySet, GET_ITERATOR_CHUNK_SIZE, EmptyResultSet
+from django.db.models.manager import Manager
+from django.db.models import Model
+from django.db import backend, connection, transaction
+
+__all__ = [&#x27;ProcedureManager&#x27;]
+
+class PreparedStatementError(Exception):
+    pass
+
+class QuerySetLimitationError(PreparedStatementError):
+    pass
+
+class InvalidSQLProcedure(PreparedStatementError):
+    pass
+
+
+if &#x27;mysql&#x27; in settings.DATABASE_ENGINE.lower():
+    prepared_command = &#x27;CALL&#x27;
+    db_mysql = True
+else:
+    prepared_command = &#x27;SELECT * FROM&#x27;
+    db_mysql = False
+
+class QuerySetPrepared(QuerySet):
+    &quot;&quot;&quot;A QuerySet that represents the resultset of
+    a procedure -- either through MySQL&#x27;s CALL
+    or PostgreSQL&#x27;s stored functions.
+
+    USAGE
+    =====
+    To obtain one of these objects, simply
+    do::
+
+        result = Model.objecs.filter_by_procedure(&#x27;procedure_name&#x27;,arg1, ...)
+
+    LIMITATIONS
+    ===========
+    Since there are a lot of limitations in MySQL with stored procedures,
+    you cannot do much with this. You cannot filter, exclude, order, or
+    otherwise modify this query.
+    &quot;&quot;&quot;
+
+    def __init__(self, *args, **kwargs):
+        &quot;&quot;&quot; Define the procedure variables. &quot;&quot;&quot;
+        self._proc_params = ()
+        self._proc_name = &#x27;&#x27;
+        super(QuerySetPrepared, self).__init__(*args, **kwargs)
+    
+    def iterator(self):
+        &quot;&quot;&quot; Like the Django iterator except is used for calling stored
+        procedures.
+        &quot;&quot;&quot;
+        # set the params that we&#x27;re going to call the stored procedure of
+        proc_params = self._proc_params
+
+        proc_name = self._proc_name
+
+        try:
+            select, sql, params = self._get_sql_clause()
+        except EmptyResultSet:
+            raise StopIteration
+
+        index_start = len(sql)
+
+        for token in (&#x27; ORDER BY &#x27;, &#x27; WHERE &#x27;, &#x27; LIMIT &#x27;,):
+            current_index = sql.find(token)
+            if current_index != -1 and current_index &lt; index_start:
+                index_start = current_index
+
+        if index_start == len(sql) or db_mysql:
+            where_clause = &#x27;&#x27;
+        else:
+            where_clause = sql[index_start:].replace(&#x27;&quot;%s&quot;.&#x27; % self.model._meta.db_table, &#x27;&#x27;)
+
+        cursor = connection.cursor()
+        cursor.execute(&quot;%s %s(%s)%s&quot; % (prepared_command,
+                                        proc_name,
+                                        &#x27;, &#x27;.join(&#x27;%s&#x27; for x in proc_params),
+                                        where_clause),
+                        proc_params+params)
+
+        model_keys = [f.column for f in self.model._meta.fields]
+
+        while 1:
+            rows = cursor.dictfetchmany(GET_ITERATOR_CHUNK_SIZE)
+            if not rows:
+                raise StopIteration
+            for row in rows:
+                # very simple &quot;return result of procedure&quot;
+                try:
+                    args = [row[model_key] for model_key in model_keys]
+                except KeyError:
+                    raise InvalidSQLProcedure(&quot;&#x27;%s&#x27; does not provide the all the correct columns for the model, %s&quot; %
+                                              (proc_name, tuple(model_keys)))
+                object_ = self.model(*args)
+                object_.__dict__.update(row)
+                yield object_
+
+
+    def count(self):
+        &quot;&quot;&quot; Counts the number of objects this queryset represents. &quot;&quot;&quot;
+        if self._result_cache is not None:
+            return len(self._result_cache)
+                # since we&#x27;re using a stored procedure/prepared statement,
+        # we cannot use COUNT
+
+        if db_mysql:
+            return len(self._get_data())
+        else:
+
+            counter = self._clone()
+
+            offset = counter._offset
+            limit = counter._limit
+
+            
+            cursor = connection.cursor()
+            cursor.execute(&#x27;SELECT COUNT(*) FROM %s(%s)&#x27; % (self._proc_name,
+                                                            &#x27;, &#x27;.join(&#x27;%s&#x27; for x in self._proc_params)),
+                           self._proc_params)
+            count = cursor.fetchone()[0]
+
+            if offset:
+                count = max(0, count - offset)
+            if limit:
+                count = min(limit, count)
+
+            return count
+
+    def complain(self, *args, **kwargs):
+        raise QuerySetLimitationError(&quot;You cannot perform this operation on a query that uses prepared statements or stored procedures.&quot;)
+
+    def complain_optionally(method):
+        &quot;&quot;&quot; Complain only if the database backend is MySQL. &quot;&quot;&quot;
+
+        if db_mysql:
+            return QuerySet.complain
+        else:
+            return method
+
+    # These functions are not allowed when used with MySQL&#x27;s Stored Procedures
+    _filter_or_exclude = complain_optionally(QuerySet._filter_or_exclude)
+    complex_filter = complain_optionally(QuerySet.complex_filter)
+    order_by = complain_optionally(QuerySet.order_by)
+    distinct = complain_optionally(QuerySet.distinct)
+
+    # These functions will not work with any of this.
+    values = complain
+    dates = complain
+    delete = complain
+    extra = complain
+    select_related = complain
+    in_bulk = complain
+
+    def __getitem__(self, k):
+        if db_mysql:
+            return self._get_data().__getitem__(k)
+        else:
+            return super(QuerySetPrepared, self).__getitem__(k)
+
+    def _clone(self, klass=None, **kwargs):
+        &quot;&quot;&quot; Clone this queryset to a new one. &quot;&quot;&quot;
+        if klass is None:
+            klass = self.__class__
+        c = super(QuerySetPrepared, self)._clone(klass, **kwargs)
+
+        c._proc_name = self._proc_name
+        c._proc_params = self._proc_params
+        return c
+
+
+class ProcedureManager(Manager):
+
+    &quot;&quot;&quot; ``ProcedureManager`` allows Django Models to easily call
+    procedures from the database. This manager exposes two
+    additional functions to ``Model.objects``::
+
+      - ``values_from_procedure``: Returns a list of tuples that were
+                                   returned from the call.
+
+      - ``filter_by_procedure``: Returns a ``QuerySetPrepared`` that represents
+                                 the list of objects returned by that procedure.
+
+    USAGE
+    =====
+
+    To use, simply add the objects statement in your model. For example::
+
+        class Article(models.Model):
+            objects = ProcedureManager()
+
+    Then just call it like any filter::
+
+        Article.objects.filter_by_procedure(&#x27;articles_with_author&#x27;, request.user)
+    &quot;&quot;&quot;
+
+    def values_from_procedure(self, proc_name, *proc_params):
+        &quot;&quot;&quot; Return whatever a result of a procedure is.
+
+        The proc_name is the name of a stored procedure or function.
+
+        This will return a list of dictionaries representing the
+        rows and columns of the result.
+        &quot;&quot;&quot;
+        new_params = [clean_param(param) for param in proc_params]
+
+        cursor = connection.cursor()
+        cursor.execute(&quot;%s %s(%s)&quot; % (prepared_command,
+                                      proc_name,
+                                      &#x27;, &#x27;.join(&#x27;%s&#x27; for x in new_params)),
+                       new_params)
+
+        rows = cursor.dictfetchmany(GET_ITERATOR_CHUNK_SIZE)
+
+        retVal = []
+
+        while rows:
+            for row in rows:
+                retVal.append(row)
+            rows = cursor.dictfetchmany(GET_ITERATOR_CHUNK_SIZE)
+
+        return retVal
+
+    def filter_by_procedure(self, proc_name, *proc_params):
+        &quot;&quot;&quot; Use this to get a QuerySetPrepared of objects by a
+        database procedure.
+        &quot;&quot;&quot;
+        query_set = self.get_query_set()
+        proc_query_set = QuerySetPrepared()
+        proc_query_set.__dict__.update(query_set.__dict__)
+
+        new_params = [clean_param(param) for param in proc_params]
+
+        proc_query_set._proc_name   = proc_name
+        proc_query_set._proc_params = new_params
+
+        del query_set
+
+        return proc_query_set
+
+
+def clean_param(param):
+    if hasattr(param, &#x27;_get_pk_val&#x27;):
+        # has a pk value -- must be a model
+        return str(param._get_pk_val())
+    
+    if callable(param):
+        # it&#x27;s callable, should call it.
+        return str(param())
+
+    return str(param)
+</pre>

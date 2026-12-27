@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1438</title>
+<pre>&quot;&quot;&quot;
+Improved YAML serializer by rspeer@mit.edu. Uses a stream of documents so that
+it doesn&#x27;t have to keep all database entries in memory.
+
+Requires PyYaml (http://pyyaml.org/), but that&#x27;s checked for in __init__.
+
+To use it, add a line like this to your settings.py::
+  
+  SERIALIZATION_MODULES = {
+      &#x27;yaml&#x27;: &#x27;path.to.import.this.module&#x27;
+  }
+&quot;&quot;&quot;
+
+from StringIO import StringIO
+import yaml
+from django.utils.encoding import smart_unicode
+
+try:
+    import decimal
+except ImportError:
+    from django.utils import _decimal as decimal # Python 2.3 fallback
+
+from django.db import models
+from django.core.serializers.python import Serializer as PythonSerializer
+from django.core.serializers.python import Deserializer as PythonDeserializer
+
+class DjangoSafeDumper(yaml.SafeDumper):
+    def represent_decimal(self, data):
+        return self.represent_scalar(&#x27;tag:yaml.org,2002:str&#x27;, str(data))
+
+DjangoSafeDumper.add_representer(decimal.Decimal, DjangoSafeDumper.represent_decimal)
+
+class Serializer(PythonSerializer):
+    &quot;&quot;&quot;
+    Convert a queryset to YAML.
+    &quot;&quot;&quot;
+    
+    internal_use_only = False
+    
+    def handle_field(self, obj, field):
+        # A nasty special case: base YAML doesn&#x27;t support serialization of time
+        # types (as opposed to dates or datetimes, which it does support). Since
+        # we want to use the &quot;safe&quot; serializer for better interoperability, we
+        # need to do something with those pesky times. Converting &#x27;em to strings
+        # isn&#x27;t perfect, but it&#x27;s better than a &quot;!!python/time&quot; type which would
+        # halt deserialization under any other language.
+        if isinstance(field, models.TimeField) and getattr(obj, field.name) is not None:
+            self._current[field.name] = str(getattr(obj, field.name))
+        else:
+            super(Serializer, self).handle_field(obj, field)
+    
+    def end_object(self, obj):
+        the_object = {
+            &quot;model&quot;  : smart_unicode(obj._meta),
+            &quot;pk&quot;     : smart_unicode(obj._get_pk_val(), strings_only=True),
+            &quot;fields&quot; : self._current
+        }
+        self._current = None
+        dumpstr = yaml.dump(the_object, Dumper=DjangoSafeDumper,
+        explicit_start=True, **self.options)
+        self.stream.write(dumpstr)
+
+    def start_serialization(self):
+        self.options.pop(&#x27;stream&#x27;, None)
+        self.options.pop(&#x27;fields&#x27;, None)
+        PythonSerializer.start_serialization(self)
+
+    def end_serialization(self):
+        self.stream.close()
+
+    def getvalue(self):
+        return self.stream.getvalue()
+
+def Deserializer(stream_or_string, **options):
+    &quot;&quot;&quot;
+    Deserialize a stream or string of YAML data.
+    &quot;&quot;&quot;
+    if isinstance(stream_or_string, basestring):
+        stream = StringIO(stream_or_string)
+    else:
+        stream = stream_or_string
+    for obj in PythonDeserializer(yaml.load_all(stream)):
+        yield obj
+
+</pre>

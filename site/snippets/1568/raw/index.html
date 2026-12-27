@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1568</title>
+<pre>from django.template import Library, Node, TemplateSyntaxError, Variable
+from django.conf import settings
+from django.core import urlresolvers
+
+register = Library()
+
+class ViewNode(Node):
+    def __init__(self, url_or_view, args, kwargs):
+        self.url_or_view = url_or_view
+        self.args = args
+        self.kwargs = kwargs
+
+    def render(self, context):
+        if &#x27;request&#x27; not in context:
+            return &quot;&quot;
+        request = context[&#x27;request&#x27;]
+
+        url_or_view = Variable(self.url_or_view).resolve(context)
+        try:
+            urlconf = getattr(request, &quot;urlconf&quot;, settings.ROOT_URLCONF)
+            resolver = urlresolvers.RegexURLResolver(r&#x27;^/&#x27;, urlconf)
+            view, args, kwargs = resolver.resolve(url_or_view)
+        except:
+            view = urlresolvers.get_callable(url_or_view, True)
+            args = [Variable(arg).resolve(context) for arg in self.args]
+            kwargs = {}
+            for key, value in self.kwargs.items():
+                kwargs[key] = Variable(value).resolve(context)
+
+        try:
+            if callable(view):
+                return view(context[&#x27;request&#x27;], *args, **kwargs).content
+            raise &quot;%r is not callable&quot; % view
+        except:
+            if settings.TEMPLATE_DEBUG:
+                raise
+        return &quot;&quot;
+
+
+def do_view(parser, token):
+    &quot;&quot;&quot;
+    Inserts the output of a view, using fully qualified view name (and then some
+    args), a or local Django URL.
+
+     {% view view_or_url arg[ arg2] k=v [k2=v2...] %}
+
+    This might be helpful if you are trying to do &#x27;on-server&#x27; AJAX of page
+    panels. Most browsers can call back to the server to get panels of content
+    asynchonously, whilst others (such as mobiles that don&#x27;t support AJAX very
+    well) can have a template that embeds the output of the URL synchronously
+    into the main page. Yay! Go the mobile web!
+
+    Follow standard templatetag instructions for installing.
+
+    IMPORTANT: the calling template must receive a context variable called
+    &#x27;request&#x27; containing the original HttpRequest. This means you should be OK
+    with permissions and other session state.
+
+    ALSO NOTE: that middleware is not invoked on this &#x27;inner&#x27; view.
+
+    Example usage...
+
+    Using a view name (or something that evaluates to a view name):
+     {% view &quot;mymodule.views.inner&quot; &quot;value&quot; %}
+     {% view &quot;mymodule.views.inner&quot; keyword=&quot;value&quot; %}
+     {% view &quot;mymodule.views.inner&quot; arg_expr %}
+     {% view &quot;mymodule.views.inner&quot; keyword=arg_expr %}
+     {% view view_expr &quot;value&quot; %}
+     {% view view_expr keyword=&quot;value&quot; %}
+     {% view view_expr arg_expr %}
+     {% view view_expr keyword=arg_expr %}
+
+    Using a URL (or something that evaluates to a URL):
+     {% view &quot;/inner&quot; %}
+     {% view url_expr %}
+
+
+    (Note that every argument will be evaluated against context except for the
+    names of any keyword arguments. If you&#x27;re warped enough to need evaluated
+    keyword names, then you&#x27;re probably smart enough to add this yourself!)
+
+    &quot;&quot;&quot;
+
+    args = []
+    kwargs = {}
+    tokens = token.split_contents()
+    if len(tokens)&lt;2:
+        raise TemplateSyntaxError, (&quot;%r tag requires one or more arguments&quot; %
+                                    token.contents.split()[0])
+    tag_name = tokens.pop(0)
+    url_or_view = tokens.pop(0)
+    for token in tokens:
+        equals = token.find(&quot;=&quot;)
+        if equals == -1:
+            args.append(token)
+        else:
+            kwargs[str(token[:equals])] = token[equals+1:]
+    return ViewNode(url_or_view, args, kwargs)
+
+register.tag(&#x27;view&#x27;, do_view)</pre>

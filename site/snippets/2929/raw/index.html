@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2929</title>
+<pre>class LightweightMixin(object):
+    &quot;&quot;&quot; Manager mixin for lightweight functionality. &quot;&quot;&quot;
+    # heavy fields to defer in lightweight querysets
+    heavyweight_fields = ()
+    # relations that are always fetched with lightweight queries
+    always_related_models = {}
+
+    def as_public(self, qs, **kwargs):
+        &quot;&quot;&quot; Apply visibility filter and relation prefetch on given QuerySet/Batch. &quot;&quot;&quot;
+        return qs
+
+    def public(self, **kwargs):
+        &quot;&quot;&quot; Returns default queryset with `as_public()` applied. &quot;&quot;&quot;
+        return self.as_public(self.all(), **kwargs)
+
+    def lightweight(self, select=None, relations=None, **kwargs):
+        &quot;&quot;&quot; Returns public() queryset with `as_lightweight()` applied. &quot;&quot;&quot;
+        return self.as_lightweight(self.public(**kwargs), select=select, relations=relations)
+
+    def as_lightweight(self, qs, prefix=&#x27;&#x27;, select=None, relations=None):
+        &quot;&quot;&quot;
+            Defer heavy-weight fields in given queryset.
+
+            By default this method defers heavyweight fields in all relations, which
+            are specified in `always_related_models`. Set `relations` to `False`
+            to disable this behavior. You may override default relations by
+            passing `dict` to `relations` argument.
+
+            :Arguments:
+                - `qs` (`QuerySet`): queryset to defer
+                - `prefix` (str): object prefix, used in recursive defers
+                - `select` (list of str): heavy fields that will be not defered
+                - `relations` (dict or bool): recursively apply itself to relations.
+        &quot;&quot;&quot;
+        defer = []
+        select = set(select) if select else ()
+        for fld in self.heavyweight_fields:
+            pat = &quot;%s%s&quot; % (prefix, fld)
+            if pat not in select:
+                defer.append(pat)
+
+        qs = qs.defer(*defer)
+        if relations is not False: # by default always applies with default relations
+            qs = self.as_lightweight_relations(qs, prefix=prefix, select=select, relations=relations)
+
+        return qs
+
+    def as_lightweight_relations(self, qs, prefix=&#x27;&#x27;, select=None, relations=None):
+        &quot;&quot;&quot; Propogate defer calls to relations. &quot;&quot;&quot;
+        relations = relations or self.always_related_models
+        for fld, model in relations.iteritems():
+            relpref = &quot;%s%s__&quot; % (prefix, fld)
+            qs = model.objects.as_lightweight(qs, relpref, select=select)
+
+        return qs</pre>

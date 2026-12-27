@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2694</title>
+<pre>from django.test.simple import DjangoTestSuiteRunner
+from django.conf import settings
+from django.core.urlresolvers import resolve, get_resolver
+
+IGNORED_COVERAGE_URLS = getattr(settings, &#x27;IGNORED_COVERAGE_URLS&#x27;, [])
+
+def get_configured_url_names(urllist=None):
+    &quot;&quot;&quot;Recurses through django url resolvers to get a full
+    list of all url names&quot;&quot;&quot;
+    if urllist is None:
+        urllist = get_resolver(None).url_patterns
+    unique_names = set()
+    for entry in urllist:
+        name = getattr(entry, &#x27;name&#x27;, None)
+        if entry.regex.pattern in IGNORED_COVERAGE_URLS:
+            continue
+        if name is not None:
+            unique_names.add(name)
+        if hasattr(entry, &#x27;url_patterns&#x27;):
+            unique_names.update(get_configured_url_names(entry.url_patterns))
+    return unique_names
+
+unique_url_names = set()
+class UrlMiddlewareLogger(object):
+    def process_request(self, request):
+        unique_url_names.add(resolve(request.path).url_name)
+
+class CustomTestRunner(DjangoTestSuiteRunner):
+    def __init__(self, *args, **kwargs):
+        super(CustomTestRunner, self).__init__(*args, **kwargs)
+
+    def run_tests(self, test_labels, **kwargs):
+        # setup custom middleware class that records urls accessed
+        orig_middleware = getattr(settings, &#x27;MIDDLEWARE_CLASSES&#x27;, [])
+        middleware = tuple(list(orig_middleware) +
+                           [__name__ + &#x27;.UrlMiddlewareLogger&#x27;])
+        setattr(settings, &#x27;MIDDLEWARE_CLASSES&#x27;, middleware)
+        
+        test_results = super(CustomTestRunner, self).run_tests(test_labels, **kwargs)
+        
+        # reset middleware back to what it was
+        setattr(settings, &#x27;MIDDLEWARE_CLASSES&#x27;, orig_middleware)
+        
+        configured_names = get_configured_url_names()
+        missed_names = sorted(configured_names.difference(unique_url_names))
+        hit_names = configured_names.intersection(unique_url_names)
+        print &#x27;-----------------------------------------------------&#x27;
+        print &#x27;Status: %d of %d URLs hit in test suite&#x27; % (len(hit_names), len(configured_names))
+        print &#x27;-----------------------------------------------------&#x27;
+        if len(missed_names) &gt; 0:
+            print &#x27;URL Names in URL Configuration not hit in test suite:&#x27;
+            print &#x27;-----------------------------------------------------&#x27;
+            for missed_name in missed_names:
+                print &#x27;  &#x27; + missed_name
+        print
+        
+        return test_results</pre>

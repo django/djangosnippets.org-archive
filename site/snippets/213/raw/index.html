@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 213</title>
+<pre>#
+# middleware
+#
+from django.conf import settings
+from django import http
+
+class VhostMiddleware(object):
+
+    def process_request(self, req):
+        &#x27;&#x27;&#x27;
+        Pull HTTP header containing the vhost base path into the request object
+        &#x27;&#x27;&#x27;
+        vhost_header_name = getattr(settings, &quot;VHOST_HEADER&quot;, &quot;HTTP_X_BASE_PATH&quot;)
+        base_path = req.META.get(vhost_header_name, &quot;&quot;)
+        ## eliminate trailing slash ##
+        if base_path.endswith(&#x27;/&#x27;):
+            base_path = base_path[:-1]
+        req.base_path = base_path
+        return None
+
+    def process_response(self, req, res):
+        &#x27;&#x27;&#x27;
+        Adjust redirects to include the base path
+        &#x27;&#x27;&#x27;
+        if res.status_code in (301,302) and not res[&quot;Location&quot;].startswith(req.base_path)                                                                and res[&quot;Location&quot;].startswith(&quot;/&quot;):
+            res[&quot;Location&quot;] = &quot;%s%s&quot; % (req.base_path,res[&quot;Location&quot;])
+
+        return res
+
+#
+# Context Processor
+#
+def VhostContextProcessor(request):
+    ctx = {&quot;base_path&quot;: &quot;&quot;}
+    try:
+        ctx[&quot;base_path&quot;] = request.base_path
+    except:
+        pass
+    return ctx</pre>

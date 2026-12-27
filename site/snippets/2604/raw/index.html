@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2604</title>
+<pre>### settings.py ###
+
+# active directory authentication module
+AD_DNS_NAME = &#x27;dc.com&#x27;												# FQDN of your DC
+ If using non-SSL use these
+#AD_LDAP_PORT=389
+#AD_LDAP_URL=&#x27;ldap://%s:%s&#x27; % 
+(AD_DNS_NAME,AD_LDAP_PORT)
+# If using SSL use these:
+AD_LDAP_PORT=636
+AD_LDAP_URL=&#x27;ldaps://%s:%s&#x27; % (AD_DNS_NAME,AD_LDAP_PORT)
+
+AD_SEARCH_DN = &#x27;ou=Staff,dc=example,dc=com&#x27;
+AD_NT4_DOMAIN = &#x27;YOURDOMAIN&#x27;
+AD_SEARCH_FIELDS = [&#x27;mail&#x27;,&#x27;givenName&#x27;,&#x27;sn&#x27;,&#x27;sAMAccountName&#x27;,&#x27;memberOf&#x27;]
+AD_MEMBERSHIP_ADMIN = [&#x27;admingroup&#x27;]											# this ad group gets superuser status in django
+AD_MEMBERSHIP_REQ = AD_MEMBERSHIP_ADMIN + [&#x27;anothergroup&#x27;, &#x27;secondarygroup&#x27;]	# only members of this group can access
+AD_CERT_FILE = &#x27;/path/to/certile.pem&#x27;	# this is the certificate of the Certificate Authority issuing your DCs certificate
+AD_DEBUG=True
+AD_DEBUG_FILE=&#x27;/tmp/ldap.debug&#x27;
+
+AUTHENTICATION_BACKENDS = (
+    &#x27;... .backend.ActiveDirectoryAuthenticationBackend&#x27;,
+    &#x27;django.contrib.auth.backends.ModelBackend&#x27;
+)
+
+### backend.py ###
+import ldap
+import os
+import re
+import datetime
+
+from django.conf import settings
+from django.contrib.auth.models import User
+
+
+class ActiveDirectoryAuthenticationBackend:
+
+	&quot;&quot;&quot;
+	This authentication backend authenticates against Active directory.
+	It updates the user objects according to the settings in the AD and is
+	able to map specific groups to give users admin rights.
+	&quot;&quot;&quot;
+
+	def __init__(self):
+		&quot;&quot;&quot; initialise a debuging if enabled &quot;&quot;&quot;
+		self.debug = settings.AD_DEBUG
+		if len(settings.AD_DEBUG_FILE) &gt; 0 and self.debug:
+			self.debugFile = settings.AD_DEBUG_FILE
+			# is the debug file accessible?
+			if not os.path.exists(self.debugFile):
+				open(self.debugFile,&#x27;w&#x27;).close()
+			elif not os.access(self.debugFile, os.W_OK):
+				raise IOError(&quot;Debug File is not writable&quot;)
+		else:
+			self.debugFile = None	
+		
+	def authenticate(self,username=None,password=None):
+		try:
+			if len(password) == 0:
+				return None
+			ldap.set_option(ldap.OPT_X_TLS_CACERTFILE,settings.AD_CERT_FILE)
+			l = ldap.initialize(settings.AD_LDAP_URL)
+			l.set_option(ldap.OPT_PROTOCOL_VERSION, 3)
+			binddn = &quot;%s@%s&quot; % (username,settings.AD_NT4_DOMAIN)
+			l.simple_bind_s(binddn,password)
+			l.unbind_s()
+			return self.get_or_create_user(username,password)
+
+		except ImportError:
+			self.debug_write(&#x27;import error in authenticate&#x27;)
+		except ldap.INVALID_CREDENTIALS:
+			self.debug_write(&#x27;%s: Invalid Credentials&#x27; % username)
+
+	def get_or_create_user(self, username, password):
+		&quot;&quot;&quot; create or update the User object &quot;&quot;&quot;
+		# get user info from AD
+		userInfo = self.get_user_info(username, password)
+		
+		# is there already a user?
+		try:
+			user = User.objects.get(username=username)
+		except User.DoesNotExist:
+			if userInfo is not None:
+				user = User(username=username, password=password)
+				self.debug_write(&#x27;create new user %s&#x27; % username) 
+		
+		## update the user objects
+		# group mapping for the access rights
+		if userInfo[&#x27;isAdmin&#x27;]:
+			user.is_staff = True
+			user.is_superuser = True
+		elif userInfo:
+			user.is_staff = False
+			user.is_superuser = False
+		else:
+			user.is_active = False		
+		
+		# personal data
+		user.first_name = userInfo[&#x27;first_name&#x27;]
+		user.last_name = userInfo[&#x27;last_name&#x27;]
+		user.mail = userInfo[&#x27;mail&#x27;]
+		
+		# cache the AD password	
+		user.set_password(password)
+		
+		user.save()
+
+		return user
+
+	def get_user(self, user_id):
+		try:
+			return User.objects.get(pk=user_id)
+		except User.DoesNotExist:
+			return None
+	
+	def debug_write(self,message):
+		&quot;&quot;&quot; handle debug messages &quot;&quot;&quot;
+		if self.debugFile is not None:
+			fObj = open(self.debugFile, &#x27;a&#x27;)
+			now = datetime.datetime.now().strftime(&#x27;%Y-%m-%d %H:%M&#x27;)
+			fObj.write(&quot;%s\t%s\n&quot; % (now,message))
+			fObj.close()
+
+	def check_group(self,membership):
+		&quot;&quot;&quot; evaluate ADS group memberships &quot;&quot;&quot;
+		self.debug_write(&quot;Evaluating group membership&quot;)
+		isValid = False
+		isAdmin = False
+		pattern = re.compile(r&#x27;^CN=(?P&lt;groupName&gt;[\w|\d]+),&#x27;)
+		for group in membership:
+			groupMatch = pattern.match(group)
+			if groupMatch:
+				thisGroup = groupMatch.group(&#x27;groupName&#x27;)
+				if thisGroup in settings.AD_MEMBERSHIP_REQ:
+					isValid = True
+				if thisGroup in settings.AD_MEMBERSHIP_ADMIN:
+					isAdmin = True
+		
+		if isAdmin:
+			self.debug_write(&#x27;is admin user&#x27;)
+		elif isValid:
+			self.debug_write(&#x27;is normal user&#x27;)
+		else:
+			self.debug_write(&#x27;does not have the AD group membership needed&#x27;)
+			
+		return isAdmin, isValid
+	
+	def get_user_info(self, username, password):
+		&quot;&quot;&quot; get user info from ADS to a dictionary &quot;&quot;&quot;
+		try:
+			userInfo = {
+			        &#x27;username&#x27; : username,
+			        &#x27;password&#x27; : password,
+			}
+			# prepare LDAP connection
+			ldap.set_option(ldap.OPT_X_TLS_CACERTFILE,settings.AD_CERT_FILE)
+			ldap.set_option(ldap.OPT_REFERRALS,0) # DO NOT TURN THIS OFF OR SEARCH WON&#x27;T WORK!      
+			
+			# initialize
+			self.debug_write(&#x27;ldap.initialize...&#x27;)
+			l = ldap.initialize(settings.AD_LDAP_URL)
+			l.set_option(ldap.OPT_PROTOCOL_VERSION, 3)
+		
+			# bind
+			binddn = &quot;%s@%s&quot; % (username,settings.AD_NT4_DOMAIN)
+			self.debug_write(&#x27;ldap.bind %s&#x27; % binddn)
+			l.bind_s(binddn,password)
+		
+			# search
+			self.debug_write(&#x27;search...&#x27;)
+			result = l.search_ext_s(settings.AD_SEARCH_DN,ldap.SCOPE_SUBTREE,&quot;sAMAccountName=%s&quot; % username,settings.AD_SEARCH_FIELDS)[0][1]
+			self.debug_write(&quot;results in %s&quot; % result)
+		
+			# Validate that they are a member of review board group
+			if result.has_key(&#x27;memberOf&#x27;):
+				membership = result[&#x27;memberOf&#x27;]
+			else:
+				self.debug_write(&#x27;AD user has no group memberships&#x27;)
+				return None
+		
+			# user ADS Groups
+			isAdmin, isValid = self.check_group(membership)
+		
+			if not isValid:
+				return None
+			
+			userInfo[&#x27;isAdmin&#x27;] = isAdmin
+			
+			# get user info from ADS
+			# get email
+			if result.has_key(&#x27;mail&#x27;):
+				mail = result[&#x27;mail&#x27;][0]
+			else:
+				mail = &quot;&quot;
+			
+			userInfo[&#x27;mail&#x27;] = mail
+			self.debug_write(&quot;mail=%s&quot; % mail)			
+			
+			# get surname
+			if result.has_key(&#x27;sn&#x27;):
+				last_name = result[&#x27;sn&#x27;][0]
+			else:
+				last_name = None
+			
+			userInfo[&#x27;last_name&#x27;] = last_name
+			self.debug_write(&quot;sn=%s&quot; % last_name)
+		
+			# get display name
+			if result.has_key(&#x27;givenName&#x27;):
+				first_name = result[&#x27;givenName&#x27;][0]
+			else:
+				first_name = None
+			
+			userInfo[&#x27;first_name&#x27;] = first_name
+			self.debug_write(&quot;first_name=%s&quot; % first_name)
+			
+			# LDAP unbind
+			l.unbind_s()
+			return userInfo
+		
+		except Exception, e:
+			self.debug_write(&quot;exception caught!&quot;)
+			self.debug_write(e)
+			return None</pre>

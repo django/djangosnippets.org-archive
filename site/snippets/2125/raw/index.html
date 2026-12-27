@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2125</title>
+<pre>#! /usr/bin/env python
+&#x27;&#x27;&#x27;Cleans database from garbage: objects which lost their required relations.&#x27;&#x27;&#x27;
+
+import setup_environment
+
+from django.db import connection
+from django.db.models.fields.related import RelatedField
+
+from django.core.exceptions import ObjectDoesNotExist
+
+def main(argv=None):
+    tables = connection.introspection.table_names()
+    seen_models = connection.introspection.installed_models(tables)
+    for model in seen_models:
+        cleanup_model(model)
+        
+def cleanup_model(model):
+    print &#x27;Cleaning &#x27; + str(model) + &#x27;...&#x27;
+    
+    #get relational fields:
+    fields = []
+    for f in model._meta.fields:
+        if isinstance(f, RelatedField):
+            fields.append(f)
+    
+    for obj in model.objects.all():
+        for f in fields:
+            try:
+                getattr(obj, f.name)
+            except ObjectDoesNotExist:
+                print &#x27;Object #%i has unrelated field: %s == %s&#x27; % \
+                    (obj.pk, f.name, f.value_from_object(obj))
+                if f.null == False: 
+                    print &#x27; * Removing this object...&#x27;
+                    obj.delete()
+                    break
+                else:
+                    print &#x27; * Fixing object with null value...&#x27;
+                    setattr(obj, f.name, None)
+            
+            
+if __name__ == &#x27;__main__&#x27;:
+    main()
+</pre>

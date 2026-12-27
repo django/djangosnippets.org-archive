@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2056</title>
+<pre>import inspect
+
+from django.contrib import admin
+from django.conf import settings
+from django.db import models
+from django.forms import ModelForm
+from django.utils import translation
+from django.utils.translation import ugettext_lazy as _
+
+
+class TranslationModelForm(ModelForm):
+  &quot;&quot;&quot;
+    Form used by the StackedInline object created at run-time.
+  &quot;&quot;&quot;
+  def __init__(self, *args, **kwargs):
+    super(TranslationModelForm, self).__init__(*args, **kwargs)
+
+    # This little flag makes sure that
+    # the user has to fill the form.
+    self.empty_permitted = False
+
+
+class LocaleManager(models.Manager):
+  &quot;&quot;&quot;
+    Manager used to
+  &quot;&quot;&quot;
+  use_for_related_fields = True
+
+  def __init__(self, name=None, table=None, fieldnames=None):
+    super(LocaleManager, self).__init__()
+    self.name = name
+    self.table = table
+    self.fieldnames = fieldnames
+
+  def _locale(self):
+    query = super(LocaleManager, self).get_query_set()
+
+    if self.table and self.fieldnames:
+      lang = translation.get_language()
+
+      tablei18n = &quot;%s_i18n&quot; % self.table
+
+      # Extra fields to select.
+      extrafield = {}
+      for name in self.fieldnames:
+        fieldname = &quot;%s__%s&quot; % (self.name, name)
+        extrafield[name] = &#x27;%s.%s&#x27; % (tablei18n, name)
+
+      kwargs = {&quot;%s_i18n__lang&quot; % (self.name.lower(), ):lang}
+      query = query.filter(**kwargs).extra(select=extrafield,
+                                           tables=[tablei18n,])
+    return query
+
+  def get_query_set(self):
+    return self._locale()
+
+
+class Modeli18nMeta(models.Model.__metaclass__):
+  &quot;&quot;&quot;
+    Metaclass used to create a sub-Model attribute
+    to the current class that will hold the
+    translated fields.
+  &quot;&quot;&quot;
+  def __new__(cls, name, bases, attrs):
+
+    # Create a new Model class reference
+    # to hold the parent Model translation.
+    #
+    # Add this Model class as an attribute
+    # of the parent class.
+    if name != &quot;Modeli18n&quot;:
+      if &quot;locale&quot; in attrs:
+        # Language utilities.
+        lenlang = len(settings.LANGUAGES)
+        languages = []
+        for lan, value in settings.LANGUAGES:
+          languages.append([lan, _(value)])
+
+        ###############################
+        # Create a new Model subclass #
+        # by copying the attributes   #
+        # from the locale subclass.   #
+        ###############################
+
+        # Get the module name.
+        module = attrs[&#x27;__module__&#x27;]
+
+        # Set the sub-Model attributes.
+        attributes = {&#x27;__module__&#x27;: module}
+
+        # Get locale class definition object.
+        locale = attrs[&quot;locale&quot;]
+
+        # Get all defined attributes.
+        members = inspect.getmembers(locale)
+
+        # Get attributes and record their names.
+        locale_attrs = []
+        for obj_name, obj in members:
+          if &quot;Field&quot; in str(obj):
+            obj.null = True
+            obj.blank = True
+            attributes[obj_name] = obj
+            locale_attrs.append(obj_name)
+
+        # Set the table name.
+        table = None
+        if &quot;Meta&quot; in attrs:
+          table = getattr(attrs[&#x27;Meta&#x27;], &#x27;db_table&#x27;, None)
+        if not table:
+          table = &quot;%s_%s&quot; % (module.split(&#x27;.&#x27;)[-2], name.lower())
+
+        # Set the sub-Model Meta class.
+        newtable = &quot;%s_i18n&quot; % table
+        newname = &quot;%s_i18n&quot; % name
+        values = {&#x27;db_table&#x27;: newtable}
+        values[&#x27;unique_together&#x27;] = (&quot;parent&quot;, &quot;lang&quot;)
+        values[&#x27;verbose_name&#x27;] = _(&quot;translation&quot;)
+        values[&#x27;verbose_name_plural&#x27;] = _(&quot;translations&quot;)
+        meta = type(&#x27;Meta&#x27;, (object,), values)
+        attributes[&#x27;Meta&#x27;] = meta
+
+        # Parent&#x27;s foreign key.
+        attributes[&quot;parent&quot;] = models.ForeignKey(&quot;%s&quot; % (name), null=True, blank=False)
+
+        # Language field.
+        attributes[&#x27;lang&#x27;] = models.CharField(name=&quot;lang&quot;, verbose_name=_(&#x27;language&#x27;),
+                                              help_text=_(&quot;The language is required even if the fields are empty.&quot;),
+                                              max_length=lenlang,
+                                              choices=languages)
+        # Friendly verbose.
+        attributes[&#x27;__unicode__&#x27;] = lambda x : x.lang
+
+        # Create the sub-Model...
+        attrs[&quot;locale&quot;] = type(newname, (models.Model,), attributes)
+        # and add it to its parent Model as &quot;locale&quot; attribute.
+        attrs[&quot;objects&quot;] = LocaleManager(name, table, locale_attrs)
+
+        #
+        # Add a StackedInline(admin.StackedInline) class
+        # for validating and displaying as convenience.
+        #
+        del attributes
+        attributes = {&#x27;max_num&#x27;: lenlang,
+                      &#x27;extra&#x27;: lenlang,
+                      &#x27;model&#x27;: attrs[&quot;locale&quot;],
+                      &#x27;form&#x27;: TranslationModelForm,
+                      &#x27;can_delete&#x27;: False,}
+        inlines = type(&#x27;StackedInline&#x27;, (admin.StackedInline, ), attributes)
+        attrs[&quot;StackedInline&quot;] = inlines
+
+    return super(Modeli18nMeta, cls).__new__(cls, name, bases, attrs)
+
+
+class Modeli18n(models.Model):
+  &quot;&quot;&quot;
+    Abstract class used as base class for all models
+    that needs to be translated.
+
+    i.e.: Product(Modeli18n)
+  &quot;&quot;&quot;
+  __metaclass__ = Modeli18nMeta
+
+  class Meta:
+    abstract = True
+
+  def get_locale(self, lang=None):
+    # Return the locale object
+    # for the given language.
+    obj = None
+    if lang:
+      try:
+        obj = self.locale.objects.get(lang__exact=lang, parent__exact=self.id)[0]
+      except self.locale.DoesNotExist:
+        try:
+          # As a fallback we use the default language.
+          obj = self.locale.objects.get(lang__exact=settings.LANGUAGE_CODE, parent__exact=self.id)[0]
+        except self.locale.DoesNotExist:
+          pass
+    return obj
+
+#######################
+#                     #
+# settings.py         #
+#                     #
+#######################
+# ...
+
+LANGUAGE_CODE = &#x27;en&#x27; # Default language used.
+
+ADMIN_LANGUAGE_CODE = LANGUAGE_CODE
+
+LANGUAGES = (
+    (&#x27;fr&#x27;, gettext(&#x27;French&#x27;)),
+    (&#x27;en&#x27;, gettext(&#x27;English&#x27;)),
+    (&#x27;es&#x27;, gettext(&#x27;Spanish&#x27;)),
+)
+
+#######################
+#                     #
+# Model Usage example #
+#                     #
+# i.e.: models.py     #
+#                     #
+#######################
+
+import Modeli18n, LocaleManager
+
+class Activity(Modeli18n):
+  # A tag nothing special.
+  tag = models.CharField(max_length=30, blank=False, null=False, db_index=True)
+
+  # Important! Use this manager to sort correctly by language.
+  objects = LocaleManager(&#x27;Activity&#x27;)
+
+  class locale:
+    # Define all locale fields here!
+    # name to be translated
+    name = models.CharField(verbose_name=_(&#x27;name&#x27;), max_length=100)
+
+  class Meta:
+    # Ordering the class by it&#x27;s translated name.
+    # Here, activity_i18n is the sub-Model 
+    # generated by the code.
+    ordering = (&#x27;activity_i18n__name&#x27;,)
+
+  def get_name(self):
+    try:
+      return self.name
+    except AttributeError:
+      return None
+
+  def __unicode__(self):
+    str = self.get_name()
+    if not str:
+      str = self.tag
+    return &quot;%s&quot; % (str)
+
+#######################
+#                     #
+# Admin Usage example #
+#                     #
+# i.e.: admin.py      #
+#                     #
+#######################
+
+from django.contrib import admin
+from models import Activity
+
+#
+# Activity.StackedInline is available to the
+# model as a courtesy and simplicity.
+# 
+class ActivityAdmin(admin.ModelAdmin):
+  inlines = [Activity.StackedInline,]
+  list_display = (&#x27;get_name&#x27;,)
+
+admin.site.register(Activity, ActivityAdmin)
+
+
+#######################
+#                     #
+# Simple usage        #
+#                     #
+#######################
+from models import Activity
+
+import operator
+
+activity = Activity.objects.all()[0]
+print activity.name
+
+# Get a specific locale.
+french = activity.get_locale(&#x27;fr&#x27;)
+if french:
+  print french.name
+</pre>

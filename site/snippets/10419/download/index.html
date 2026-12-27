@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10419</title>
+<pre># coding=utf-8
+
+import datetime
+import logging
+logger = logging.getLogger(&#x27;backend&#x27;)
+
+from django.views.debug import CLEANSED_SUBSTITUTE
+from django.conf import settings
+from django.db import connection
+from tastypie.serializers import Serializer
+
+import time
+
+class ResponseLoggingMiddleware(object):
+    def process_request(self, request):
+        self.start_time = time.time()
+
+    def process_response(self, request, response):
+        try:    
+            remote_addr = request.META.get(&#x27;REMOTE_ADDR&#x27;)    
+            if remote_addr in getattr(settings, &#x27;INTERNAL_IPS&#x27;, []):
+                remote_addr = request.META.get(&#x27;HTTP_X_FORWARDED_FOR&#x27;) or remote_addr
+            user_email = &quot;-&quot; 
+            extra_log = &quot;&quot;
+            if hasattr(request,&#x27;user&#x27;):
+                user_email = getattr(request.user, &#x27;email&#x27;, &#x27;-&#x27;)
+            req_time = time.time() - self.start_time
+            content_len = len(response.content)
+            if settings.DEBUG:
+                sql_time = sum(float(q[&#x27;time&#x27;]) for q in connection.queries) * 1000
+                extra_log += &quot; (%s SQL queries, %s ms)&quot; % (len(connection.queries), sql_time)
+
+            if request.path.startswith(&#x27;/api/&#x27;):
+                try:
+                    s = Serializer()
+                    if request.method == &#x27;POST&#x27;:
+                        body = s.deserialize(request.body, &#x27;application/json&#x27;)
+                    elif request.method == &#x27;PUT&#x27;:
+                        body = s.deserialize(request.body, &#x27;application/json&#x27;)
+                    elif request.method == &#x27;GET&#x27;:
+                        body = &quot;&quot;
+                except Exception, e:
+                    logging.error(&quot;Deserialization error: %s&quot; % e)
+            else:
+                body = &quot;&quot;
+            logger.info(&quot;%s %s %s %s %s %s %s (%.02f seconds)%s&quot; % (remote_addr, user_email, request.method, request.get_full_path(), body, response.status_code, content_len, req_time, extra_log))
+        except Exception, e:
+            logger.error(&quot;LoggingMiddleware Error: %s&quot; % e)
+        return response</pre>

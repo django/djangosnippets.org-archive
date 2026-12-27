@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2932</title>
+<pre>import csv
+from django.http import HttpResponse
+
+def export_as_csv_action(description=&quot;Export selected objects as CSV file&quot;,
+                         fields=None, exclude=None, header=True, force_fields=None):
+    &quot;&quot;&quot;
+    This function returns an export csv action
+    &#x27;fields&#x27; and &#x27;exclude&#x27; work like in django ModelForm
+    &#x27;header&#x27; is whether or not to output the column names as the first row
+    if &#x27;force_field&#x27; is True, you can give as a list of string whatever django admin can read in display_list
+    else it will check if the fields are in the model and reduce the list
+    &quot;&quot;&quot;
+    def export_as_csv(modeladmin, request, queryset):
+        &quot;&quot;&quot;
+        Generic csv export admin action.
+        based on http://djangosnippets.org/snippets/2020/
+        extended for being able to give list_display as fields and work with admin-defined functions
+        &quot;&quot;&quot;
+        opts = modeladmin.model._meta
+        if not force_fields:
+            field_names = set([field.name for field in opts.fields])
+            if fields:
+                fieldset = set(fields)
+                field_names = field_names &amp; fieldset
+        elif fields:
+            field_names = set(fields)
+        else:
+            raise(&quot;option force_fields can only be used in parallel with option fields&quot;)
+        if exclude:
+            excludeset = set(exclude)
+            field_names = field_names - excludeset
+
+        response = HttpResponse(mimetype=&#x27;text/csv&#x27;)
+        response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s.csv&#x27; % unicode(opts).replace(&#x27;.&#x27;, &#x27;_&#x27;)
+
+        writer = csv.writer(response)
+        if header:
+            writer.writerow(list(field_names))
+        for obj in queryset:
+            row = []
+            for field in field_names:
+                try:
+                    row.append(unicode(getattr(obj, field)).encode(&#x27;utf-8&#x27;))
+                except AttributeError:
+                    row.append(unicode((getattr(modeladmin, field)(obj))).encode(&#x27;utf-8&#x27;))
+                except:
+                    raise
+            writer.writerow(row)
+        return response
+    export_as_csv.short_description = description
+    return export_as_csv
+
+
+# example usage:
+
+class SubscriberAdmin(admin.ModelAdmin):
+
+    def display_city(self, obj):
+        return obj.address.city #address being i.e. a OneToOne relation to Subscriber
+
+    raw_id_fields = (&#x27;logged_in_as&#x27;,)
+    list_display = (&#x27;email&#x27;, &#x27;date&#x27;, &#x27;logged_in_as&#x27;, &#x27;display_city&#x27;,)
+    actions = [export_as_csv_action(&quot;Export selected emails as CSV file&quot;, fields=list_display, header=True, force_fields=True),]
+
+admin.site.register(UpdatesSubscriber, SubscriberAdmin)</pre>

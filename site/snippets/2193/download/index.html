@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2193</title>
+<pre>from django.core.cache.backends.base import BaseCache
+from django.utils.hashcompat import md5_constructor
+from django.core.cache import get_cache,parse_backend_uri
+
+class CacheClass(BaseCache,object):
+	&quot;&quot;&quot;
+	A cache backend that serves as a proxy to other backends and provides a fallback system
+	&gt;&gt;&gt; cache.set(&#x27;foo&#x27;,&#x27;bar&#x27;)
+	&gt;&gt;&gt; cache.get(&#x27;foo&#x27;)
+	&#x27;bar&#x27;
+	&gt;&gt;&gt; cache[&#x27;locmem&#x27;].get(&#x27;foo&#x27;)
+	&#x27;bar&#x27; #fallback
+	&gt;&gt;&gt; cache[&#x27;locmem&#x27;].set(&#x27;foo&#x27;,&#x27;bazzz&#x27;)
+	&gt;&gt;&gt; cache.get(&#x27;foo&#x27;)
+	&#x27;bar&#x27;
+	&gt;&gt;&gt; cache[&#x27;locmem&#x27;].get(&#x27;foo&#x27;)
+	&#x27;bazzz&#x27;
+	&gt;&gt;&gt; cache.set_all(&#x27;foo&#x27;,&#x27;bar&#x27;,20)
+	&gt;&gt;&gt; cache.get(&#x27;foo&#x27;)
+	&#x27;bar&#x27;
+	&gt;&gt;&gt; cache[&#x27;locmem&#x27;].get(&#x27;foo&#x27;)
+	&#x27;bar&#x27;
+	&gt;&gt;&gt; 
+	
+	&quot;&quot;&quot;
+    def __init__(self, _, params):
+		
+		self.fallback = params.get(&#x27;fallback&#x27;,False)
+
+		bs = params.get(&#x27;backends&#x27;)
+		
+		self.backends = {}
+		self.default_backend = None
+		bs = [b for b in bs.split(&#x27;,&#x27;)]
+		for backend_uri in bs:
+			scheme, host, params = parse_backend_uri(backend_uri)
+			cache = get_cache(backend_uri)
+			
+			if self.default_backend is None:
+				self.default_backend = cache
+				self.backends[scheme] = cache
+			elif self.fallback:
+				self.backends[scheme] = fallback_backend(cache,self.default_backend)
+			else:
+				self.backends[scheme] = cache
+		self.set = self.default_backend.set
+		self.get = self.default_backend.get
+		self.add = self.default_backend.add
+		self.delete = self.default_backend.delete
+		self.has_key = self.default_backend.has_key
+		
+    def get_backend(self,scheme):
+	&quot;&quot;&quot;
+	Returns the selected cache backend
+	&quot;&quot;&quot;
+	try:
+		return self.backends[scheme]
+	except KeyError:
+		raise Exception(&quot;selected backend isn&#x27;t set up&quot;)
+	
+    def set_all(self,*args,**kwargs):
+	&quot;&quot;&quot;
+	sets a value in all backends an once
+	&quot;&quot;&quot;
+	for backend in self.backends.itervalues():
+		backend.set(*args,**kwargs)
+
+    def __getitem__(self, key):
+	return self.get_backend(key)
+
+    def __setitem__(self,key):
+	raise Exception(&quot;You can&#x27;t edit the backends manually, use CACHE_BACKEND in settings.py&quot;)
+
+
+class fallback_backend(object):
+	&quot;&quot;&quot;
+	A little class that wraps around a cache backend instance and provides fallback to the default backend
+	&quot;&quot;&quot;
+	def __init__(self,backend,fallback):
+		self.backend = backend
+		self.fallback = fallback
+		self.set = self.backend.set
+		self.add = self.backend.add
+		self.delete = self.backend.delete
+		self.has_key = self.backend.has_key
+
+	def get(self,*args,**kwargs):
+
+		value = self.backend.get(*args,**kwargs)
+		if value is None:
+			return self.fallback.get(*args,**kwargs)
+		else:
+			return value
+
+
+</pre>

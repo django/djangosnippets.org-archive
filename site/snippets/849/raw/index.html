@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 849</title>
+<pre>import MySQLdb
+import CommandLineApp # Doug Hellmann&#x27;s CommandLineApp http://snurl.com/2tela
+import os
+import sys
+import re
+from datetime import datetime
+import hashlib
+from subprocess import Popen, PIPE
+
+DB_NAME = &#x27;&#x27;
+DB_HOST = &#x27;&#x27;
+DB_USER = &#x27;&#x27;
+DB_PASS = &#x27;&#x27;
+
+reSQL = re.compile(&quot;;\s*$&quot;, re.MULTILINE)
+
+db_connection = MySQLdb.connect(host=DB_HOST, 
+                                db=DB_NAME, 
+                                user=DB_USER, 
+                                passwd=DB_PASS)
+
+
+def get_version_list():
+    c = db_connection.cursor()
+    query = &quot;&quot;&quot;select distinct version, svn_version 
+                 from versions
+             order by version;&quot;&quot;&quot;
+    count = c.execute(query)
+    versions = []
+    if count &gt; 0:
+        versions = [version for version in c.fetchall()]
+    return versions
+    
+
+class upgrade(CommandLineApp.CommandLineApp):
+    &quot;&quot;&quot;Upgrades the website database.&quot;&quot;&quot;
+    
+    EXAMPLES_DESCRIPTION = &quot;&quot;&quot;
+To execute all scripts within a directory:
+
+  $ upgrade --execute --dir /path/to/sqlscripts
+  
+To execute only some scripts within a directory:
+
+  $ upgrade --execute --dir /path/to/sqlscripts 2008*
+  
+To just print out script, but don&#x27;t execute:
+
+  $ upgrade --dir /path/to/sqlscripts 2008*
+
+To just print out scripts in the current working directory, 
+but don&#x27;t execute:
+
+  $ upgrade
+
+To execute all scripts in the current working directory:
+
+  $ upgrade --execute
+&quot;&quot;&quot;
+    def __init__(self, commandLineOptions=sys.argv[1:]):
+        super(upgrade, self).__init__(commandLineOptions=sys.argv[1:])
+        
+    execute = False
+    def optionHandler_execute(self):
+        &quot;&quot;&quot;Turn on the excution option.  Defaults to False.&quot;&quot;&quot;
+        self.execute = True
+        return
+    
+    dir = os.getcwd()
+    def optionHandler_dir(self, name):
+        &quot;&quot;&quot;Set the directory that contains the scripts to execute.  
+		Defaults to current working directory.&quot;&quot;&quot;
+        self.dir = name
+        return
+        
+    def filter_down(self, *cherries):
+        already_applied = get_version_list()
+        print &quot;# ALREADY APPLIED:&quot;
+        for x in already_applied:
+            print &#x27;#\t%s\tr%s&#x27; % (x[0], x[1])
+        in_directory = os.listdir(self.dir)
+        in_directory.sort()
+        sql_in_directory = []
+        for sql in in_directory:
+            if os.path.splitext(sql)[-1] == &#x27;.sql&#x27;:
+                sql_in_directory.append(sql)
+        to_execute = []
+        if cherries:
+            for cherry in cherries:
+                if cherry not in already_applied:
+                    if cherry[0] in sql_in_directory:
+                        to_execute.append(cherry[0])
+        else:
+            for sql in sql_in_directory:
+                if sql not in [info[0] for info in already_applied]:
+                    to_execute.append(sql)
+        print &#x27;# TO EXECUTE:&#x27;
+        for x in to_execute:
+            print &#x27;#\t%s&#x27; % x
+        return to_execute
+        
+    def get_rev(self, sql):
+        svninfo = Popen([&quot;svn&quot;, &quot;info&quot;, sql], stdout=PIPE).stdout.readlines()
+        for info in svninfo:
+            tokens = info.split(&#x27;:&#x27;)
+            if tokens[0].strip() == &#x27;Last Changed Rev&#x27;:
+                return tokens[1].strip()
+        return 0
+        
+    def split_file(self, sql):
+        full_path = os.path.join(self.dir, sql)
+        contents = open(full_path, &#x27;r&#x27;).read()
+        size = os.stat(full_path).st_size
+        sha1 = hashlib.sha1(contents).hexdigest()
+        rev = self.get_rev(full_path)
+        print &quot;## Processing %s, %s bytes, sha1 %s, svn rev %s&quot; % \
+                (sql, size, sha1, rev)
+        return {
+			&#x27;statements&#x27;:reSQL.split(contents), 
+			&#x27;full_path&#x27;:full_path, 
+			&#x27;contents&#x27;:contents, 
+			&#x27;size&#x27;:size, 
+			&#x27;sha1&#x27;:sha1, 
+			&#x27;rev&#x27;:rev
+		}
+        
+    def execute_sql(self, statement, segment_number):
+        segment = (
+            segment_number, 
+            len(statement), 
+            hashlib.sha1(statement).hexdigest()
+        )
+        if not self.execute:
+            print &quot;### printing segment %s, %s bytes, sha1 %s&quot; % segment
+            print &quot;%s;&quot; % statement
+        if self.execute:
+            print &quot;### executing segment %s, %s bytes, sha1 %s&quot; % segment
+            print &quot;%s;&quot; % statement
+            c = db_connection.cursor()
+            count = c.execute(statement)
+            print &quot;### SUCCESS, %s rows affected.&quot; % count
+            return True
+        return True
+        
+    def stamp_database(self, sql, statements, svn):
+        print &quot;## DB status updated: %s&quot; % sql
+        if self.execute:
+            c = db_connection.cursor()
+            count = c.execute(&quot;&quot;&quot;
+INSERT INTO versions (version, date_created, sql_executed, svn_version) 
+VALUES (%(sql)s, %(date)s, %(statements)s, %(revision)s);&quot;&quot;&quot;, {
+    &#x27;sql&#x27;:sql, 
+    &#x27;date&#x27;:datetime.now(), 
+    &#x27;statements&#x27;:&#x27;;\n&#x27;.join(statements)+&#x27;;&#x27;, 
+    &#x27;revision&#x27;:svn
+            })       
+    
+    def main(self, *args):
+        print &quot;# Script began %s&quot; % datetime.now()
+        to_execute = self.filter_down(*args)
+        for sql in to_execute:
+            split_data = self.split_file(sql)
+            statements = split_data[&#x27;statements&#x27;]
+            executed_stmts = []
+            segment_num = 0
+            for statement in  statements:
+                stmt = statement.strip()
+                if stmt and stmt not in (&#x27;BEGIN&#x27;, &#x27;COMMIT&#x27;,) and \
+                    &quot;UPDATE `version` SET `serial_number`&quot; not in stmt:
+                    if self.execute_sql(stmt, segment_num):
+                        executed_stmts.append(stmt)
+                segment_num += 1
+            # for each file update the database version
+            self.stamp_database(sql, executed_stmts, split_data[&#x27;rev&#x27;])
+            print &quot;-&quot;*70
+        print &quot;# Script ended %s&quot; % datetime.now()
+        
+        
+if __name__ == &quot;__main__&quot;:
+    up = upgrade()
+    up.run()</pre>

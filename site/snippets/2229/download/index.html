@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2229</title>
+<pre>from django.contrib.admin.filterspecs import FilterSpec
+from django.db import models
+from django.utils.safestring import mark_safe
+from django.utils.translation import ugettext as _
+
+# FilterSpec.register places the new FilterSpec at the back
+# of the list. This can be a problem, because the first
+# matching FilterSpec is the one used.
+def _register_front(cls, test, factory):
+    cls.filter_specs.insert(0, (test, factory))
+
+FilterSpec.register_front = classmethod(_register_front)
+
+class RelatedNullFilterSpec(FilterSpec):
+    def __init__(self, f, request, params, model, model_admin):
+        super(RelatedNullFilterSpec, self).__init__(f, request, params, model, model_admin)
+        if isinstance(f, models.ManyToManyField):
+            self.lookup_title = f.rel.to._meta.verbose_name
+        else:
+            self.lookup_title = f.verbose_name
+        self.null_lookup_kwarg = &#x27;%s__isnull&#x27; % f.name
+        self.null_lookup_val = request.GET.get(self.null_lookup_kwarg, None)
+        rel_name = f.rel.get_related_field().name
+        self.lookup_kwarg = &#x27;%s__%s__exact&#x27; % (f.name, rel_name)
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+        self.lookup_choices = f.get_choices(include_blank=False)
+
+    def title(self):
+        return self.lookup_title
+
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val is None and self.null_lookup_val is None,
+               &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg,self.null_lookup_kwarg]),
+               &#x27;display&#x27;: _(&#x27;All&#x27;)}
+        yield {&#x27;selected&#x27;: self.lookup_val is None and self.null_lookup_val==&quot;True&quot;,
+               &#x27;query_string&#x27;: cl.get_query_string({self.null_lookup_kwarg:True},[self.lookup_kwarg]),
+               &#x27;display&#x27;: _(&#x27;Null&#x27;)}
+        yield {&#x27;selected&#x27;: self.lookup_val is None and self.null_lookup_val==&quot;False&quot;,
+               &#x27;query_string&#x27;: cl.get_query_string({self.null_lookup_kwarg:False},[self.lookup_kwarg]),
+               &#x27;display&#x27;: _(&#x27;Not Null&#x27;)}
+        for pk_val, val in self.lookup_choices:
+            yield {&#x27;selected&#x27;: self.lookup_val == smart_unicode(pk_val),
+                   &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: pk_val},[self.null_lookup_kwarg]),
+                   &#x27;display&#x27;: val}
+
+FilterSpec.register_front(lambda f: bool(f.rel), RelatedNullFilterSpec)</pre>

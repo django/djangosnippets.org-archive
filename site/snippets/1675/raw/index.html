@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1675</title>
+<pre>from django.contrib.gis.utils import GeoIP
+from django.shortcuts import render_to_response
+
+from django.shortcuts import HttpResponse
+from django.http import HttpResponsePermanentRedirect
+
+
+class Geo(object):
+    &quot;&quot;&quot;
+    Return GEOIP dictionary with the following keys:
+    [&#x27;city&#x27;, 
+    &#x27;region&#x27;, 
+    &#x27;area_code&#x27;, 
+    &#x27;longitude&#x27;, 
+    &#x27;country_code3&#x27;, 
+    &#x27;latitude&#x27;, 
+    &#x27;postal_code&#x27;, 
+    &#x27;dma_code&#x27;, 
+    &#x27;country_code&#x27;, 
+    &#x27;country_name&#x27;]
+    &quot;&quot;&quot;
+    
+    @staticmethod
+    def city_from_ip(request, ip=None):
+        &quot;&quot;&quot;
+        If IP is not supplied, get from request
+        &quot;&quot;&quot;
+        if ip:
+            city = GeoIP().city(ip)
+        else:
+            city = Geo.get_from_request(request)
+        return HttpResponse(str(city), mimetype=&quot;text/json&quot;)
+    
+    @staticmethod
+    def get_from_request(request):
+        ip = request.META.get(&#x27;REMOTE_ADDR&#x27;)
+        city = GeoIP().city(ip)
+        return city
+
+
+def redirect_if_geoip_matches(redirect_url, *geo_filters):
+    &quot;&quot;&quot;
+    Checks if the request&#x27;s HTTP_REFERER GEOIP matches supplied attibutes. 
+    If match, then redirect to specified URL.
+    &quot;&quot;&quot;
+    if not redirect_url.endswith(r&#x27;/&#x27;): redirect_url = &#x27;%s/&#x27; % redirect_url
+    #if not hasattr(geo_filters, &#x27;__iter__&#x27;): geo_filters = [geo_filters]
+    def _dec(view_func):
+        def _check_referer(request, *args, **kwargs):
+            geo = Geo.get_from_request(request)
+            for geo_filter in geo_filters:
+                for key, val in geo_filter.items():
+                    if not geo.has_key(key): 
+                        raise Exception(&#x27;Invalid GEO key: %s, specified. Valid choices are : %s&#x27; % (key, geo.keys()))
+                    if not geo[key] == geo_filter[key]: 
+                        is_redirect = False
+                        break
+                    else:
+                        is_redirect = True
+                        break
+                if is_redirect: 
+                    break  # OR filter assumed
+            if is_redirect:
+                return HttpResponsePermanentRedirect(redirect_url)
+            else:
+                return view_func(request, *args, **kwargs)
+
+
+********** Sample usage *******
+
+    @redirect_if_geoip_matches(&#x27;/geoip/test_redirected_from_EURO&#x27;, 
+                               {&#x27;country_code3&#x27;: &#x27;FRA&#x27;},
+                               {&#x27;country_code3&#x27;: &#x27;DEU&#x27;},
+    )
+    def test_redirect_if_EURO(request):
+        return HttpResponse(&#x27;Not EURO&#x27;)
+</pre>

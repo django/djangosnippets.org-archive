@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2524</title>
+<pre># -*- encoding: utf-8 -*-
+&#x27;&#x27;&#x27;
+Python &gt;= 2.4
+Django &gt;= 1.0
+
+Author: eu@rafaelsdm.com
+&#x27;&#x27;&#x27;
+from django.core.cache import cache
+
+def cache_per_user(ttl=None, prefix=None, cache_post=False):
+    &#x27;&#x27;&#x27;Decorador que faz cache da view pra cada usuario
+    * ttl - Tempo de vida do cache, não enviar esse parametro significa que o
+      cache vai durar até que o servidor reinicie ou decida remove-lo 
+    * prefix - Prefixo a ser usado para armazenar o response no cache. Caso nao
+      seja informado sera usado &#x27;view_cache_&#x27;+function.__name__
+    * cache_post - Informa se eh pra fazer cache de requisicoes POST
+    * O cache para usuarios anonimos é compartilhado com todos
+    * A chave do cache será uma das possiveis opcoes:
+        &#x27;%s_%s&#x27;%(prefix, user.id)
+        &#x27;%s_anonymous&#x27;%(prefix)
+        &#x27;view_cache_%s_%s&#x27;%(function.__name__, user.id)
+        &#x27;view_cache_%s_anonymous&#x27;%(function.__name__)
+    &#x27;&#x27;&#x27;
+    def decorator(function):
+        def apply_cache(request, *args, **kwargs):
+            # Gera a parte do usuario que ficara na chave do cache
+            if request.user.is_anonymous():
+                user = &#x27;anonymous&#x27;
+            else:
+                user = request.user.id
+
+            # Gera a chave do cache
+            if prefix:
+                CACHE_KEY = &#x27;%s_%s&#x27;%(prefix, user)
+            else:
+                CACHE_KEY = &#x27;view_cache_%s_%s&#x27;%(function.__name__, user)       
+
+            # Verifica se pode fazer o cache do request
+            if not cache_post and request.method == &#x27;POST&#x27;:
+                can_cache = False
+            else:
+                can_cache = True
+
+            if can_cache:
+                response = cache.get(CACHE_KEY, None)
+            else:
+                response = None
+                
+            if not response:
+                response = function(request, *args, **kwargs)
+                if can_cache:
+                    cache.set(CACHE_KEY, response, ttl)
+            return response
+        return apply_cache
+    return decorator</pre>

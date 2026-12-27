@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1306</title>
+<pre>import sys
+
+class BeforeFilter(object):
+    &quot;&quot;&quot;
+    Middleware component for performing actions before
+    calling views.
+
+    To use, define BEFORE_FILTER in your application&#x27;s views.py.
+    BEFORE_FILTER should be a dictionary mapping a filter function
+    to a list/tuple of view functions::
+
+        BEFORE_FILTER = {&#x27;check_trailing_slash&#x27;: (&#x27;index&#x27;,
+                                                  &#x27;detail&#x27;)}
+
+    To have *all* view functions filtered, simply leave the tuple
+    blank::
+
+        BEFORE_FILTER = {&#x27;authenticate&#x27;: ()}
+
+    To exclude a view from being filtered prefix it with dash::
+
+        BEFORE_FILTER = {&#x27;authenticate&#x27;: (&#x27;-index&#x27;,
+                                          &#x27;-detail&#x27;)}
+
+    If you require filters to be applied in a specific order, use Django&#x27;s
+    SortedDict::
+
+        from django.utils.datastructures import SortedDict
+
+        BEFORE_FILTER = SortedDict()
+        BEFORE_FILTER[&#x27;authenticate&#x27;] = (&#x27;-index&#x27;, &#x27;-detail&#x27;)
+        BEFORE_FILTER[&#x27;get_messages&#x27;] = ()
+
+    &quot;&quot;&quot;
+    def __init__(self):
+        self.setting = &#x27;BEFORE_FILTER&#x27;
+        self.filters = []
+
+    def _call_filters(self, request, view, args, kwargs):
+        response = None
+        for f in self.filters:
+            response = f(request, view, args, kwargs)
+            if response and response.has_header(&#x27;location&#x27;):
+                return response
+        self.filters = []
+        return response
+
+    def process_view(self, request, view, args, kwargs):
+        module = sys.modules[view.__module__]
+        if hasattr(module, self.setting):
+            for func, views in getattr(module, self.setting).items():
+                exclude = &#x27;-%s&#x27; % view.func_name
+                if not views or view.func_name in views or views and \
+                    exclude not in views:
+                    if hasattr(module, func):
+                        if getattr(module, func) not in self.filters:
+                            self.filters.append(getattr(module, func))
+        if self.filters:
+            return self._call_filters(request, view, args, kwargs)
+        return None</pre>

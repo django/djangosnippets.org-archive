@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2198</title>
+<pre># coding: utf-8
+
+from django.contrib.auth import login as auth_login
+from django.contrib.auth.forms import AuthenticationForm
+from django.core.serializers.json import DateTimeAwareJSONEncoder
+from django.http import HttpResponse
+from django.utils import simplejson
+from django.utils.translation import ugettext as _
+
+class DjangoAuthentication(object):
+    &quot;&quot;&quot;
+    Django authentication for piston
+    &quot;&quot;&quot;
+    request = None
+    errors = None
+
+    def is_authenticated(self, request):
+        &quot;&quot;&quot;
+        if user is_authenticated: return True
+        else try to autenticate with django and return true/false dependent of
+        result
+        &quot;&quot;&quot;
+        self.request = request
+
+        # is authenticated
+        if self.request.user.is_authenticated():
+            return True
+
+        # not authenticated, call authentication form
+        f = AuthenticationForm(data={
+            &#x27;username&#x27;: self.request.POST.get(&#x27;username&#x27;,&#x27;&#x27;),
+            &#x27;password&#x27;: self.request.POST.get(&#x27;password&#x27;,&#x27;&#x27;),
+        })
+
+        # if authenticated log the user in.
+        if f.is_valid():
+
+            auth_login(self.request,f.get_user())
+            # this ** should ** return true
+            return self.request.user.is_authenticated()
+
+        else:
+            # fail to auth, save form errors
+            self.errors = f.errors
+            return False
+
+    def challenge(self):
+        &quot;&quot;&quot;
+        `challenge`: In cases where `is_authenticated` returns
+        False, the result of this method will be returned.
+        This will usually be a `HttpResponse` object with
+        some kind of challenge headers and 401 code on it.
+        &quot;&quot;&quot;
+        resp = { &#x27;error&#x27;: _(&#x27;Authentication needed&#x27;), &#x27;msgs&#x27;: self.errors }
+        return HttpResponse(simplejson.dumps(
+                resp, cls=DateTimeAwareJSONEncoder,
+                ensure_ascii=False, indent=4),
+            status=401,mimetype=&quot;application/json&quot;)</pre>

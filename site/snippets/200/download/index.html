@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 200</title>
+<pre>from django import newforms as forms
+
+# widget for select with optional opt groups
+# modified from ticket 3442
+# not sure if it&#x27;s better but it doesn&#x27;t force all options to be grouped
+
+# Example:
+# groceries = ((False, ((&#x27;milk&#x27;,&#x27;milk&#x27;), (-1,&#x27;eggs&#x27;))), (&#x27;fruit&#x27;, ((0,&#x27;apple&#x27;), (1,&#x27;orange&#x27;))), (&#x27;&#x27;, ((&#x27;yum&#x27;,&#x27;beer&#x27;), )),) 
+# grocery_list = GroupedChoiceField(choices=groceries)
+
+# Renders:
+# &lt;select name=&quot;grocery_list&quot; id=&quot;id_grocery_list&quot;&gt;
+#   &lt;option value=&quot;milk&quot;&gt;milk&lt;/option&gt;
+#   &lt;option value=&quot;-1&quot;&gt;eggs&lt;/option&gt;
+#   &lt;optgroup label=&quot;fruit&quot;&gt;
+#     &lt;option value=&quot;0&quot;&gt;apple&lt;/option&gt;
+#     &lt;option value=&quot;1&quot;&gt;orange&lt;/option&gt;
+#   &lt;/optgroup&gt;
+#   &lt;option value=&quot;yum&quot;&gt;beer&lt;/option&gt;
+# &lt;/select&gt;
+
+class GroupedSelect(forms.Select): 
+    def render(self, name, value, attrs=None, choices=()):
+        from django.utils.html import escape
+        from django.newforms.util import flatatt, smart_unicode 
+        if value is None: value = &#x27;&#x27; 
+        final_attrs = self.build_attrs(attrs, name=name) 
+        output = [u&#x27;&lt;select%s&gt;&#x27; % flatatt(final_attrs)] 
+        str_value = smart_unicode(value)
+        for group_label, group in self.choices: 
+            if group_label: # should belong to an optgroup
+                group_label = smart_unicode(group_label) 
+                output.append(u&#x27;&lt;optgroup label=&quot;%s&quot;&gt;&#x27; % escape(group_label)) 
+            for k, v in group:
+                option_value = smart_unicode(k)
+                option_label = smart_unicode(v) 
+                selected_html = (option_value == str_value) and u&#x27; selected=&quot;selected&quot;&#x27; or &#x27;&#x27;
+                output.append(u&#x27;&lt;option value=&quot;%s&quot;%s&gt;%s&lt;/option&gt;&#x27; % (escape(option_value), selected_html, escape(option_label))) 
+            if group_label:
+                output.append(u&#x27;&lt;/optgroup&gt;&#x27;) 
+        output.append(u&#x27;&lt;/select&gt;&#x27;) 
+        return u&#x27;\n&#x27;.join(output)
+
+# field for grouped choices, handles cleaning of funky choice tuple
+class GroupedChoiceField(forms.ChoiceField):
+    def __init__(self, choices=(), required=True, widget=GroupedSelect, label=None, initial=None, help_text=None):
+        super(forms.ChoiceField, self).__init__(required, widget, label, initial, help_text)
+        self.choices = choices
+        
+    def clean(self, value):
+        &quot;&quot;&quot;
+        Validates that the input is in self.choices.
+        &quot;&quot;&quot;
+        value = super(forms.ChoiceField, self).clean(value)
+        if value in (None, &#x27;&#x27;):
+            value = u&#x27;&#x27;
+        value = forms.util.smart_unicode(value)
+        if value == u&#x27;&#x27;:
+            return value
+        valid_values = []
+        for group_label, group in self.choices:
+            valid_values += [str(k) for k, v in group]
+        if value not in valid_values:
+            raise ValidationError(gettext(u&#x27;Select a valid choice. That choice is not one of the available choices.&#x27;))
+        return value
+</pre>

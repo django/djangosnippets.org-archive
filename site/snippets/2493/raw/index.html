@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2493</title>
+<pre>&quot;&quot;&quot;
+Notes:
+ - ip field MUST be manually altered to be an unsigned int.
+
+Usage:
+
+class SessionIP(models.Model):
+    ip = RealIPAddressField(db_index = True)
+
+_s = SessionIP.objects.get(ip=&#x27;1.2.3.4&#x27;) # works
+_s.ip = &#x27;2.3.4.5&#x27;; _s.save() # works
+SessionIP.objects.filter(id = _s.id).update(ip = &#x27;1.2.3.4&#x27;) # doesn&#x27;t work!
+
+&quot;&quot;&quot;
+
+
+class RealIPAddressField(models.Field):
+    __metaclass__ = models.SubfieldBase
+
+    description = _(&quot;Real IP Address field&quot;)
+
+    empty_strings_allowed = False
+    default_error_messages = {
+        &#x27;invalid&#x27;: _(&#x27;Please enter a valid IP Address (x.x.x.x)&#x27;),
+    }
+
+    def get_internal_type(self):
+        return &quot;IntegerField&quot;
+
+    def to_python(self, value):
+        if value is None:
+            return value
+
+        elif isinstance(value, str) or isinstance(value, unicode):
+            return value
+
+        elif isinstance(value, int) or isinstance(value, long):
+            return iptools.long2ip(value)
+
+        assert False, &quot;This should never happen&quot;
+
+    def get_db_prep_value(self, value, connection, prepared=False):
+        if value is None:
+            return value
+
+        elif isinstance(value, str):
+            return iptools.ip2long(value)
+
+        elif isinstance(value, int) or isinstance(value, long):
+            return value
+
+    def get_prep_lookup(self, lookup_type, value):
+        if value is None:
+            return value
+
+        elif isinstance(value, str) or isinstance(value, unicode):
+            return iptools.ip2long(value)
+
+        elif isinstance(value, int):
+            return int
+
+        else:
+            assert False, &quot;This should never happen&quot;
+            </pre>

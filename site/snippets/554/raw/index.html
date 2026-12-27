@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 554</title>
+<pre>from os import makedirs
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.template import defaultfilters
+
+# The following models should be located in models.py of your django app
+# In place of the code below import the models e.g. 
+# from mydjangosite.app.models import Article, Page, File, Image, Tag
+
+# Start
+
+class Article(models.Model):
+    objects = GroupManager()    
+    title = models.CharField(max_length=150)
+    slug = models.SlugField(max_length=150, prepopulate_from=(&#x27;title&#x27;,))
+    STATE_CHOICES = ((&#x27;D&#x27;,&#x27;Draft&#x27;),(&#x27;P&#x27;,&#x27;Published&#x27;),(&#x27;S&#x27;,&#x27;Private&#x27;))
+    TYPE_CHOICES = ((&#x27;N&#x27;,&#x27;News&#x27;),(&#x27;C&#x27;,&#x27;CD feature&#x27;),(&#x27;A&#x27;,&#x27;article&#x27;),(&#x27;I&#x27;,&#x27;interviews&#x27;),(&#x27;S&#x27;,&#x27;series&#x27;), (&#x27;B&#x27;,&#x27;blog&#x27;))
+    state = models.CharField(max_length=1, choices=STATE_CHOICES, default=&#x27;D&#x27;)
+    type = models.CharField(max_length=1, choices=TYPE_CHOICES, default=&#x27;N&#x27;)
+    description = models.TextField(blank=True, null=True) 
+    content = models.TextField()
+    author = models.ForeignKey(User, default=2)
+    creation_date = models.DateTimeField(blank=True)
+    publication_date = models.DateTimeField(blank=True, null=True)
+    modification_date = models.DateTimeField(blank=True)
+    tags = models.ManyToManyField(Tag , filter_interface=models.HORIZONTAL, blank=True, null=True) 
+    links = models.ManyToManyField(&#x27;self&#x27;, filter_interface=models.HORIZONTAL, blank=True, null=True) 
+
+class File(models.Model):
+    order = models.IntegerField(default=1)
+    file = models.FileField(upload_to=&#x27;%Y/%m/&#x27;, blank=True, null=True)
+    title = models.CharField(max_length=150, null=True, core=True)
+    description = models.CharField(max_length=150, null=True, blank=True)
+    FORMAT = ((&#x27;audio/mpeg&#x27;,&#x27;audio/mpeg&#x27;),)
+    format = models.CharField(max_length=150, choices=FORMAT, null=True, blank=True)
+    article = models.ForeignKey(&#x27;Article&#x27;, edit_inline=True, num_in_admin=1)
+
+class Image(models.Model):
+    order = models.IntegerField(default=1)
+    image = models.ImageField(upload_to=&#x27;%Y/%m/&#x27;,blank=True, null=True)
+    title = models.CharField(max_length=150, null=True,core=True)
+    description = models.CharField(max_length=150, blank=True, null=True)
+    article = models.ForeignKey(&#x27;Article&#x27;, edit_inline=True, num_in_admin=1)
+
+class Page(models.Model):
+    url = models.CharField(_(&#x27;URL&#x27;), max_length=150, validator_list=[validators.isAlphaNumericURL], help_text=_(&quot;Example: &#x27;/about/contact/&#x27;. Make sure to have leading and trailing slashes.&quot;))
+    title = models.CharField(max_length=150)
+    content = models.TextField()
+
+class TagType(models.Model):
+    type = models.CharField(maxlength=5
+
+# End
+
+media_root = settings.MEDIA_ROOT
+
+def write_file(dir_name, file_name, plone_object):
+    try:            
+        makedirs(media_root + dir_name)
+    except:
+        # Directory already exists
+        pass
+    fd = open(media_root + dir_name + file_name, &#x27;w&#x27;)
+    try:
+        fd.write(plone_object.data)
+    except:
+        fd.write(plone_object.data.data)
+
+def get_plonearticle_images(plone_object, django_object):
+
+    p, d = plone_object, django_object
+
+    p.REQUEST = &#x27;FAKE&#x27; 
+
+    images = p.getImageBrains()
+
+    if len(images)&gt;0:
+        for x in images:
+            image = x.getObject()
+            i = Image()
+            i.title = image.Title()
+            i.description = image.Description()
+            
+            dir_name = p.created().strftime(&#x27;%Y/%m/&#x27;)
+            file_name = d.slug + &#x27;-&#x27; + image.getId() + &#x27;.jpg&#x27;
+
+            i.image = dir_name + file_name
+            
+            write_file(dir_name, file_name, image)
+            i.article_id = d.id
+            i.save()
+
+
+def get_plonearticle_links(plone_object, django_object):
+
+    p, d = plone_object, django_object
+    for x in p.getLinks():
+                l = Article.objects.filter(slug=x.getId())
+                if l:
+                    d.links.add(l[0])
+
+def get_at_links(plone_object, django_object):
+
+    p, d = plone_object, django_object
+    for x in p.getRelatedItems():
+            l = Article.objects.filter(slug=x.getId())
+            if l:
+                d.links.add(l[0])
+
+
+def get_plonearticle_attchments(plone_object, django_object):
+
+    p, d = plone_object, django_object
+    for x in p.getAttachmentBrains():
+        file = x.getObject()
+        
+        f = File()
+        f.title = file.Title()
+        f.description = file.Description()
+
+        dir_name = p.created().strftime(&#x27;%Y/%m/&#x27;)
+
+        if file.Format() == &#x27;audio/mpeg&#x27;:
+            file_name = d.slug + &#x27;-&#x27; + file.getId() + &#x27;.mp3&#x27;
+        else:
+            file_name = d.slug + &#x27;-&#x27; + file.getId()
+
+        f.file = dir_name + file_name
+        f.format = file.Format()
+
+        write_file(dir_name, file_name, file)
+        f.article_id = d.id
+        f.save()
+
+def get_atnews_image(plone_object, django_object):
+
+    p, d = plone_object, django_object
+    image = p.getImage()
+    if image:
+        i = Image()
+        i.title = image.Title()
+        i.description = image.Description()
+        
+        dir_name = p.created().strftime(&#x27;%Y/%m/&#x27;)
+        file_name = d.slug + &#x27;-&#x27; + image.getId() + &#x27;.jpg&#x27;
+
+        i.image = dir_name + file_name
+        
+        write_file(dir_name, file_name, image)
+        i.article_id = d.id
+        i.save()
+
+
+def get_dc_core(plone_object, django_object):
+    &quot;&quot;&quot; Gets these DC-fields: Title, id, Description, Subject,
+    Creation Date, Modification Date, Effective Date&quot;&quot;&quot;
+
+    p, d = plone_object, django_object
+
+    d.title = p.Title()
+    d.slug = p.getId()
+
+    d.creation_date = p.creation_date.ISO()
+    d.modification_date = p.modification_date.ISO()
+    if p.effective_date:
+        d.publication_date = p.effective_date.ISO()
+    
+    t, s = User.objects.get_or_create(username=p.Creator())
+    d.author_id = t.id 
+    d.description = p.Description()
+    d.save()
+
+    for subject in p.Subject():
+        slug = defaultfilters.slugify(subject)
+        t, s = Tag.objects.get_or_create(name=subject, slug=slug)
+        d.tags.add(t)
+
+def get_items(r):
+    for x in r:
+        p = x.getObject()
+
+        if p.meta_type == &#x27;PloneArticle&#x27;:
+            a = Article()
+            a.state = &#x27;P&#x27;
+            a.content = p.getText()
+            get_dc_core(p, a)
+            get_plonearticle_images(p, a)
+            get_plonearticle_links(p, a)
+            get_plonearticle_attchments(p, a)
+            a.save() 
+            print &#x27;Saved&#x27;, a.title
+
+        if p.meta_type == &#x27;ATNewsItem&#x27;:
+            a = Article()
+            a.state = &#x27;P&#x27;
+            a.content = p.getText()
+            get_dc_core(p, a)
+            get_at_links(p, a)
+            get_atnews_image(p, a)
+            a.save() 
+            print &#x27;Saved&#x27;, a.title, &#x27;Type: ATNewsItem&#x27;
+
+        if p.meta_type == &#x27;ATDocument&#x27;:
+            d = Page()
+            d.content = p.getText()
+            d.title = p.Title()
+            d.url = p.getId()
+            d.save()
+            print &#x27;Saved&#x27;, d.title, &#x27;Type: ATDocument&#x27;
+
+        if p.meta_type == &#x27;Portal File&#x27;:
+            pass
+
+def start(context):
+    types = [&#x27;ATNewsItem&#x27;,&#x27;PloneArticle&#x27;, &#x27;ATDocument&#x27;]
+    r = context.portal_catalog.searchResults(meta_type={&#x27;query&#x27;:types,&#x27;operator&#x27;:&#x27;or&#x27;},sort_on=&#x27;Date&#x27;)
+    print &#x27;Found&#x27;, len(r), &#x27; objects&#x27;
+    get_items(r)
+
+
+
+</pre>

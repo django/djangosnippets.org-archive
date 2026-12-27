@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 678</title>
+<pre>from django.core.files.fileuploadhandler import FileUploadHandler
+from django.core.cache import cache
+
+class UploadProgressCachedHandler(FileUploadHandler):
+    &quot;&quot;&quot;
+    Tracks progress for file uploads.
+    The http post request must contain a header or query parameter, &#x27;X-Progress-ID&#x27;
+    which should contain a unique string to identify the upload to be tracked.
+    &quot;&quot;&quot;
+
+    def __init__(self, request=None):
+        super(UploadProgressCachedHandler, self).__init__(request)
+        self.progress_id = None
+        self.cache_key = None
+
+    def handle_raw_input(self, input_data, META, content_length, boundary, encoding=None):
+        self.content_length = content_length
+        if &#x27;X-Progress-ID&#x27; in self.request.GET :
+            self.progress_id = self.request.GET[&#x27;X-Progress-ID&#x27;]
+        elif &#x27;X-Progress-ID&#x27; in self.request.META:
+            self.progress_id = self.request.META[&#x27;X-Progress-ID&#x27;]
+        if self.progress_id:
+            self.cache_key = &quot;%s_%s&quot; % (self.request.META[&#x27;REMOTE_ADDR&#x27;], self.progress_id )
+            cache.set(self.cache_key, {
+                &#x27;length&#x27;: self.content_length,
+                &#x27;uploaded&#x27; : 0
+            })
+
+    def new_file(self, field_name, file_name, content_type, content_length, charset=None):
+        pass
+
+    def receive_data_chunk(self, raw_data, start):
+        if self.cache_key:
+            data = cache.get(self.cache_key)
+            data[&#x27;uploaded&#x27;] += self.chunk_size
+            cache.set(self.cache_key, data)
+        return raw_data
+    
+    def file_complete(self, file_size):
+        pass
+
+    def upload_complete(self):
+        if self.cache_key:
+            cache.delete(self.cache_key)
+
+
+
+# A view to report back on upload progress:
+
+from django.core.cache import cache
+from django.http import HttpResponse, HttpResponseServerError 
+
+def upload_progress(request):
+    &quot;&quot;&quot;
+    Return JSON object with information about the progress of an upload.
+    &quot;&quot;&quot;
+    progress_id = &#x27;&#x27;
+    if &#x27;X-Progress-ID&#x27; in request.GET:
+        progress_id = request.GET[&#x27;X-Progress-ID&#x27;]
+    elif &#x27;X-Progress-ID&#x27; in request.META:
+        progress_id = request.META[&#x27;X-Progress-ID&#x27;]
+    if progress_id:
+        from django.utils import simplejson
+        cache_key = &quot;%s_%s&quot; % (request.META[&#x27;REMOTE_ADDR&#x27;], progress_id)
+        data = cache.get(cache_key)
+        return HttpResponse(simplejson.dumps(data))
+    else:
+        return HttpResponseServerError(&#x27;Server Error: You must provide X-Progress-ID header or query param.&#x27;)
+
+
+</pre>

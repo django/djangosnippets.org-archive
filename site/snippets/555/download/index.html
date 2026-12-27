@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 555</title>
+<pre>&quot;&quot;&quot;
+$Id: SQLLogMiddleware.py 306 2007-10-22 14:55:47Z tguettler $
+
+This middleware
+in settings.py you need to set
+
+DEBUG=True
+DEBUG_SQL=True
+
+# Since you can&#x27;t see the output if the page results in a redirect,
+# you can log the result into a directory:
+# DEBUG_SQL=&#x27;/mypath/...&#x27;
+
+MIDDLEWARE_CLASSES = (
+	&#x27;YOURPATH.SQLLogMiddleware.SQLLogMiddleware&#x27;,
+	&#x27;django.middleware.transaction.TransactionMiddleware&#x27;,
+	...)
+
+Slightly modified from original by Rob van der Linde &lt;robvdl@gmail.com&gt;
+
+	- Now supports XHTML content types
+	- Now generates a nice dropdown window/banner at the top of the page.
+	  Only works in Firefox (and other standards compliant browsers), but
+	  then, no serious developers use IE anyway...
+
+&quot;&quot;&quot;
+
+import re, os, time, datetime
+from django.conf import settings
+from django.db import connection
+from django.template import Template, Context
+
+_HEAD_SECTION_RE = re.compile(r&#x27;(&lt;/head.*&gt;)&#x27;, re.DOTALL)
+_BODY_SECTION_RE = re.compile(r&#x27;(&lt;body.*?&gt;)&#x27;, re.DOTALL)
+
+class SQLLogMiddleware:
+	start = None
+
+	def process_request(self, request):
+		self.start = time.time()
+
+	def process_response (self, request, response):
+		# self.start is empty if an append slash redirect happened.
+		debug_sql = getattr(settings, &quot;DEBUG_SQL&quot;, False)
+		if (not self.start) or not (settings.DEBUG and debug_sql):
+			return response
+		timesql = 0.0
+		for q in connection.queries:
+			timesql += float(q[&#x27;time&#x27;])
+			seen = {}
+			duplicate = 0
+		for q in connection.queries:
+			sql = q[&quot;sql&quot;]
+			c = seen.get(sql, 0)
+			if c:
+				duplicate += 1
+			q[&quot;seen&quot;] = c
+			seen[sql] = c + 1
+		t = Template(&#x27;&#x27;&#x27;
+			&lt;div id=&quot;sqllog&quot;&gt;
+				&lt;span&gt;&lt;a href=&quot;javascript:activate_slider();&quot;&gt;&lt;strong&gt;Django SQL log for this page: click to toggle&lt;/strong&gt;&lt;/a&gt;&lt;/span&gt;
+				&lt;div&gt;
+					&lt;p&gt;
+						&lt;strong&gt;request.path:&lt;/strong&gt; {{ request.path|escape }}&lt;br /&gt;
+						&lt;strong&gt;Total query count:&lt;/strong&gt; {{ queries|length }}&lt;br /&gt;
+						&lt;strong&gt;Total duplicate query count:&lt;/strong&gt; {{ duplicate }}&lt;br /&gt;
+						&lt;strong&gt;Total SQL execution time:&lt;/strong&gt; {{ timesql }}&lt;br /&gt;
+						&lt;strong&gt;Total Request execution time:&lt;/strong&gt; {{ timerequest }}&lt;br /&gt;
+					&lt;/p&gt;
+					{% if queries %}
+						&lt;table border=&quot;0&quot; cellspacing=&quot;0&quot;&gt;
+							&lt;tr&gt;
+								&lt;th&gt;Time&lt;/th&gt;
+								&lt;th&gt;Frequency&lt;/th&gt;
+								&lt;th&gt;SQL&lt;/th&gt;
+							&lt;/tr&gt;
+							{% for sql in queries %}
+								&lt;tr class=&quot;{% cycle &#x27;odd&#x27; &#x27;even&#x27; %}&quot;&gt;
+									&lt;td&gt;{{ sql.time }}&lt;/td&gt;
+									&lt;td class=&quot;alright&quot;&gt;{{ sql.seen }}&lt;/td&gt;
+									&lt;td&gt;{{ sql.sql }}&lt;/td&gt;
+								&lt;/tr&gt;
+							{% endfor %}
+						&lt;/table&gt;
+					{% else %}
+						&lt;p&gt;No SQL queries for ths page.&lt;/p&gt;
+					{% endif %}
+					{% if duplicate %}
+						&lt;p class=&quot;dupl&quot;&gt;To avoid duplicates, read: &lt;a href=&quot;http://www.djangoproject.com/documentation/db-api/#caching-and-querysets&quot; target=&quot;_blank&quot;&gt;Caching and Querysets&lt;/a&gt;.&lt;/p&gt;
+					{% endif %}
+					&lt;button onclick=&quot;about_sql_debug()&quot;&gt;About&lt;/button&gt;
+				&lt;/div&gt;
+			&lt;/div&gt;
+		&#x27;&#x27;&#x27;)
+		c = Template(r&#x27;&#x27;&#x27;
+			&lt;style type=&quot;text/css&quot;&gt;
+				/*&lt;![CDATA[*/
+					/* I use the !important keyword on just about any element
+					   here, mainly as a precaution. Since we want this to work
+					   with any web page (if possible), We should make sure other
+					   CSS styles from the underlying page do not interfere with
+					   the infobar. This should work on _most_ webpages, but I do
+					   expect that in some cases, you may need to add some minor
+					   corrections in your site&#x27;s CSS file. This is, only if some
+					   of your styles are interfering with the infobar&#x27;s styles.
+					   Also, this thing is only expected to work in Firefox, and
+					   other CSS compliant browsers, Opera, Safari, Konqueror, etc.
+					   Most web developers don&#x27;t use IE anyway, which is who this
+					   middleware is aimed at. It&#x27;s not recommended to run on
+					   production sites for security.
+					*/
+
+					html {
+						padding-top: 24px !important;
+					}
+
+					#sqllog {
+						font: normal 8px &quot;MS Sans Serif&quot;, sans !important;
+						color: black !important;
+						background: #ffffe1 !important;
+						position: fixed !important;
+						top: 0 !important;
+						left: 0 !important;
+						width: 100% !important;
+						height: 24px !important;
+						border-bottom: 2px outset !important;
+						z-index: 255 !important;
+						overflow: hidden !important;
+						padding: 0 !important;
+						margin: 0 !important;
+						line-height: normal !important;
+					}
+
+					#sqllog div {
+						overflow: auto !important;
+						height: 276px !important;
+					}
+
+					#sqllog.slideropen {
+						height: 300px !important;
+					}
+
+					html.slideropen {
+						padding-top: 300px !important;
+					}
+
+					#sqllog table, #sqllog tr, #sqllog td, #sqllog th {
+						color: black !important;
+						border: none !important;
+					}
+
+					#sqllog table {
+						margin: 0 4px 12px 4px !important;
+					}
+
+					#sqllog td {
+						padding: 2px 0 !important;
+						vertical-align: top !important;
+					}
+
+					#sqllog th {
+						background-color: #ffffe1 !important;
+						padding: 2px 16px 2px 0 !important;
+						font: bold 8px &quot;MS Sans Serif&quot;, sans !important;
+						text-align: left !important;
+					}
+
+					#sqllog .alright {
+						padding-right: 20px !important;
+						text-align: right !important;
+					}
+
+					#sqllog .odd {
+						background-color: #ffffe1 !important;
+					}
+
+					#sqllog .even {
+						background-color: #f4f4c8 !important;
+					}
+
+					#sqllog span a {
+						color: black !important;
+						display: block !important;
+						padding: 5px 4px 0 26px !important;
+						height: 19px;
+						background-image: url(&quot;&#x27;&#x27;&#x27; + settings.MEDIA_URL + &#x27;images/infobar_icon.png&quot;) !important;&#x27; + r&#x27;&#x27;&#x27;
+						background-repeat: no-repeat !important;
+						background-position: 4px 3px !important;
+						cursor: default !important;
+						text-decoration: none !important;
+					}
+
+					#sqllog span a:hover {
+						text-decoration: none !imporant;
+						color: HighlightText !important;
+						background-color: Highlight !important;
+					}
+
+					#sqllog a {
+						color: #5b80b2 !important;
+						text-decoration: none !imporant;
+					}
+
+					#sqllog a:hover {
+						color: #003366 !important;
+						text-decoration: none !imporant;
+					}
+
+					#sqllog p {
+						margin: 12px 4px 12px 4px !important;
+						line-height: normal !important;
+					}
+
+					#sqllog p strong {
+						display: block !important;
+						float: left !important;
+						width: 220px !important;
+					}
+
+					#sqllog p.dupl {
+						margin: 0 4px 12px 4px !important;
+					}
+
+					#sqllog button {
+						margin: 0 0 12px 4px !important;
+					}
+				/*]]&gt;*/
+			&lt;/style&gt;
+			&lt;script type=&quot;text/javascript&quot;&gt;
+				/*&lt;![CDATA[*/
+					function activate_slider()
+					{
+						var sqllogClass = document.getElementById(&#x27;sqllog&#x27;).className
+						var htmlClass = document.getElementsByTagName(&#x27;html&#x27;)[0].className;
+						if (sqllogClass.search(/slideropen/) == -1)
+						{
+							document.getElementById(&#x27;sqllog&#x27;).className += &#x27; slideropen&#x27;;
+							document.getElementsByTagName(&#x27;html&#x27;)[0].className += &#x27; slideropen&#x27;;
+						}
+						else
+						{
+							sqllogClass = sqllogClass.replace(/slideropen/, &#x27;&#x27;);
+							htmlClass = htmlClass.replace(/slideropen/, &#x27;&#x27;);
+							document.getElementById(&#x27;sqllog&#x27;).className = sqllogClass;
+							document.getElementsByTagName(&#x27;html&#x27;)[0].className = htmlClass;
+						}
+					}
+
+					function about_sql_debug()
+					{
+						alert(&#x27;Django SQL Debugger 0.1.6\\n\\nA free middleware (filter), for use in any Django application. Shows the SQL queries generated by your web applications in realtime, using an \&#x27;IE style\&#x27; collapsable infobar at the top of every page. To get rid of this bar, the web developer should disable this middleware from the web application\\&#x27;s settings.py file.\\n\\nOriginal code &quot;SQLLogMiddleware + duplicates&quot;, from Django Snippet #344, by &quot;guettli&quot;.\\nModifications &amp; Javascript + CSS implementation of the Infobar by Rob van der Linde.\\n\\nUnknown Licence, I would like to go with BSD, but that depends on the original author\&#x27;s Licence.&#x27;);
+					}
+				/*]]&gt;*/
+			&lt;/script&gt;
+		&#x27;&#x27;&#x27;)
+		timerequest = round(time.time() - self.start, 3)
+		queries = connection.queries
+		html = str(t.render(Context(locals())))
+		css = str(c.render(Context(locals())))
+		if debug_sql == True:
+			if response.get(&quot;content-type&quot;, &quot;&quot;).startswith(&quot;text/html&quot;) or response.get(&quot;content-type&quot;, &quot;&quot;).startswith(&quot;application/xhtml+xml&quot;):
+				tag = _BODY_SECTION_RE.search(response.content)
+				if tag:
+					response.content = _BODY_SECTION_RE.sub(tag.group(0) + html, response.content)
+					tag = _HEAD_SECTION_RE.search(response.content)
+					if tag:
+						response.content = _HEAD_SECTION_RE.sub(css + tag.group(0), response.content)
+			return response
+		assert os.path.isdir(debug_sql), debug_sql
+		outfile = os.path.join(debug_sql, &quot;%s.html&quot; % datetime.datetime.now().isoformat())
+		fd = open(outfile, &quot;wt&quot;)
+		fd.write(&#x27;&#x27;&#x27;&lt;html&gt;&lt;head&gt;&lt;title&gt;SQL Log %s&lt;/title&gt;&lt;/head&gt;&lt;body&gt;%s&lt;/body&gt;&lt;/html&gt;&#x27;&#x27;&#x27; % (request.path, html))
+		fd.close()
+		return response</pre>

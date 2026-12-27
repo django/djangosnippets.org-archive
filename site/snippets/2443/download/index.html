@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2443</title>
+<pre>from django.db import connection
+
+class LockableObject(object):
+
+    default_timeout = 45
+
+    def __init__(self, *args, **kwargs):
+        
+        super(LockableObject, self).__init__(*args, **kwargs)
+        
+        self.dbcursor = connection.cursor()
+        self.lock_id = None
+        
+    def get_lock_name(self):
+        return &#x27;%s|%s&#x27; % (self.__class__.__name__,
+                          self.lock_id)
+    
+    def lock(self):
+
+        if hasattr(self, &#x27;id&#x27;):
+            self.lock_id = self.id
+        else:
+            self.lock_id = 0
+            
+        lock_name = self.get_lock_name()
+        
+        self.dbcursor.execute(&#x27;select get_lock(&quot;%s&quot;,%s) as lock_success&#x27; % (lock_name,
+                                                                            self.default_timeout))
+
+        success = ( self.dbcursor.fetchone()[0] == 1 )
+        
+        if not success:
+            raise EnvironmentError, &#x27;Acquiring lock &quot;%s&quot; timed out after %d seconds&#x27; % (lock_name, self.default_timeout)
+        
+        return success
+    
+    def unlock(self):
+        self.dbcursor.execute(&#x27;select release_lock(&quot;%s&quot;)&#x27; % self.get_lock_name())
+        
+
+def require_object_lock(func):
+    
+    def wrapped(*args, **kwargs):
+
+        lock_object = args[0]
+        
+        lock_object.lock()
+
+        try:
+            return func(*args, **kwargs)
+        finally:
+            lock_object.unlock()
+        
+    return wrapped
+
+
+
+##########################################################################
+# Example
+
+from django.db import models
+from django.core.mail import mail_admins
+
+class Notification(models.Model, LockableObject):
+    message = models.CharField()
+    sent = models.BooleanField()
+
+    @require_object_lock
+    def send(self):
+        if not self.sent:
+            mail_admins(&#x27;Notification&#x27;,
+                        self.message)
+            self.sent = True
+            self.save()
+
+a = Notification(message=&#x27;Hello world&#x27;,
+                 sent=False)
+
+# Important to save; we can&#x27;t lock a specific object without it having
+# an &#x27;id&#x27; attribute.
+a.save()
+
+a.send()
+
+# Now, we are guaranteed that no matter how many threads try, and no
+# matter their timing, calls to the send() method of this row&#x27;s object
+# can only generate ONE mail_admins() call.  We&#x27;ve prevented the race
+# condition of two threads calling send() at the same time and both of
+# them seeing self.sent as False and sending the mail twice.
+#
+# Note that if mail_admins failed and threw an exception, the
+# require_object_lock decorator catches the exception, releases the
+# lock, then raises it to let it fulfill its normal behavior.
+</pre>

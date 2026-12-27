@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 676</title>
+<pre>from django.db.models.query import Q, QNot, QAnd, QOr, LOOKUP_SEPARATOR
+
+def build_query_filter_from_spec(spec, field_mapping=None):
+    &quot;&quot;&quot; 
+    Assemble a django &quot;Q&quot; query filter object from a specification that consists 
+    of a possibly-nested list of query filter descriptions.  These descriptions
+    themselves specify Django primitive query filters, along with boolean 
+    &quot;and&quot;, &quot;or&quot;, and &quot;not&quot; operators.  This format can be serialized and 
+    deserialized, allowing django queries to be composed client-side and
+    sent across the wire using JSON.
+    
+    Each filter description is a list.  The first element of the list is always 
+    the filter operator name. This name is one of either django&#x27;s filter 
+    operators, &quot;eq&quot; (a synonym for &quot;exact&quot;), or the boolean operators
+    &quot;and&quot;, &quot;or&quot;, and &quot;not&quot;.
+
+    Primitive query filters have three elements:
+
+    [filteroperator, fieldname, queryarg]
+    
+    &quot;filteroperator&quot; is a string name like &quot;in&quot;, &quot;range&quot;, &quot;icontains&quot;, etc. 
+    &quot;fieldname&quot; is the django field being queried.  Any name that django
+    accepts is allowed, including references to fields in foreign keys
+    using the &quot;__&quot; syntax described in the django API reference. 
+    &quot;queryarg&quot; is the argument you&#x27;d pass to the `filter()` method in
+    the Django database API.
+
+    &quot;and&quot; and &quot;or&quot; query filters are lists that begin with the appropriate 
+    operator name, and include subfilters as additional list elements:
+
+    [&#x27;or&#x27;, [subfilter], ...]
+    [&#x27;and&#x27;, [subfilter], ...] 
+
+    &quot;not&quot; query filters consist of exactly two elements:
+
+    [&#x27;not&#x27;, [subfilter]]
+
+    As a special case, the empty list &quot;[]&quot; or None return all elements.
+
+    If field_mapping is specified, the field name provided in the spec
+    is looked up in the field_mapping dictionary.  If there&#x27;s a match,
+    the result is subsitituted. Otherwise, the field name is used unchanged
+    to form the query. This feature allows client-side programs to use
+    &quot;nice&quot; names that can be mapped to more complex django names. If
+    you decide to use this feature, you&#x27;ll probably want to do a similar
+    mapping on the field names being returned to the client.
+
+    This function returns a Q object that can be used anywhere you&#x27;d like
+    in the django query machinery.
+
+    This function raises ValueError in case the query is malformed, or
+    perhaps other errors from the underlying DB code.
+
+    Example queries:
+
+    [&#x27;and&#x27;, [&#x27;contains&#x27;, &#x27;name&#x27;, &#x27;Django&#x27;], [&#x27;range&#x27;, &#x27;apps&#x27;, [1, 4]]]
+    [&#x27;not&#x27;, [&#x27;in&#x27;, &#x27;tags&#x27;, [&#x27;colors&#x27;, &#x27;shapes&#x27;, &#x27;animals&#x27;]]]
+    [&#x27;or&#x27;, [&#x27;eq&#x27;, &#x27;id&#x27;, 2], [&#x27;icontains&#x27;, &#x27;city&#x27;, &#x27;Boston&#x27;]]
+
+    &quot;&quot;&quot;
+    if spec == None or len(spec) == 0:
+        return Q()
+    cmd = spec[0]
+
+    if cmd == &#x27;and&#x27; or cmd == &#x27;or&#x27;:
+        # [&quot;or&quot;,  [filter],[filter],[filter],...]
+        # [&quot;and&quot;, [filter],[filter],[filter],...]
+        if len(spec) &lt; 2:
+            raise ValueError,&#x27;&quot;and&quot; or &quot;or&quot; filters must have at least one subfilter&#x27;
+
+        if cmd == &#x27;and&#x27;:
+            qop = QAnd
+        else:
+            qop = QOr
+
+        resultq = None
+        for arg in spec[1:]:
+            q = build_query_filter_from_spec(arg)                
+            if q != None:
+                if resultq == None:
+                    resultq = q
+                else:
+                    resultq = qop(resultq, q)
+
+    elif cmd == &#x27;not&#x27;:
+        # [&quot;not&quot;, [query]]
+        if len(spec) != 2:
+            raise ValueError,&#x27;&quot;not&quot; filters must have exactly one subfilter&#x27;
+        q = build_query_filter_from_spec(spec[1])
+        if q != None:
+            resultq = QNot(q)
+
+    else:
+        # some other query, will be validated in the query machinery
+        # [&quot;cmd&quot;, &quot;fieldname&quot;, &quot;arg&quot;]
+
+        # provide an intuitive alias for exact field equality
+        if cmd == &#x27;eq&#x27;:
+            cmd = &#x27;exact&#x27;
+
+        if len(spec) != 3:
+            raise ValueError,&#x27;primitive filters must have two arguments (fieldname and query arg)&#x27;
+
+        field_name = spec[1]
+        if field_mapping:
+            # see if the mapping contains an entry for the field_name
+            # (for example, if you&#x27;re mapping an external database name
+            # to an internal django one).  If not, use the existing name.
+            field_name = field_mapping.get(field_name, field_name)
+
+        kwname = str(&quot;%s%s%s&quot; % (field_name, LOOKUP_SEPARATOR, cmd))
+        kwdict = {kwname : spec[2]}
+        resultq =  Q(**kwdict)
+
+    return resultq
+
+</pre>

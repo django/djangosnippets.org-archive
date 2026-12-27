@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1466</title>
+<pre>&quot;&quot;&quot;
+A template filter which wraps imagemagick&#x27;s `convert` command. The filter acts upon a
+source image path, and returns the filtered image path.
+    
+    usage: {{ source_path|convert:&quot;-resize 64x64\!&quot; }}
+    
+Example setting:
+IMAGE_CACHE_PATH = &quot;image_cache/&quot;
+
+I have tried to eliminate command injection from a template by escaping the parameters,
+but am not an expert in such things - if anyone spots any holes, please leave a comment
+or email to greg AT interactionconsortium DOT com.
+    
+&quot;&quot;&quot;
+
+import os
+from django import template
+from django.conf import settings
+import commands
+
+register = template.Library()
+
+&quot;&quot;&quot;
+A convert filter.
+
+Takes the file name (relative to MEDIA_ROOT), and a specification of the conversion
+Returns a file name (relative to MEDIA_ROOT) of the converted file.
+
+Pseudocode for filter:
+
+1. generate the result filename.
+2. does it exist? Yes = return it. No = create it.
+3. do the conversion; save the file as the result filename.
+
+
+&quot;&quot;&quot;
+@register.filter
+def convert(original_image_path, arg):
+    if not original_image_path:
+        return &#x27;&#x27;
+        
+    if arg == &quot;&quot;:
+        return original_image_path
+    
+    
+    basename, format = original_image_path.rsplit(&quot;.&quot;, 1)
+    basename, name = basename.rsplit(os.path.sep, 1)
+    
+    dest_folder = os.path.join(settings.IMAGE_CACHE_PATH, basename) 
+    abs_dest_folder = os.path.join(settings.MEDIA_ROOT, dest_folder)
+    
+    arghash = str(hash(arg))
+    
+    dest_path = os.path.join(dest_folder, name+&quot;_&quot;+arghash+&quot;.&quot;+format)
+    abs_dest_path = os.path.join(settings.MEDIA_ROOT, dest_path)
+
+    if os.path.exists(abs_dest_path):
+        return dest_path
+    
+    if not os.path.exists(abs_dest_folder):
+        os.makedirs(abs_dest_folder)
+        
+    abs_source_path = os.path.join(settings.MEDIA_ROOT, original_image_path)
+    
+    if not os.path.exists(abs_source_path):
+        return &quot;%s&lt;-NOT FOUND&quot; % original_image_path
+    
+    #escape strings so as to avoid injections
+    c_source = str(abs_source_path).encode(&#x27;string-escape&#x27;)
+    c_arg = str(arg).encode(&#x27;string-escape&#x27;)
+    
+    cmd = &quot;convert %s %s %s&quot; % (c_source, c_arg, abs_dest_path)
+    
+    status, result = commands.getstatusoutput(cmd)
+    
+    if status == 0:
+        return dest_path
+    else:
+        return &quot;%s&lt;-IMAGEMAGICK RETURNED STATUS %s&quot; % (original_image_path, status)
+    
+    
+    
+</pre>

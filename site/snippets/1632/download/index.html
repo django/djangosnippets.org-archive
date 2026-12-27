@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1632</title>
+<pre># This is a slightly modified version of django.contrib.syndication.views
+from django.contrib.syndication import feeds
+from django.http import HttpResponse, HttpResponseRedirect, Http404
+
+# Define which feeds require authentication
+auth_required = [&#x27;mystuff&#x27;]
+
+def feed(request, url, feed_dict=None):
+    if not feed_dict:
+        raise Http404, &quot;No feeds are registered.&quot;
+
+    try:
+        slug, param = url.split(&#x27;/&#x27;, 1)
+    except ValueError:
+        slug, param = url, &#x27;&#x27;
+
+    # Check if feed requires authentication
+    if slug in auth_required:
+        # Yes: check authentication
+        if request.user.is_authenticated():
+            try:
+                f = feed_dict[slug]
+            except KeyError:
+                raise Http404, &quot;Slug %r isn&#x27;t registered.&quot; % slug
+
+            try:
+                feedgen = f(slug, request).get_feed(param)
+            except feeds.FeedDoesNotExist:
+                raise Http404, &quot;Invalid feed parameters. Slug %r is valid, but other parameters, or lack thereof, are not.&quot; % slug
+
+            response = HttpResponse(mimetype=feedgen.mime_type)
+            feedgen.write(response, &#x27;utf-8&#x27;)
+            return response
+        # No: redirect to login page
+        else:
+            # Redirect User to login page, and send them back to their feed after the provide their credentials
+            return HttpResponseRedirect(&#x27;/accounts/login/?next=%s&#x27; % request.path)
+    # No authentication required
+    else:
+        try:
+            f = feed_dict[slug]
+        except KeyError:
+            raise Http404, &quot;Slug %r isn&#x27;t registered.&quot; % slug
+
+        try:
+            feedgen = f(slug, request).get_feed(param)
+        except feeds.FeedDoesNotExist:
+            raise Http404, &quot;Invalid feed parameters. Slug %r is valid, but other parameters, or lack thereof, are not.&quot; % slug
+
+        response = HttpResponse(mimetype=feedgen.mime_type)
+        feedgen.write(response, &#x27;utf-8&#x27;)
+        return response
+
+
+</pre>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1974</title>
+<pre>###############################################################################
+# Recurse dictionary template tag for Django v1.1
+# Copyright (C) 2008 Lucas Murray, (C) 2010 Stefan Praszalowicz
+# http://www.undefinedfire.com 
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Lesser General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Lesser General Public License for more details.
+###############################################################################
+
+from django import template
+
+register = template.Library()
+
+class RecurseDictNode(template.Node):
+    def __init__(self, var, nodeList):
+        self.var = var
+        self.nodeList = nodeList
+
+    def __repr__(self):
+        return &#x27;&lt;RecurseDictNode&gt;&#x27;
+
+    def renderCallback(self, context, vals, level):
+        if len(vals) == 0:
+            return &#x27;&#x27;
+
+        output = []
+
+        if &#x27;loop&#x27; in self.nodeList:
+            output.append(self.nodeList[&#x27;loop&#x27;].render(context))
+
+        for k, v in vals:
+            context.push()
+            
+            context[&#x27;level&#x27;] = level
+            context[&#x27;key&#x27;] = k
+            
+            if &#x27;value&#x27; in self.nodeList:
+                output.append(self.nodeList[&#x27;value&#x27;].render(context))
+                
+                if type(v) == list or type(v) == tuple:
+                    child_items = [ (None, x) for x in v ]
+                    output.append(self.renderCallback(context, child_items, level + 1))
+                else:
+                    try:
+                        child_items = v.items()
+                        output.append(self.renderCallback(context, child_items, level + 1))
+                    except:
+                        output.append(unicode(v))
+            
+            if &#x27;endloop&#x27; in self.nodeList:
+                output.append(self.nodeList[&#x27;endloop&#x27;].render(context))
+            else:
+                output.append(self.nodeList[&#x27;endrecursedict&#x27;].render(context))
+            
+            context.pop()
+
+        if &#x27;endloop&#x27; in self.nodeList:
+            output.append(self.nodeList[&#x27;endrecursedict&#x27;].render(context))
+
+        return &#x27;&#x27;.join(output)
+
+    def render(self, context):
+        vals = self.var.resolve(context).items()
+        output = self.renderCallback(context, vals, 1)
+        return output
+
+def recursedict_tag(parser, token):
+    bits = list(token.split_contents())
+    if len(bits) != 2 and bits[0] != &#x27;recursedict&#x27;:
+        raise template.TemplateSyntaxError, &quot;Invalid tag syxtax expected &#x27;{% recursedict [dictVar] %}&#x27;&quot;
+
+    var = parser.compile_filter(bits[1])
+    nodeList = {}
+    while len(nodeList) &lt; 4:
+        temp = parser.parse((&#x27;value&#x27;,&#x27;loop&#x27;,&#x27;endloop&#x27;,&#x27;endrecursedict&#x27;))
+        tag = parser.tokens[0].contents
+        nodeList[tag] = temp
+        parser.delete_first_token()
+        if tag == &#x27;endrecursedict&#x27;:
+            break
+
+    return RecurseDictNode(var, nodeList)
+
+recursedict_tag = register.tag(&#x27;recursedict&#x27;, recursedict_tag)
+</pre>

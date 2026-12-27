@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Additional Change List Columns</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Additional Change List Columns</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Additional Change List Columns</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/sansmojo/">sansmojo</a></dd>
+    <dt>Posted:</dt>
+    <dd>July 23, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/template/">template</a> <a href="/tags/admin/">admin</a> <a href="/tags/tags/">tags</a> <a href="/tags/change_list/">change_list</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 3 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/336/download.txt" download="336.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/336/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Ever wanted to add a link or two at the end of a row in a model's change list?  Say you had a model for people and a model for registrations or blog posts and you want to modify the people change list so it has a link to, say all of the registrations or blog posts for the person.</p>
+<p>Well, Django provides half of the solution already in that the example registration change_list already handles the display of all registrations tied to that person.  For example, the url <code>/admin/registrations/registration/?person__id__exact=121</code> gets you to a filtered list of registrations for the person with the id of 121.  This is the same url used if you use list_filter in your model definition (though setting list_filter is not required for what we're doing).</p>
+<p>Okay, so to add a link to the end of each person row in the change list, you need to create a template tag similar to "person_result_list" in the code.  There, I've given an example that adds two links.  Each dictionary in additional_links needs to have at least a text, sortable, and url_template attribute.  The text attribute is what will display as the header to the column.  url_template will be fed the id of the row object (in this example, a person id), which you can use to construct the link for each row.  You could extend this if you wish, though all I ever need is the id.</p>
+<p>And the last step is to use your new template tag in a modified change_list.html in place of the default result_list tag.  The example at the bottom of the code shows an example usage of the tag.</p>
+<p>Hope this makes sense and is helpful to someone!</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">from</span> <span class="nn">django.contrib.admin.templatetags.admin_list</span> <span class="kn">import</span> <span class="n">items_for_result</span><span class="p">,</span> <span class="n">result_headers</span>
+<span class="kn">from</span> <span class="nn">django.template</span> <span class="kn">import</span> <span class="n">Library</span>
+<span class="kn">from</span> <span class="nn">django.utils.safestring</span> <span class="kn">import</span> <span class="n">mark_safe</span>
+<span class="n">register</span> <span class="o">=</span> <span class="n">Library</span><span class="p">()</span>
+
+<span class="k">def</span> <span class="nf">results</span><span class="p">(</span><span class="n">cl</span><span class="p">,</span> <span class="n">additional_links</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Rewrite of original function to add additional columns after each result</span>
+<span class="sd">    in the change list.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">for</span> <span class="n">res</span> <span class="ow">in</span> <span class="n">cl</span><span class="o">.</span><span class="n">result_list</span><span class="p">:</span>
+        <span class="n">rl</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">items_for_result</span><span class="p">(</span><span class="n">cl</span><span class="p">,</span><span class="n">res</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">link</span> <span class="ow">in</span> <span class="n">additional_links</span><span class="p">:</span>
+            <span class="n">rl</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">mark_safe</span><span class="p">(</span><span class="n">link</span><span class="p">[</span><span class="s">&#39;url_template&#39;</span><span class="p">]</span> <span class="o">%</span> <span class="n">res</span><span class="o">.</span><span class="n">id</span><span class="p">))</span>
+        <span class="k">yield</span> <span class="n">rl</span>
+
+<span class="k">def</span> <span class="nf">extended_result_list</span><span class="p">(</span><span class="n">cl</span><span class="p">,</span> <span class="n">additional_links</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Rewrite of original function to add an additional columns after each result</span>
+<span class="sd">    in the change list.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">headers</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">result_headers</span><span class="p">(</span><span class="n">cl</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">header</span> <span class="ow">in</span> <span class="n">additional_links</span><span class="p">:</span>
+        <span class="n">headers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">header</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s">&#39;cl&#39;</span><span class="p">:</span> <span class="n">cl</span><span class="p">,</span>
+        <span class="s">&#39;result_headers&#39;</span><span class="p">:</span> <span class="n">headers</span><span class="p">,</span>
+        <span class="s">&#39;results&#39;</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="n">results</span><span class="p">(</span><span class="n">cl</span><span class="p">,</span> <span class="n">additional_links</span><span class="p">))</span>
+    <span class="p">}</span>
+
+<span class="c"># This function is an example template tag for use in an overridden change_list.html template.</span>
+<span class="k">def</span> <span class="nf">person_result_list</span><span class="p">(</span><span class="n">cl</span><span class="p">):</span>
+    <span class="n">additional_links</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">{</span> <span class="s">&#39;text&#39;</span><span class="p">:</span> <span class="s">&#39;All Registrations&#39;</span><span class="p">,</span>
+          <span class="s">&#39;sortable&#39;</span><span class="p">:</span> <span class="bp">False</span><span class="p">,</span>
+          <span class="s">&#39;url_template&#39;</span><span class="p">:</span> <span class="s">&#39;&lt;td&gt;&lt;a href=&quot;/ce/admin/registrations/registration/?person__id__exact=</span><span class="si">%s</span><span class="s">&quot;&gt;All Registrations&lt;/a&gt;&lt;/td&gt;&#39;</span>
+        <span class="p">},</span>
+        <span class="p">{</span> <span class="s">&#39;text&#39;</span><span class="p">:</span> <span class="s">&#39;New Registration&#39;</span><span class="p">,</span>
+          <span class="s">&#39;sortable&#39;</span><span class="p">:</span> <span class="bp">False</span><span class="p">,</span>
+          <span class="s">&#39;url_template&#39;</span><span class="p">:</span> <span class="s">&#39;&lt;td&gt;&lt;a href=&quot;/ce/admin/registrations/registration/add/?person_id=</span><span class="si">%s</span><span class="s">&quot;&gt;New Registration&lt;/a&gt;&lt;/td&gt;&#39;</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">extended_result_list</span><span class="p">(</span><span class="n">cl</span><span class="p">,</span> <span class="n">additional_links</span><span class="p">)</span>
+<span class="n">person_result_list</span> <span class="o">=</span> <span class="n">register</span><span class="o">.</span><span class="n">inclusion_tag</span><span class="p">(</span><span class="s">&quot;admin/change_list_results.html&quot;</span><span class="p">)(</span><span class="n">person_result_list</span><span class="p">)</span>
+
+<span class="c"># Modified section of change_list.html template.</span>
+<span class="p">{</span><span class="c"># Override the original result_list templatetag to add a registration link for each person #}</span>
+<span class="p">{</span><span class="c"># {% block result_list %}{% result_list cl %}{% endblock %} #}</span>
+<span class="p">{</span><span class="o">%</span> <span class="n">load</span> <span class="n">admin_extras</span> <span class="o">%</span><span class="p">}</span>
+<span class="p">{</span><span class="o">%</span> <span class="n">block</span> <span class="n">result_list</span> <span class="o">%</span><span class="p">}{</span><span class="o">%</span> <span class="n">person_result_list</span> <span class="n">cl</span> <span class="o">%</span><span class="p">}{</span><span class="o">%</span> <span class="n">endblock</span> <span class="o">%</span><span class="p">}</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3279" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/mistercrunch/">mistercrunch</a> (on September 23, 2010):</dt>
+          <dd class="px-2 pt-2"><p>I was trying to find a way to do this, and found a much easier way:
+* Add a function to the model that returns a html <a href=""></a> tag
+* Set the function's "allow_tags" property to True so that html is rendered correctly (not as text)
+* You can even set the function's "short_description" attribute for the table header</p>
+<p>Example (sorry indentation doesn't work in comments...)</p>
+<p>class Project(models.Model):</p>
+<p>#Your model definitoin here</p>
+<p>def link_to(self):</p>
+<pre><code>  return("&lt;a href='../somewhere/" + self.id + "/'&gt;View Detail&lt;/a&gt;")
+</code></pre>
+<p>link_to.allow_tags = True</p>
+<p>link_to.short_description = 'Link'</p>
+          <p class="px-2"><a href="#c3279">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4528" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/jultra/">jultra</a> (on June 23, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Hi,</p>
+<p>I know this is an old post. But I think I need this snippet now. I'm just not sure where to put it. So where should I put this code? Inside the model definition?</p>
+<p>Thank you!</p>
+          <p class="px-2"><a href="#c4528">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1407</title>
+<pre>import base64
+from soaplib.wsgi_soap import SimpleWSGISoapApp
+from soaplib.service import soapmethod
+from soaplib.serializers import primitive as soap_types
+soap_types, soapmethod    # make pyflakes happy
+
+from django.conf import settings
+from django.http import HttpResponse
+
+
+def extract_basic_credentials(request):
+    &quot;&quot;&quot;Extact authorization basic credentials from request&quot;&quot;&quot;
+    username, password = None, None
+    if &#x27;HTTP_AUTHORIZATION&#x27; in request.META:
+        auth = request.META[&#x27;HTTP_AUTHORIZATION&#x27;].split()
+        if len(auth) == 2:
+            if auth[0].lower() == &quot;basic&quot;:
+                username, password = base64.b64decode(auth[1]).split(&#x27;:&#x27;)
+    return username, password
+
+
+class Http401(Exception):
+    pass
+
+
+class Http403(Exception):
+    pass
+
+
+class DjangoSoapApp(SimpleWSGISoapApp):
+    &quot;&quot;&quot;Adaptor class for handling soaplib webservices.&quot;&quot;&quot;
+
+    def authenticate(self, request):
+        &quot;&quot;&quot;Authenticate webservice requesta.&quot;&quot;&quot;
+        ws_username = getattr(settings, &#x27;WS_USERNAME&#x27;, None)
+        if ws_username:
+            ws_password = getattr(settings, &#x27;WS_PASSWORD&#x27;, None)
+            username, password = extract_basic_credentials(request)
+            if username == None:
+                raise Http401(&quot;401 Authentication required.&quot;)
+            if username != ws_username or password != ws_password:
+                raise Http403(&quot;403 You&#x27;re not authorized to use this webservice!&quot;)
+
+    def __call__(self, request):
+        &quot;&quot;&quot;Invoke a webservice request.&quot;&quot;&quot;
+        self.authenticate(request)
+        django_resp = HttpResponse()
+
+        def start_response(status, headers):
+            status, reason = status.split(&#x27; &#x27;, 1)
+            django_resp.status_code = int(status)
+            for header, value in headers:
+                django_resp[header] = value
+
+        response = super(SimpleWSGISoapApp, self).__call__(
+            request.META, start_response)
+        if django_resp.status_code == 405:
+            return HttpResponse(&quot;405 Method not allowed for this webservice.&quot;,
+                &#x27;text/plain&#x27;, status=405)</pre>

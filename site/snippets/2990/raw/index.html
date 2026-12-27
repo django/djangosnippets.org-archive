@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2990</title>
+<pre>&quot;&quot;&quot;qurl is a tag to append, remove or replace query string parameters from an url (preserve order)&quot;&quot;&quot;
+ 
+import re
+from django.template import Library, Node, TemplateSyntaxError
+from urlparse import urlparse, parse_qsl, urlunparse
+from django.utils.encoding import smart_str
+from urllib import urlencode
+ 
+ 
+register = Library()
+ 
+ 
+@register.tag
+def qurl(parser, token):
+    &quot;&quot;&quot;
+    Append, remove or replace query string parameters from an url (preserve order)
+ 
+        {% qurl url [param]* [as &lt;var_name&gt;] %}
+ 
+    param:
+            name=value: replace all values of name by one value
+            name=None: remove all values of name
+            name+=value: append a new value for name
+            name-=value: remove the value of name with the value
+ 
+    Example::
+ 
+        {% qurl &#x27;/search?page=1&amp;color=blue&amp;color=green&#x27; order=&#x27;name&#x27; page=None color+=&#x27;red&#x27; color-=&#x27;green&#x27; %}
+        Output: /search?color=blue&amp;order=name&amp;color=red
+ 
+        {% qurl request.get_full_path order=&#x27;name&#x27; %}
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) &lt; 2:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; takes at least one argument (url)&quot; % bits[0])
+ 
+    url = parser.compile_filter(bits[1])
+ 
+    asvar = None
+    bits = bits[2:]
+    if len(bits) &gt;= 2 and bits[-2] == &#x27;as&#x27;:
+        asvar = bits[-1]
+        bits = bits[:-2]
+ 
+    qs = []
+    if len(bits):
+        kwarg_re = re.compile(r&quot;(\w+)(\-=|\+=|=)(.*)&quot;)
+        for bit in bits:
+            match = kwarg_re.match(bit)
+            if not match:
+                raise TemplateSyntaxError(&quot;Malformed arguments to url tag&quot;)
+            name, op, value = match.groups()
+            qs.append((name, op, parser.compile_filter(value),))
+ 
+    return QURLNode(url, qs, asvar)
+ 
+ 
+class QURLNode(Node):
+    &quot;&quot;&quot;Implements the actions of the qurl tag.&quot;&quot;&quot;
+ 
+    def __init__(self, url, qs, asvar):
+        self.url = url
+        self.qs = qs
+        self.asvar = asvar
+ 
+    def render(self, context):
+        urlp = list(urlparse(self.url.resolve(context)))
+        qp = parse_qsl(urlp[4])
+        for name, op, value in self.qs:
+            name = smart_str(name)
+            value = value.resolve(context)
+            value = smart_str(value) if value is not None else None
+            if op == &#x27;+=&#x27;:
+                qp = filter(lambda (n, v): not(n == name and v == value), qp)
+                qp.append((name, value,))
+            elif op == &#x27;-=&#x27;:
+                qp = filter(lambda (n, v): not(n == name and v == value), qp)
+            elif op == &#x27;=&#x27;:
+                qp = filter(lambda (n, v): not(n == name), qp)
+                if value is not None:
+                    qp.append((name, value,))
+ 
+        urlp[4] = urlencode(qp, True)
+        url = urlunparse(urlp)
+ 
+        if self.asvar:
+            context[self.asvar] = url
+            return &#x27;&#x27;
+        else:
+            return url</pre>

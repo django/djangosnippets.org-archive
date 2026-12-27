@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Database migration and dump/load script</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Database migration and dump/load script</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Database migration and dump/load script</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/akaihola/">akaihola</a></dd>
+    <dt>Posted:</dt>
+    <dd>April 10, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/dump/">dump</a> <a href="/tags/database/">database</a> <a href="/tags/migration/">migration</a> <a href="/tags/load/">load</a> <a href="/tags/pickle/">pickle</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>6 (after 6 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/167/download.txt" download="167.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/167/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>I once needed to convert a Django project from PostgreSQL to SQLite. At that time I was either unaware of manage.py dumpdata/loaddata or it they didn't yet exist. I asked for advice on the #django IRC channel where ubernostrum came up with this plan:
+</p>
+<pre><code>simple process:
+1) Select everything.
+2) Pickle it.
+3) Save to file.
+4) Read file.
+5) Unpickle.
+6) Save to db.
+:)
+Or something like that.
+</code></pre><p>First I thought it was funny, but then started to think about it and it made perfect sense. And so dbpickle.py was born.
+</p>
+<p>I've used this script also for migrating schema changes to production databases.
+</p>
+<p>For migration you can write plugins to hook on dbpickle.py's object retrieval and saving. This way you can add/remove/rename fields of objects on the fly when loading a dumped database. It's also possible to populate new fields with default values or even values computed based on the object's other properties.
+</p>
+<p>A good way to use this is to create a database migration plugin for each schema change and use it with dbpickle.py to migrate the project.
+</p>
+<p>See also <a href="http://akaihola.blogspot.com/2006/11/database-conversion-django-style.html">original blog posting</a> and <a href="http://groups.google.com/group/django-users/browse_thread/thread/6a4e9781d08ae815/c5c063a288483e07#c5c063a288483e07">my usenet posting</a>  wondering about the feasibility of this functionality with manage.py dumpdata/loaddata.
+</p>
+<p>See <a href="http://trac.ambitone.com/ambidjangolib/browser/trunk/dbpickle/dbpickle.py">trac site</a> for version history.
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192</pre></td><td class="code"><div class="highlight"><pre><span class="c">#!/usr/bin/python</span>
+<span class="c"># -*- encoding: utf-8 -*-</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">dbpickle.py is a Django tool for saving all database objects into a</span>
+<span class="sd">file or loading and storing them back into the database.  It&#39;s useful</span>
+<span class="sd">for migrating from one database engine to another.</span>
+
+<span class="sd">This version handles ForeignKeys which refer to the related model&#39;s</span>
+<span class="sd">primary key.  ManyToMany relations are now supported, but OneToOne</span>
+<span class="sd">relations are not.</span>
+
+<span class="sd">You can also use you own plugin for pre-processing objects before</span>
+<span class="sd">saving them into the database.  This is useful e.g. when a model has</span>
+<span class="sd">changed and you&#39;re importing objects from an old version of the</span>
+<span class="sd">database.  The plugin should be a Python program with a</span>
+<span class="sd">``pre_save_hook(obj)`` and/or ``pre_walk_hook(obj)`` function which</span>
+<span class="sd">returns True if it modified the object, otherwise False.</span>
+
+
+<span class="sd">Usage example</span>
+<span class="sd">=============</span>
+
+<span class="sd">Let&#39;s suppose your project is using PostgreSQL and the database has</span>
+<span class="sd">been populated using the app.</span>
+
+<span class="sd">$ PYTHONPATH=/home/myproject DJANGO_SETTINGS_MODULE=settings \</span>
+<span class="sd">  ./dbpickle.py --dump --file=myproject.pickle</span>
+
+<span class="sd">At this point you could change the settings so that SQLite is used</span>
+<span class="sd">instead of PostgreSQL.</span>
+
+<span class="sd">$ PYTHONPATH=/home/myproject DJANGO_SETTINGS_MODULE=settings \</span>
+<span class="sd">  /home/myproject/manage.py syncdb</span>
+
+<span class="sd">(answer &#39;no&#39; when asked about creating a superuser)</span>
+
+<span class="sd">$ PYTHONPATH=/home/myproject DJANGO_SETTINGS_MODULE=settings \</span>
+<span class="sd">  ./dbpickle.py --load --file=myproject.pickle</span>
+
+<span class="sd">This would effectively convert your database from PostgreSQL to SQLite</span>
+<span class="sd">through Django.</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">transaction</span>
+<span class="k">import</span> <span class="nn">cPickle</span>
+<span class="k">import</span> <span class="nn">logging</span>
+<span class="k">from</span> <span class="nn">django.db</span> <span class="k">import</span> <span class="n">models</span>
+<span class="k">from</span> <span class="nn">imp</span> <span class="k">import</span> <span class="n">load_source</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="n">set</span> <span class="c"># Only available in Python 2.4+</span>
+<span class="k">except</span> <span class="ne">NameError</span><span class="p">:</span>
+    <span class="k">from</span> <span class="nn">sets</span> <span class="k">import</span> <span class="n">Set</span> <span class="k">as</span> <span class="n">set</span> <span class="c"># Python 2.3 fallback</span>
+
+<span class="k">def</span> <span class="nf">dump</span><span class="p">(</span><span class="n">filepath</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Pickle all Django objects from the database and save them into the</span>
+<span class="sd">    given file.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">objects</span> <span class="o">=</span> <span class="p">{}</span>   <span class="c"># model instances</span>
+    <span class="n">m2m_lists</span> <span class="o">=</span> <span class="p">[]</span> <span class="c"># ManyToMany relations between model instances</span>
+    <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="n">models</span><span class="o">.</span><span class="n">get_models</span><span class="p">():</span>
+        <span class="n">meta</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">_meta</span>
+        <span class="n">app</span><span class="p">,</span> <span class="n">model_name</span> <span class="o">=</span> <span class="n">meta</span><span class="o">.</span><span class="n">app_label</span><span class="p">,</span> <span class="n">meta</span><span class="o">.</span><span class="n">module_name</span>
+
+        <span class="c"># get all many-to-many relation field names for this model</span>
+        <span class="n">m2ms</span> <span class="o">=</span> <span class="p">[</span><span class="n">m2m</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">m2m</span> <span class="ow">in</span> <span class="n">meta</span><span class="o">.</span><span class="n">many_to_many</span><span class="p">]</span>
+
+        <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&#39;dumping </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s"> </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">model_name</span><span class="p">,</span> <span class="n">obj</span><span class="p">))</span>
+            <span class="n">pk</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">()</span>
+            <span class="n">objects</span><span class="p">[</span><span class="n">app</span><span class="p">,</span> <span class="n">model_name</span><span class="p">,</span> <span class="n">pk</span><span class="p">]</span> <span class="o">=</span> <span class="n">obj</span>
+
+            <span class="k">for</span> <span class="n">m2m</span> <span class="ow">in</span> <span class="n">m2ms</span><span class="p">:</span>
+                <span class="c"># store many-to-many related objects for every</span>
+                <span class="c"># many-to-many relation of this object</span>
+                <span class="n">foreign_objs</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">m2m</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&#39;dumping </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s"> x </span><span class="si">%d</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">app</span><span class="p">,</span> <span class="n">model_name</span><span class="p">,</span> <span class="n">m2m</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">foreign_objs</span><span class="p">)))</span>
+                <span class="n">m2m_lists</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">obj</span><span class="p">,</span> <span class="n">m2m</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">foreign_objs</span><span class="p">)))</span>
+
+    <span class="c"># pickle all objects and many-to-many relations on disk</span>
+    <span class="n">cPickle</span><span class="o">.</span><span class="n">dump</span><span class="p">((</span><span class="n">objects</span><span class="p">,</span> <span class="n">m2m_lists</span><span class="p">),</span> <span class="nb">file</span><span class="p">(</span><span class="n">filepath</span><span class="p">,</span> <span class="s">&#39;w&#39;</span><span class="p">))</span>
+
+
+<span class="c">#@transaction.commit_on_success</span>
+<span class="k">def</span> <span class="nf">load</span><span class="p">(</span><span class="n">filepath</span><span class="p">,</span> <span class="n">pluginpath</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Unpickle Django objects from the given file and save them into the</span>
+<span class="sd">    database.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="c"># load the plugin if specified on the command line</span>
+    <span class="k">if</span> <span class="n">pluginpath</span><span class="p">:</span>
+        <span class="n">plugin</span> <span class="o">=</span> <span class="n">load_source</span><span class="p">(</span><span class="s">&#39;plugin&#39;</span><span class="p">,</span> <span class="n">pluginpath</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">plugin</span> <span class="o">=</span> <span class="bp">None</span>
+
+    <span class="c"># get the hook functions from the plugin</span>
+    <span class="n">hooks</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">hookname</span> <span class="ow">in</span> <span class="s">&#39;pre_save&#39;</span><span class="p">,</span> <span class="s">&#39;pre_walk&#39;</span><span class="p">:</span>
+        <span class="n">hooks</span><span class="p">[</span><span class="n">hookname</span><span class="p">]</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">_hook&#39;</span> <span class="o">%</span> <span class="n">hookname</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">obj</span><span class="p">:</span> <span class="bp">False</span><span class="p">)</span>
+
+    <span class="c"># unpickle objects and many-to-many relations from disk</span>
+    <span class="n">objects</span><span class="p">,</span> <span class="n">m2m_lists</span> <span class="o">=</span> <span class="n">cPickle</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">file</span><span class="p">(</span><span class="n">filepath</span><span class="p">))</span>
+
+    <span class="c"># Find distinct models of all unpickled objects and delete all</span>
+    <span class="c"># objects before loading.  Note that models which have not been</span>
+    <span class="c"># dumped are not emptied.</span>
+    <span class="n">models</span> <span class="o">=</span> <span class="n">set</span><span class="p">(</span> <span class="p">[</span><span class="n">obj</span><span class="o">.</span><span class="n">__class__</span> <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">objects</span><span class="o">.</span><span class="n">itervalues</span><span class="p">()]</span> <span class="p">)</span>
+    <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="n">models</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">obj</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">_default_manager</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+            <span class="n">obj</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span>
+
+    <span class="c"># load all objects</span>
+    <span class="k">while</span> <span class="n">objects</span><span class="p">:</span>
+        <span class="n">key</span><span class="p">,</span> <span class="n">obj</span> <span class="o">=</span> <span class="n">objects</span><span class="o">.</span><span class="n">popitem</span><span class="p">()</span>
+        <span class="n">load_recursive</span><span class="p">(</span><span class="n">objects</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">hooks</span><span class="p">)</span>
+
+    <span class="c"># load all many-to-many relations</span>
+    <span class="k">for</span> <span class="n">obj1</span><span class="p">,</span> <span class="n">m2m</span><span class="p">,</span> <span class="n">foreign_objs</span> <span class="ow">in</span> <span class="n">m2m_lists</span><span class="p">:</span>
+        <span class="n">meta1</span> <span class="o">=</span> <span class="n">obj1</span><span class="o">.</span><span class="n">_meta</span>
+        <span class="k">for</span> <span class="n">obj2</span> <span class="ow">in</span> <span class="n">foreign_objs</span><span class="p">:</span>
+            <span class="n">meta2</span> <span class="o">=</span> <span class="n">obj2</span><span class="o">.</span><span class="n">_meta</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&#39;loading ManyToMany </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s"> -&gt; </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span>
+                <span class="n">meta1</span><span class="o">.</span><span class="n">app_label</span><span class="p">,</span> <span class="n">meta1</span><span class="o">.</span><span class="n">module_name</span><span class="p">,</span> <span class="n">obj1</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">(),</span>
+                <span class="n">meta2</span><span class="o">.</span><span class="n">app_label</span><span class="p">,</span> <span class="n">meta2</span><span class="o">.</span><span class="n">module_name</span><span class="p">,</span> <span class="n">obj2</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">()))</span>
+            <span class="nb">getattr</span><span class="p">(</span><span class="n">obj1</span><span class="p">,</span> <span class="n">m2m</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">obj2</span><span class="p">)</span>
+
+<span class="n">load</span> <span class="o">=</span> <span class="n">transaction</span><span class="o">.</span><span class="n">commit_on_success</span><span class="p">(</span><span class="n">load</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">load_recursive</span><span class="p">(</span><span class="n">objects</span><span class="p">,</span> <span class="n">obj</span><span class="p">,</span> <span class="n">hooks</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Save the given object into the database.  If the object has</span>
+<span class="sd">    ForeignKey relations to other objects, first make sure they are</span>
+<span class="sd">    already saved (and repeat recursively).</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="n">meta</span> <span class="o">=</span> <span class="n">obj</span><span class="o">.</span><span class="n">_meta</span>
+
+    <span class="n">hooks</span><span class="p">[</span><span class="s">&#39;pre_walk&#39;</span><span class="p">](</span><span class="n">obj</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">meta</span><span class="o">.</span><span class="n">fields</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">):</span>
+            <span class="n">related_meta</span> <span class="o">=</span> <span class="n">field</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span><span class="o">.</span><span class="n">_meta</span>
+            <span class="n">related_app</span> <span class="o">=</span> <span class="n">related_meta</span><span class="o">.</span><span class="n">app_label</span>
+            <span class="n">related_model</span> <span class="o">=</span> <span class="n">related_meta</span><span class="o">.</span><span class="n">module_name</span>
+            <span class="n">related_pk_val</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">obj</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="o">+</span><span class="s">&#39;_id&#39;</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">related_obj</span> <span class="o">=</span> <span class="n">objects</span><span class="o">.</span><span class="n">pop</span><span class="p">((</span><span class="n">related_app</span><span class="p">,</span>
+                                           <span class="n">related_model</span><span class="p">,</span>
+                                           <span class="n">related_pk_val</span><span class="p">))</span>
+                <span class="n">load_recursive</span><span class="p">(</span><span class="n">objects</span><span class="p">,</span> <span class="n">related_obj</span><span class="p">,</span> <span class="n">hooks</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                <span class="n">logging</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s">&#39;probably loaded already: &#39;</span>
+                              <span class="s">&#39;%(related_app)s.%(related_model)s &#39;</span>
+                              <span class="s">&#39;%(related_pk_val)s&#39;</span> <span class="o">%</span> <span class="nb">locals</span><span class="p">())</span>
+
+    <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s">&#39;loading </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s"> </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span>
+        <span class="n">meta</span><span class="o">.</span><span class="n">app_label</span><span class="p">,</span>
+        <span class="n">meta</span><span class="o">.</span><span class="n">module_name</span><span class="p">,</span>
+        <span class="n">obj</span><span class="o">.</span><span class="n">_get_pk_val</span><span class="p">()))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">hooks</span><span class="p">[</span><span class="s">&#39;pre_save&#39;</span><span class="p">](</span><span class="n">obj</span><span class="p">)</span>
+        <span class="n">obj</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s">&#39;</span><span class="si">%s</span><span class="s"> while saving </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">obj</span><span class="p">))</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="s">&#39;__main__&#39;</span><span class="p">:</span>
+    <span class="k">from</span> <span class="nn">optparse</span> <span class="k">import</span> <span class="n">OptionParser</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">OptionParser</span><span class="p">()</span>
+    <span class="n">p</span><span class="o">.</span><span class="n">add_option</span><span class="p">(</span><span class="s">&#39;-d&#39;</span><span class="p">,</span> <span class="s">&#39;--dump&#39;</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s">&#39;store_const&#39;</span><span class="p">,</span> <span class="n">const</span><span class="o">=</span><span class="s">&#39;dump&#39;</span><span class="p">,</span> <span class="n">dest</span><span class="o">=</span><span class="s">&#39;action&#39;</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s">&#39;Dump all Django objects into a file&#39;</span><span class="p">)</span>
+    <span class="n">p</span><span class="o">.</span><span class="n">add_option</span><span class="p">(</span><span class="s">&#39;-l&#39;</span><span class="p">,</span> <span class="s">&#39;--load&#39;</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s">&#39;store_const&#39;</span><span class="p">,</span> <span class="n">const</span><span class="o">=</span><span class="s">&#39;load&#39;</span><span class="p">,</span> <span class="n">dest</span><span class="o">=</span><span class="s">&#39;action&#39;</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s">&#39;Load all Django objects from a file&#39;</span><span class="p">)</span>
+    <span class="n">p</span><span class="o">.</span><span class="n">add_option</span><span class="p">(</span><span class="s">&#39;-f&#39;</span><span class="p">,</span> <span class="s">&#39;--file&#39;</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s">&#39;djangodb.pickle&#39;</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s">&#39;Specify file path [djangodb.pickle]&#39;</span><span class="p">)</span>
+    <span class="n">p</span><span class="o">.</span><span class="n">add_option</span><span class="p">(</span><span class="s">&#39;-p&#39;</span><span class="p">,</span> <span class="s">&#39;--plugin&#39;</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s">&#39;Use .py plugin for preprocessing objects to load&#39;</span><span class="p">)</span>
+    <span class="n">p</span><span class="o">.</span><span class="n">add_option</span><span class="p">(</span><span class="s">&#39;-v&#39;</span><span class="p">,</span> <span class="s">&#39;--verbose&#39;</span> <span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s">&#39;store_const&#39;</span><span class="p">,</span> <span class="n">const</span><span class="o">=</span><span class="n">logging</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">,</span> <span class="n">dest</span><span class="o">=</span><span class="s">&#39;loglevel&#39;</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s">&#39;Show verbose output for debugging&#39;</span><span class="p">)</span>
+    <span class="n">p</span><span class="o">.</span><span class="n">add_option</span><span class="p">(</span><span class="s">&#39;-q&#39;</span><span class="p">,</span> <span class="s">&#39;--quiet&#39;</span> <span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s">&#39;store_const&#39;</span><span class="p">,</span> <span class="n">const</span><span class="o">=</span><span class="n">logging</span><span class="o">.</span><span class="n">FATAL</span><span class="p">,</span> <span class="n">dest</span><span class="o">=</span><span class="s">&#39;loglevel&#39;</span><span class="p">,</span> <span class="n">help</span><span class="o">=</span><span class="s">&#39;No output at all&#39;</span><span class="p">)</span>
+    <span class="p">(</span><span class="n">opts</span><span class="p">,</span> <span class="n">args</span><span class="p">)</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">parse_args</span><span class="p">()</span>
+    <span class="n">loglevel</span> <span class="o">=</span> <span class="n">opts</span><span class="o">.</span><span class="n">loglevel</span> <span class="ow">or</span> <span class="n">logging</span><span class="o">.</span><span class="n">INFO</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c"># Python 2.4+ syntax</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">basicConfig</span><span class="p">(</span><span class="n">level</span><span class="o">=</span><span class="n">loglevel</span><span class="p">,</span> <span class="n">format</span><span class="o">=</span><span class="s">&#39;</span><span class="si">%(levelname)-8s</span><span class="s"> </span><span class="si">%(message)s</span><span class="s">&#39;</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">TypeError</span><span class="p">:</span>
+        <span class="c"># Python 2.3</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">basicConfig</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">opts</span><span class="o">.</span><span class="n">action</span> <span class="o">==</span> <span class="s">&#39;dump&#39;</span><span class="p">:</span>
+        <span class="n">dump</span><span class="p">(</span><span class="n">opts</span><span class="o">.</span><span class="n">file</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">opts</span><span class="o">.</span><span class="n">action</span> <span class="o">==</span> <span class="s">&#39;load&#39;</span><span class="p">:</span>
+        <span class="n">load</span><span class="p">(</span><span class="n">opts</span><span class="o">.</span><span class="n">file</span><span class="p">,</span> <span class="n">opts</span><span class="o">.</span><span class="n">plugin</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">print</span> <span class="s">&#39;Please specify --dump or --load&#39;</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1169" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/adoleo/">adoleo</a> (on August 11, 2008):</dt>
+          <dd class="px-2 pt-2"><p>This is excellent!  Thanks for the help!  I migrated in reverse, from SQLite3 to Postgres, and this worked like a charm!</p>
+          <p class="px-2"><a href="#c1169">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1426" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/yesem/">yesem</a> (on October 24, 2008):</dt>
+          <dd class="px-2 pt-2"><p>I was able to migrate my data from MySQL -&gt; SQLite using this method, no problem. But I'm getting all kinds of transaction errors when I try to load into "postgresql_psycopg2". Any ideas what I'm screwing up?</p>
+          <p class="px-2"><a href="#c1426">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1430" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/akaihola/">akaihola</a> (on October 27, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Yesem,</p>
+<p>I haven't had a need for dbpickle.py for a long time now, so I really can't tell right away what could be the reason for the aborted transaction on PostgreSQL. I did load data on PostgreSQL when I created dbpickle, and had no issues back then.</p>
+<p>It might be that something has changed in the Django ORM, or you might have a data structure which didn't exist in my data.</p>
+<p>I got another private message with a similar report. I'll look into this. If you have a smallish database which causes this problem and which you could share with me, please contact me so I can take a look. My email is akaihol plus-sign django at-sign ambitone dot com.</p>
+          <p class="px-2"><a href="#c1430">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1952" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/pog/">pog</a> (on June 8, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Yesem,</p>
+<p>I had transaction errors too but they were caused by strings too big for the data model. Apparently neither django nor sqlite3 checked for those but postgresql did.
+So I updated the data model to accommodate the data and the load operation succeeded.
+Then I had to update the sequences in the database as the script did not do it.
+I did :
+alter sequence xxx_id_seq restart with yyy;
+Where I obtain yyy like this:
+select max(id) from xxx;</p>
+<p>After that, my application runs fine with postgresql.</p>
+          <p class="px-2"><a href="#c1952">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 326</title>
+<pre>&quot;&quot;&quot;
+Custom template loader, enables Cheetah-like comments, saves the pain
+of {%comment%} .. {%endcomment%}
+
+This is a template loader, see http://www.djangoproject.com/documentation/templates_python/#loading-templates
+
+Suppose you saved this in :
+    myproject/utils/loaders.py
+
+In settings.py, you should enable it, by adding it at the top of TEMPLATE_LOADERS, like :
+    TEMPLATE_LOADERS = (
+        &#x27;myproject.utils.loaders.load_template_source&#x27;,
+        &#x27;django.template.loaders.filesystem.load_template_source&#x27;,
+        ...
+&quot;&quot;&quot;
+import os
+
+from django.conf import settings
+from django.template import TemplateDoesNotExist
+from django.template.loaders.filesystem import get_template_sources
+
+
+#################################
+def _handle_cheetah_comments(filepath):
+    &quot;&quot;&quot;
+    Returns a string with cheetah-style comments stripped.
+    This takes care of :
+    1) ## blah blah
+    2) #*
+       blah blah
+       *#
+    3) display this ## not this
+    
+    Please note that the whole lines starting with #* or *# are removed.
+    This code doesn&#x27;t handle :
+    1) *# display this
+    &quot;&quot;&quot;
+    output = []
+    multiline_comment = False
+    for line in open(filepath):
+        sline = line.strip()
+        if sline.startswith(&quot;##&quot;):
+            continue
+        elif sline.startswith(&quot;#*&quot;):
+            multiline_comment = True
+            continue
+        elif sline.startswith(&quot;*#&quot;):
+            multiline_comment = False
+            continue
+        else:
+            if multiline_comment:
+                continue
+            else:
+                output.append(line.split(&quot;##&quot;)[0])
+    # Multiline comments should be closed at the end of the template
+    if multiline_comment:
+        raise Exception, &quot;Multiline comment (#* .. *# syntax) not closed in %s&quot; % filepath
+    return &quot;\n&quot;.join(output)
+
+
+
+############################################################
+def load_template_source(template_name, template_dirs=None):
+    &quot;&quot;&quot;
+    Enables Cheetah-style comments.
+    Almost like http://code.djangoproject.com/browser/django/trunk/django/template/loaders/filesystem.py
+    &quot;&quot;&quot;
+    tried = []
+    for filepath in get_template_sources(template_name, template_dirs):
+        try:
+            # return (open(filepath).read().decode(settings.FILE_CHARSET), filepath)
+            input = _handle_cheetah_comments(filepath).decode(settings.FILE_CHARSET)
+            return (input, filepath)
+        except IOError:
+            tried.append(filepath)
+    if tried:
+        error_msg = &quot;Tried %s&quot; % tried
+    else:
+        error_msg = &quot;Your TEMPLATE_DIRS setting is empty. Change it to point to at least one template directory.&quot;
+    raise TemplateDoesNotExist, error_msg
+
+load_template_source.is_usable = True</pre>

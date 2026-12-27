@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1638</title>
+<pre>from django.contrib.comments.moderation import CommentModerator, moderator
+from django.contrib.sites.models import Site
+from django.conf import settings
+
+class EntryModerator(CommentModerator):
+	def check_spam(self, request, comment, key, blog_url=None, base_url=None):
+		try:
+			from akismet import Akismet
+		except:
+			return False
+
+		if blog_url is None:
+			blog_url = &#x27;http://%s/&#x27; % Site.objects.get_current().domain
+
+		ak = Akismet(
+			key=settings.AKISMET_API_KEY,
+			blog_url=blog_url
+		)
+
+		if base_url is not None:
+			ak.baseurl = base_url
+
+		if ak.verify_key():
+			data = {
+				&#x27;user_ip&#x27;: request.META.get(&#x27;REMOTE_ADDR&#x27;, &#x27;127.0.0.1&#x27;),
+				&#x27;user_agent&#x27;: request.META.get(&#x27;HTTP_USER_AGENT&#x27;, &#x27;&#x27;),
+				&#x27;referrer&#x27;: request.META.get(&#x27;HTTP_REFERER&#x27;, &#x27;&#x27;),
+				&#x27;comment_type&#x27;: &#x27;comment&#x27;,
+				&#x27;comment_author&#x27;: comment.user_name.encode(&#x27;utf-8&#x27;),
+			}
+
+			if ak.comment_check(comment.comment.encode(&#x27;utf-8&#x27;), data=data, build_data=True):
+				return True
+
+		return False
+
+	def allow(self, comment, content_object, request):
+		allow = super(EntryModerator, self).allow(comment, content_object, request)
+
+		# change this depending on which spam provider you want to use
+		spam = self.check_spam(request, comment,
+			key=settings.AKISMET_API_KEY,
+		) or self.check_spam(request, comment,
+			key=settings.TYPEPAD_ANTISPAM_API_KEY,
+			base_url=&#x27;api.antispam.typepad.com/1.1/&#x27;
+		)
+
+		return not spam and allow
+
+moderator.register(Entry, EntryModerator)
+</pre>

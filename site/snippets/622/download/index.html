@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 622</title>
+<pre>from django.http import HttpResponse
+from django.utils import simplejson
+from django.core.mail import mail_admins
+from django.utils.translation import ugettext as _
+import sys
+
+
+def json_view(func):
+    def wrap(request, *a, **kw):
+        response = None
+        try:
+            response = func(request, *a, **kw)
+            assert isinstance(response, dict)
+            if &#x27;result&#x27; not in response:
+                response[&#x27;result&#x27;] = &#x27;ok&#x27;
+        except KeyboardInterrupt:
+            # Allow keyboard interrupts through for debugging.
+            raise
+        except Exception, e:
+            # Mail the admins with the error
+            exc_info = sys.exc_info()
+            subject = &#x27;JSON view error: %s&#x27; % request.path
+            try:
+                request_repr = repr(request)
+            except:
+                request_repr = &#x27;Request repr() unavailable&#x27;
+            import traceback
+            message = &#x27;Traceback:\n%s\n\nRequest:\n%s&#x27; % (
+                &#x27;\n&#x27;.join(traceback.format_exception(*exc_info)),
+                request_repr,
+                )
+            mail_admins(subject, message, fail_silently=True)
+
+            # Come what may, we&#x27;re returning JSON.
+            if hasattr(e, &#x27;message&#x27;):
+                msg = e.message
+            else:
+                msg = _(&#x27;Internal error&#x27;)+&#x27;: &#x27;+str(e)
+            response = {&#x27;result&#x27;: &#x27;error&#x27;,
+                        &#x27;text&#x27;: msg}
+
+        json = simplejson.dumps(response)
+        return HttpResponse(json, mimetype=&#x27;application/json&#x27;)
+    return wrap
+</pre>

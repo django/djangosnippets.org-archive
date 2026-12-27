@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 587</title>
+<pre># Author: wgollino (wgollino@yahoo.com)
+# File: rangevaluesfilterspec.py
+# 
+# Adds filtering by ranges of values in the admin filter sidebar. The example below results in this filter:
+#
+# By store price
+#   All
+#   &lt; 100
+#   100 - 200
+#   200 - 500
+#   500 - 2000
+#   &gt;= 200
+# 
+#
+# Example:
+# 
+# from django.db import models
+# import rangevaluesfilterspec
+#  
+# class Product(models.Model):
+#     store_price = models.DecimalField(max_digits=10, decimal_places=2)
+#     store_price.list_filter_range = [100, 200, 500, 2000]
+#
+#     class Admin:
+#         list_filter = [&#x27;store_price&#x27;]
+
+
+from django.utils.translation import ugettext as _
+from django.utils.safestring import mark_safe
+from django.contrib.admin.filterspecs import FilterSpec
+
+class RangeValuesFilterSpec(FilterSpec):
+    &quot;&quot;&quot;
+    Adds filtering by ranges of values in the admin filter sidebar.
+    Set range split points in the model field attribute &#x27;list_filter_range&#x27;.
+    
+    my_model_field.list_filter_range = [100, 200, 300]
+    
+    Will define the ranges:
+      my_model_field &lt; 100
+      my_model_field &gt;= 100 AND my_model_field &lt; 200
+      my_model_field &gt;= 200 AND my_model_field &lt; 300
+      my_model_field &gt;= 300    
+    &quot;&quot;&quot;
+
+    def __init__(self, f, request, params, model):
+        super(RangeValuesFilterSpec, self).__init__(f, request, params, model)
+        self.field_generic = &#x27;%s__&#x27; % self.field.name
+        self.parsed_params = dict([(k, v) for k, v in params.items() if k.startswith(self.field_generic)])
+
+        self.links = [(_(&#x27;All&#x27;), {})]
+        
+        last_value = None
+        for max_value in sorted(f.list_filter_range):
+            max_value = str(max_value)
+            if last_value == None:
+                label = &#x27;&amp;lt; &#x27; + max_value
+                range = {&#x27;%s__lt&#x27; % f.name: max_value}
+            else:
+                label = last_value + &#x27; - &#x27; + max_value
+                range = {&#x27;%s__gte&#x27; % self.field.name: last_value, &#x27;%s__lt&#x27; % f.name: max_value}
+            self.links.append((_(mark_safe(label)), range))
+            last_value = max_value
+        self.links.append((_(mark_safe(&#x27;&amp;ge; &#x27; + max_value)), {&#x27;%s__gte&#x27; % f.name: max_value}))
+
+    def choices(self, cl):
+        for title, param_dict in self.links:
+            yield {&#x27;selected&#x27;: self.parsed_params == param_dict,
+                   &#x27;query_string&#x27;: cl.get_query_string(param_dict, [self.field_generic]),
+                   &#x27;display&#x27;: title}
+
+# register the filter before the default filter
+FilterSpec.filter_specs.insert(-1, (lambda f: hasattr(f, &#x27;list_filter_range&#x27;), RangeValuesFilterSpec))
+</pre>

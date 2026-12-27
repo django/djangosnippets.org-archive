@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2393</title>
+<pre>from django import forms
+from django.conf import settings
+from django.template.defaultfilters import striptags
+
+
+class AjaxBaseForm(forms.BaseForm):
+    def errors_as_json(self, strip_tags=False):
+        error_summary = {}
+        errors = {}
+        for error in self.errors.iteritems():
+            errors.update({error[0] : unicode(striptags(error[1]) \
+                if strip_tags else error[1])})
+        error_summary.update({&#x27;errors&#x27; : errors })
+        return error_summary
+
+
+class AjaxModelForm(AjaxBaseForm, forms.ModelForm):
+    &quot;&quot;&quot;Ajax Form class for ModelForms&quot;&quot;&quot;
+
+
+class AjaxForm(AjaxBaseForm, forms.Form):
+    &quot;&quot;&quot;Ajax Form class for Forms&quot;&quot;&quot;
+
+
+Example Usage:
+
+    #forms.py
+    from my_app import AjaxForm
+
+    class MyForm(AjaxForm):
+        first_name = models.CharField(max_length=40)
+
+    #views.py
+    try:
+        import json
+    except ImportError:
+        import simplejson
+
+    from django.views.shortcuts import render_to_response
+
+    from my_app.forms import MyForm
+
+    def my_view(request):
+        if request.method == &#x27;GET&#x27;:
+            form = MyForm()
+        else:
+            form = MyForm(request.POST)
+            if form.is_valid():
+                response = {&#x27;success&#x27; : True}
+            else:
+                response = form.errors_as_json()
+            return HttpResponse(json.dumps(response, ensure_ascii=False),
+                mimetype=&#x27;application/json&#x27;)
+        return render_to_response(&#x27;my_template.html&#x27;, {&#x27;form&#x27; : form})
+
+Sample JavaScript implementation to handle json returned
+using jQuery and the jQuery Form plugin. You&#x27;ll need to add a hidden field
+to your form to hold the value for the form prefix, if you&#x27;re using one.
+
+This example leverages the jQuery Form plugin:
+http://www.malsup.com/jquery/form/
+
+    jQuery(function($){
+        var login_form = $(&#x27;#login&#x27;);
+        login_form.ajaxForm({
+            url : this.action,
+            dataType : &#x27;json&#x27;,
+            success : function(json)
+            {
+                if (json.errors != undefined)
+                    process_form_errors(json, login_form)
+                else
+                    //do something if there aren&#x27;t errors
+            }
+        }); 
+    });
+
+    function hide_form_errors()
+    {
+        $(&#x27;.errorlist&#x27;).remove();
+    }
+
+    function process_form_errors(json, form)
+    {
+        hide_form_errors();
+        form.clearForm();
+        errors = json.errors;
+    
+        if (errors.__all__ != undefined)
+            form.append(errors.__all__);
+
+        prefix = form.find(&quot;:hidden[name=&#x27;prefix&#x27;]&quot;).val();
+
+        prefix == undefined ? prefix = &#x27;&#x27; : prefix = prefix + &#x27;-&#x27;;
+        for (field in errors)
+            $(&#x27;#id_&#x27; + prefix + field).after(errors[field]);
+    }</pre>

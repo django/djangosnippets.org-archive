@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10640</title>
+<pre>from django.core.paginator import (Paginator, EmptyPage, PageNotAnInteger)
+
+
+class GenericPaginator(object):
+
+    &quot;&quot;&quot;
+    class PostList(GenericPaginator, ListView):
+        ....
+
+        def get_context_data(self, **kwargs):
+            context_data = super(PostList, self).get_context_data(**kwargs)
+            context_data[&#x27;page_range&#x27;] = self.get_page_range()
+            return context_data
+    &quot;&quot;&quot;
+
+    def get_page_range(self):
+        page = self.request.GET.get(&#x27;page&#x27;)
+        paginate_by = self.paginate_by or 10
+        queryset = self.queryset or self.get_queryset()
+
+        # if page is None:
+        #    raise Exception(&#x27;request `?page` is None&#x27;)
+
+        paginator = Paginator(queryset, paginate_by)
+
+        try:
+            objects = paginator.page(page)
+        except PageNotAnInteger:
+            objects = paginator.page(1)
+        except EmptyPage:
+            objects = paginator.page(paginator.num_pages)
+
+        index = objects.number - 1
+        limit = 3  # limit for show range left and right of number pages
+        max_index = len(paginator.page_range)
+        start_index = index - limit if index &gt;= limit else 0
+        end_index = index + limit if index &lt;= max_index - limit else max_index
+
+        # When you return this, you will getting error
+        # `page_range TypeError: sequence index must be integer, not &#x27;slice&#x27;`.
+        # Because now in django changelog, use `xrange`, and not `range`.
+        # See this tickets: https://code.djangoproject.com/ticket/23140
+        # &gt;&gt;&gt; page_range  = paginator.page_range[start_index:end_index]
+        page_range = list(paginator.page_range)[start_index:end_index]
+        return page_range
+
+
+# USAGE IN THE TEMPLATE
+&quot;&quot;&quot;
+{% if is_paginated %}
+  {# `is_paginated` is default bassed in `generic.ListView` #}
+  &lt;div class=&quot;ui paginations&quot;&gt;
+    &lt;div class=&quot;ui small pagination menu&quot;&gt;
+      {% if page_obj.has_previous %}
+        &lt;a class=&quot;item spf-link&quot; href=&quot;?page={{ page_obj.previous_page_number }}&quot;&gt;&amp;laquo;&lt;/a&gt;
+      {% endif %}
+
+      &lt;a class=&quot;item spf-link&quot; href=&quot;?page=1&quot;&gt;first&lt;/a&gt;
+
+      {% for linkpage in page_range %}
+        {% ifequal linkpage page_obj.number %}
+          &lt;a class=&quot;item active&quot;&gt;
+            {{ page_obj.number }}
+          &lt;/a&gt;
+        {% else %}
+          &lt;a class=&quot;item spf-link&quot; href=&quot;?page={{ linkpage }}&quot;&gt;{{ linkpage }}&lt;/a&gt;
+        {% endifequal %}
+      {% endfor %}
+
+      &lt;a class=&quot;item spf-link&quot; href=&quot;?page={{ page_obj.paginator.num_pages }}&quot;&gt;last&lt;/a&gt;
+
+      {% if page_obj.has_next %}
+        &lt;a class=&quot;item spf-link&quot; href=&quot;?page={{ page_obj.next_page_number }}&quot;&gt;&amp;raquo;&lt;/a&gt;
+      {% endif %}
+    &lt;/div&gt;&lt;!-- end /.ui.pagination.menu --&gt;
+  &lt;/div&gt;
+{% endif %}{# endif is_paginated #}
+&quot;&quot;&quot;</pre>

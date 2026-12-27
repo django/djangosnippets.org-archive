@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 702</title>
+<pre>from django.conf import settings
+from sharedance.api import *
+from django.contrib.sessions.backends.base import SessionBase
+from django.core.exceptions import SuspiciousOperation, ImproperlyConfigured
+import cjson
+class SessionStore(SessionBase):
+    def __init__(self, session_key=None):
+        self.sharedance = shareDance(&#x27;localhost&#x27;,1042)
+        super(SessionStore, self).__init__(session_key)
+
+    def load(self):
+        session_data = {}
+        try:
+            session_data = self.decode(self.sharedance.get(self.session_key))
+#            session_data = cjson.decode(self.sharedance.get(self.session_key, encoding=&#x27;utf-8&#x27;))
+        except:
+            self._session_key = self._get_new_session_key()
+            self._session_cache = {}
+            self.save()
+            # Ensure the user is notified via a new cookie.
+            self.modified = True
+        return session_data
+
+    def save(self):
+        try:
+            self.sharedance.set(self.session_key,self.encode(self._session))
+#            self.sharedance.set(self.session_key,cjson.encode(self._session, encoding=&#x27;utf-8&#x27;)))
+        except:
+            pass
+
+    def exists(self, session_key):
+        try:
+            return self.sharedance.get(session_key) != &#x27;&#x27;
+        except:
+            return False
+        
+    def delete(self, session_key):
+        try:
+            self.sharedance.delete(self.session_key)
+        except:
+            pass
+
+    def clean(self):
+        pass
+
+------------------------------------------------------------------------------------------------------
+import socket
+
+class shareDance(object):
+    def __init__(self, host, port):
+        self.host = host
+        self.port = port
+            
+    def connect(self):
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket.connect((self.host, self.port))
+        
+    def close(self):
+        self.socket.close()
+        self.socket = None
+        
+    def set(self, key, data):
+        key_len = len(key)
+        data_len = len(data)
+        self.connect()
+        self.socket.send(&#x27;S%c%c%c%c%c%c%c%c%s%s&#x27; % (
+             (key_len &gt;&gt; 24) &amp; 0xff, 
+             (key_len &gt;&gt; 16) &amp; 0xff,
+             (key_len &gt;&gt; 8) &amp; 0xff, 
+             key_len &amp; 0xff,
+             (data_len &gt;&gt; 24) &amp; 0xff, 
+             (data_len &gt;&gt; 16) &amp; 0xff,
+             (data_len &gt;&gt; 8) &amp; 0xff, 
+             data_len &amp; 0xff, 
+             key, 
+             data))
+        if self.socket.recv(3) == &quot;OK\n&quot;:
+            self.close()
+            return True
+        else:
+            self.close()
+            return False
+        
+    def get(self, key):
+        key_len = len(key)
+        self.connect()
+        self.socket.send(&#x27;F%c%c%c%c%s&#x27; % (
+             (key_len &gt;&gt; 24) &amp; 0xff, 
+             (key_len &gt;&gt; 16) &amp; 0xff,
+             (key_len &gt;&gt; 8) &amp; 0xff, 
+             key_len &amp; 0xff, 
+             key))
+        response = &#x27;&#x27;
+        while True:
+            data = self.socket.recv(4096)
+            if not data: break
+            response = response + data
+        self.close()    
+        return response
+        
+    def delete(self, key):
+        key_len = len(key)
+        self.connect()
+        self.socket.send(&#x27;F%c%c%c%c%s&#x27; % (
+             (key_len &gt;&gt; 24) &amp; 0xff, 
+             (key_len &gt;&gt; 16) &amp; 0xff,
+             (key_len &gt;&gt; 8) &amp; 0xff, 
+             key_len &amp; 0xff, 
+             key))
+        if self.socket.recv(3) == &quot;OK\n&quot;:
+            self.close()
+            return True
+        else:
+            self.close()
+            return False</pre>

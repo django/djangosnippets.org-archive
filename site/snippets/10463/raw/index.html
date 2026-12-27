@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10463</title>
+<pre>from django import template
+from django.http import QueryDict
+from django.utils.safestring import mark_safe
+from django.template.loader import get_template
+ 
+
+register = template.Library()
+
+ 
+class QueryStringNode(template.Node):
+    def __init__(self, to_add, to_remove):
+        self.to_add = to_add
+        self.to_remove = to_remove
+ 
+    def render(self, context):
+        if &#x27;request&#x27; not in context:
+            raise template.TemplateSyntaxError(
+                &quot;&#x27;django.core.context_processors.request&#x27; not in TEMPLATE_CONTEXT_PROCESSORS&quot;
+            )
+        querydict = context[&#x27;request&#x27;].GET.copy()
+        return self.get_querystring(querydict, self.to_add, self.to_remove, context)
+ 
+    def parse_to_remove(self, to_remove):
+        if not to_remove:
+            return []
+        return [r.strip() for r in to_remove.strip(&#x27;&quot;&#x27;).split(&#x27;,&#x27;)]
+ 
+    def parse_to_add(self, to_add):
+        kw = {}
+        to_add = to_add.strip(&#x27;&quot;&#x27;)
+        if to_add == &#x27;&#x27;:
+            return kw
+        for a in to_add.split(&#x27;,&#x27;):
+            k, v = a.strip().split(&#x27;=&#x27;)
+            kw[k] = v
+        return kw
+ 
+    def get_querystring(self, querydict, to_add, to_remove, context):
+        new_querydict = QueryDict(querydict.urlencode(), mutable=True) 
+        try:
+            to_add = self.parse_to_add(to_add)
+            to_remove = self.parse_to_remove(to_remove)
+        except ValueError:
+            raise template.TemplateSyntaxError(&quot;Unable to parse arguments&quot;)
+ 
+        for r in to_remove:
+            try:
+                del new_querydict[r]
+            except KeyError:
+                pass
+ 
+        for k, v in to_add.items():
+            if v.startswith(&#x27;ctx:&#x27;):
+                v = v.replace(&#x27;ctx:&#x27;, &#x27;&#x27;)
+                try:
+                    value = template.Variable(v).resolve(context)
+                except template.VariableDoesNotExist:
+                    value = None
+                if value:
+                    new_querydict[k] = value
+            else:
+                new_querydict[k] = v
+ 
+        return new_querydict.urlencode()
+ 
+ 
+@register.tag
+def get_querystring(parser, token):
+    &quot;&quot;&quot;
+    First argument contains a list of variables that will be added to querystring.
+    If value starts with &quot;ctx:&quot;, the value will be taken from template context::
+
+        {% get_querystring &quot;pk=ctx:object.pk,a=1&quot; %}
+
+    Second (optional) argument contains a list of variables that will be removed 
+    from the querystring::
+
+        {% get_querystring &quot;pk=ctx:object.pk,a=1&quot; &quot;b,c&quot; %}
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) &lt; 2:
+        raise template.TemplateSyntaxError(&quot;%s takes at least one argument&quot; % bits[0])
+    to_add = bits[1]
+    try:
+        to_remove = bits[2]
+    except IndexError:
+        to_remove = None
+    return QueryStringNode(to_add, to_remove)</pre>

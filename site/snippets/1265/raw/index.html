@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1265</title>
+<pre>#########################################################################################
+# mysite/general/admin.py
+#########################################################################################
+
+from django.contrib import admin
+from django import forms
+from mysite.general.models import Link, LinkCategory
+
+class XFNForm(forms.ModelForm):
+    error = {
+        &#x27;me&#x27;: u&#x27;You cannot have a relationship with yourself.  &#x27;,
+        &#x27;fr&#x27;: u&#x27;You can only be one type of friend.  &#x27;,
+        &#x27;geo&#x27;: u&#x27;You can only have one geographical relationship.  &#x27;,
+        &#x27;fa&#x27;: u&#x27;I certainly hope you are only related in one way...  &#x27;,
+    }
+
+    def clean_rel(self):
+        error = str(); out = str()
+        rel_types = {
+          &#x27;fr&#x27;: (&#x27;contact&#x27;,&#x27;acquaintance&#x27;,&#x27;friend&#x27;),
+          &#x27;met&#x27;: (&#x27;met&#x27;,),
+          &#x27;pro&#x27;: (&#x27;co-worker&#x27;,&#x27;colleague&#x27;),
+          &#x27;geo&#x27;: (&#x27;co-resident&#x27;, &#x27;neighbor&#x27;),
+          &#x27;fa&#x27;: (&#x27;child&#x27;,&#x27;parent&#x27;,&#x27;sibling&#x27;,&#x27;spouse&#x27;,&#x27;kin&#x27;),
+          &#x27;ro&#x27;: (&#x27;muse&#x27;,&#x27;crush&#x27;,&#x27;date&#x27;,&#x27;sweetheart&#x27;)
+        }
+
+        rel_limit = {&#x27;fr&#x27;: 1,&#x27;met&#x27;: 1,&#x27;geo&#x27;: 1,&#x27;fa&#x27;: 1}
+
+
+        data = str(self.cleaned_data[&#x27;rel&#x27;]).lower()
+        relations = rel_types.keys()
+
+        &quot;&quot;&quot; Highlight Duplicates &quot;&quot;&quot;
+        for type in relations:
+            for manner in rel_types[type]:
+                if data.count(manner) &gt;= 2:
+                   error += &#x27;You have duplicate entries for &#x27;+str(manner)+&#x27;. &#x27;
+                else:
+                    if data.count(manner):
+                        out += manner+&#x27; &#x27;
+                        if type in rel_limit:
+                            rel_limit[type] -= 1
+                            if rel_limit[type] &lt; 0:
+                               error += self.error[type]
+
+        if out.count(&#x27;me&#x27;) and out.count(&#x27;met&#x27;) == 0 and len(out.strip(&#x27; &#x27;)) &gt;= 3:
+           error += self.error[&#x27;me&#x27;]
+
+        if error:
+            raise forms.ValidationError(error)
+        else:
+            return out[:-1]
+
+class LinkAdmin(admin.ModelAdmin):
+    form = XFNForm
+    list_display = (&#x27;name&#x27;,&#x27;category&#x27;)
+    fieldsets = (
+        (&#x27;Link&#x27;, {
+            &#x27;fields&#x27;: (&#x27;name&#x27;,&#x27;url&#x27;),
+        }),
+        (&#x27;Display Method&#x27;, {
+            &#x27;fields&#x27;: (&#x27;category&#x27;,&#x27;display_type&#x27;),
+        }),
+        (&#x27;XFN&#x27;, {
+            &#x27;fields&#x27;: (&#x27;rel&#x27;,),
+        }),
+    )
+    radio_fields = {&#x27;category&#x27;: admin.HORIZONTAL, &#x27;display_type&#x27;: admin.HORIZONTAL}
+    class Media:
+        js = (&quot;/src/admin/js/xfn-admin.js&quot;,)
+
+# Making the Category a radio field seems strange, so you don&#x27;t have to do it; it&#x27;s a personal preference.
+
+
+class LinkCategoryAdmin(admin.ModelAdmin):
+    list_display = (&#x27;display_name&#x27;,)
+
+admin.site.register(Link, LinkAdmin)
+
+
+#########################################################################################
+# mysite/general/models.py
+#########################################################################################
+
+from django.db import models
+
+LINK_DISPLAY = (
+  (&#x27;blog_roll&#x27;, &#x27;Blog Roll&#x27;),
+  (&#x27;bot_links&#x27;, &#x27;Bottom Link List&#x27;),
+  # Add whatever you want here or even make another LinkCategory type thing :)
+  # These are taken straight from my layout so I can pull them by tag.
+)
+
+class LinkCategory(models.Model):
+    display_name = models.CharField(max_length=125)
+    def __unicode__(self):
+        return self.display_name
+    class Meta:
+        verbose_name = &quot;Link Category&quot;
+        verbose_name_plural = &quot;Link Categories&quot;
+
+
+class Link(models.Model):
+    name = models.CharField(max_length=100)
+    url = models.URLField(verify_exists=True, max_length=500)
+    rel = models.CharField(&quot;XFN Relation&quot;, max_length=82, blank=True, null=True)
+    category = models.ForeignKey(LinkCategory)
+    display_type = models.CharField(max_length=50, choices=LINK_DISPLAY, default=None, blank=True, null=True)
+    def __unicode__(self):
+        return self.name</pre>

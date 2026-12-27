@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 186</title>
+<pre>import sys
+import tempfile
+import hotshot
+import hotshot.stats
+from django.conf import settings
+from cStringIO import StringIO
+
+class ProfileMiddleware(object):
+    &quot;&quot;&quot;
+    Displays hotshot profiling for any view.
+    http://yoursite.com/yourview/?prof
+
+    Add the &quot;prof&quot; key to query string by appending ?prof (or &amp;prof=)
+    and you&#x27;ll see the profiling results in your browser.
+    It&#x27;s set up to only be available in django&#x27;s debug mode,
+    but you really shouldn&#x27;t add this middleware to any production configuration.
+    * Only tested on Linux
+    &quot;&quot;&quot;
+    def process_request(self, request):
+        if settings.DEBUG and request.GET.has_key(&#x27;prof&#x27;):
+            self.tmpfile = tempfile.NamedTemporaryFile()
+            self.prof = hotshot.Profile(self.tmpfile.name)
+
+    def process_view(self, request, callback, callback_args, callback_kwargs):
+        if settings.DEBUG and request.GET.has_key(&#x27;prof&#x27;):
+            return self.prof.runcall(callback, request, *callback_args, **callback_kwargs)
+
+    def process_response(self, request, response):
+        if settings.DEBUG and request.GET.has_key(&#x27;prof&#x27;):
+            self.prof.close()
+
+            out = StringIO()
+            old_stdout = sys.stdout
+            sys.stdout = out
+
+            stats = hotshot.stats.load(self.tmpfile.name)
+            #stats.strip_dirs()
+            stats.sort_stats(&#x27;time&#x27;, &#x27;calls&#x27;)
+            stats.print_stats()
+
+            sys.stdout = old_stdout
+            stats_str = out.getvalue()
+
+            if response and response.content and stats_str:
+                response.content = &quot;&lt;pre&gt;&quot; + stats_str + &quot;&lt;/pre&gt;&quot;
+
+        return response
+</pre>

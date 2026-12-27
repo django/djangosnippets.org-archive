@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2908</title>
+<pre>from django.contrib import admin
+
+class CSVAdmin(admin.ModelAdmin):
+    &quot;&quot;&quot;
+    Adds a CSV export action to an admin view.
+    &quot;&quot;&quot;
+    
+    # This is the maximum number of records that will be written.
+    # Exporting massive numbers of records should be done asynchronously.
+    csv_record_limit = 1000
+    
+    extra_csv_fields = ()
+    
+    def get_actions(self, request):
+        actions = self.actions if hasattr(self, &#x27;actions&#x27;) else []
+        actions.append(&#x27;csv_export&#x27;)
+        actions = super(CSVAdmin, self).get_actions(request)
+        return actions
+    
+    def get_extra_csv_fields(self, request):
+        return self.extra_csv_fields
+    
+    def csv_export(self, request, qs=None, *args, **kwargs):
+        import csv
+        from django.http import HttpResponse
+        from django.template.defaultfilters import slugify
+
+        response = HttpResponse(mimetype=&#x27;text/csv&#x27;)
+        response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s.csv&#x27; \
+            % slugify(self.model.__name__)
+        headers = list(self.list_display) + list(self.get_extra_csv_fields(request))
+        writer = csv.DictWriter(response, headers)
+        
+        # Write header.
+        header_data = {}
+        for name in headers:
+            if hasattr(self, name) \
+            and hasattr(getattr(self, name), &#x27;short_description&#x27;):
+                header_data[name] = getattr(
+                    getattr(self, name), &#x27;short_description&#x27;)
+            else:
+                field = self.model._meta.get_field_by_name(name)
+                if field and field[0].verbose_name:
+                    header_data[name] = field[0].verbose_name
+                else:
+                    header_data[name] = name
+            header_data[name] = header_data[name].title()
+        writer.writerow(header_data)
+        
+        # Write records.
+        for r in qs[:self.csv_record_limit]:
+            data = {}
+            for name in headers:
+                if hasattr(r, name):
+                    data[name] = getattr(r, name)
+                elif hasattr(self, name):
+                    data[name] = getattr(self, name)(r)
+                else:
+                    raise Exception, &#x27;Unknown field: %s&#x27; % (name,)
+                    
+                if callable(data[name]):
+                    data[name] = data[name]()
+            writer.writerow(data)
+        return response
+    csv_export.short_description = \
+        &#x27;Exported selected %(verbose_name_plural)s as CSV&#x27;
+</pre>

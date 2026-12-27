@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2928</title>
+<pre>&quot;&quot;&quot;adapted from django-csvimport
+Usage:
+python manage.py model_objects_to_csv --database=...
+or
+python manage.py model_objectsto_csv --import --database=...
+
+Note for export:
+The exported CSV files will be in:
+(database_name)/(app_name)/(class_name.csv)
+
+
+Note for import:
+Import delete all model data in the app. It can be turned off by setting CLEANUP_BEFORE_IMPORT=False
+Use IMPORT_ONLY_THIS_MODEL=&quot;MyClassName&quot; to import only it.
+
+&quot;&quot;&quot;
+from django.core.exceptions import ObjectDoesNotExist
+from django.core.management.base import CommandError, NoArgsCommand
+from django.conf import settings
+from optparse import make_option
+from django.db import DEFAULT_DB_ALIAS, models
+from django.utils.importlib import import_module
+import inspect, sys, csv, os, re
+from datetime import datetime
+
+
+ALLOW_IMPORT = False
+CLEANUP_BEFORE_IMPORT = True
+IMPORT_ONLY_THIS_MODEL = &quot;&quot;#&quot;CLASSNAME&quot;
+MODULES_TO_EXPORT = [&quot;mysite.myapp.models&quot;,
+                    ]
+
+MODULES_TO_IMPORT = MODULES_TO_EXPORT
+
+INTEGER = [&#x27;BigIntegerField&#x27;, &#x27;IntegerField&#x27;, &#x27;AutoField&#x27;,
+           &#x27;PositiveIntegerField&#x27;, &#x27;PositiveSmallIntegerField&#x27;]
+FLOAT = [&#x27;DecimalField&#x27;, &#x27;FloatField&#x27;]
+NUMERIC = INTEGER + FLOAT
+BOOLEAN = [&#x27;BooleanField&#x27;, &#x27;NullBooleanField&#x27;]
+BOOLEAN_TRUE = [1, &#x27;1&#x27;, &#x27;Y&#x27;, &#x27;Yes&#x27;, &#x27;yes&#x27;, &#x27;True&#x27;, &#x27;true&#x27;, &#x27;T&#x27;, &#x27;t&#x27;]
+
+
+def my_get_model(app_label, model_name):
+    Model = getattr(import_module(app_label), model_name, None)
+    return Model
+
+
+def is_django_model(model):
+    if hasattr(model, &#x27;__bases__&#x27;) and model.__bases__ and model.__bases__[0].__name__ == &#x27;Model&#x27;:
+        return True
+    return False
+
+
+def find_dups(seq):
+    seen = set()
+    seen_add = seen.add
+    # adds all elements it doesn&#x27;t know yet to seen and all other to seen_twice
+    seen_twice = set(x for x in seq if x in seen or seen_add(x))
+    # turn the set into a list (as requested)
+    return list(seen_twice)
+
+
+def check_fkey(key, field):
+    &quot;&quot;&quot; Build fkey mapping via introspection of models &quot;&quot;&quot;
+    #TODO fix to find related field name rather than assume second field
+    if not key.endswith(&#x27;_id&#x27;):
+        if field.__class__ == models.ForeignKey:
+            key += &#x27;(%s|%s)&#x27; % (field.related.parent_model.__name__,
+                                field.related.parent_model._meta.fields[1].name,)
+    return key
+
+
+def insert_fkey(foreignkey, rowcol, app_label):
+    &quot;&quot;&quot; Add fkey if not present
+        If there is corresponding data in the model already,
+        we do not need to add more, since we are dealing with
+        foreign keys, therefore foreign data
+    &quot;&quot;&quot;
+    fk_key, fk_field = foreignkey
+    if fk_key and fk_field:
+        fk_model = my_get_model(app_label, fk_key)
+        matches = fk_model.objects.filter(**{fk_field + &#x27;__exact&#x27;:
+                                                 rowcol})
+
+        &quot;&quot;&quot;if not matches:
+            key = fk_model()
+            key.__setattr__(fk_field, rowcol)
+            key.save()
+        &quot;&quot;&quot;
+
+        rowcol = fk_model.objects.filter(**{fk_field + &#x27;__exact&#x27;: rowcol})[0]
+    return rowcol
+
+
+def make_mappings(mappings):
+    &quot;&quot;&quot;
+    Parse the mappings, and return a list of them.
+    &quot;&quot;&quot;
+    if not mappings:
+        return []
+
+    def parse_mapping(args):
+        &quot;&quot;&quot;
+        Parse the custom mapping syntax (column1=field1(ForeignKey|field),
+        etc.)
+
+        &gt;&gt;&gt; parse_mapping(&#x27;a=b(c|d)&#x27;)
+        [(&#x27;a&#x27;, &#x27;b&#x27;, &#x27;(c|d)&#x27;)]
+        &quot;&quot;&quot;
+
+        pattern = re.compile(r&#x27;(\w+)=(\w+)(\(\w+\|\w+\))?&#x27;)
+        mappings = pattern.findall(args)
+
+        mappings = list(mappings)
+        for mapping in mappings:
+            mapp = mappings.index(mapping)
+            mappings[mapp] = list(mappings[mapp])
+            mappings[mapp][2] = parse_foreignkey(mapping[2])
+            mappings[mapp] = tuple(mappings[mapp])
+        mappings = list(mappings)
+
+        return mappings
+
+    def parse_foreignkey(key):
+        &quot;&quot;&quot;
+        Parse the foreignkey syntax (Key|field)
+
+        &gt;&gt;&gt; parse_foreignkey(&#x27;(a|b)&#x27;)
+        (&#x27;a&#x27;, &#x27;b&#x27;)
+        &quot;&quot;&quot;
+
+        pattern = re.compile(r&#x27;(\w+)\|(\w+)&#x27;, re.U)
+        if key.startswith(&#x27;(&#x27;) and key.endswith(&#x27;)&#x27;):
+            key = key[1:-1]
+
+        found = pattern.search(key)
+
+        if found != None:
+            return (found.group(1), found.group(2))
+        else:
+            return None
+
+    mappings = mappings.replace(&#x27;,&#x27;, &#x27; &#x27;)
+    mappings = mappings.replace(&#x27;column&#x27;, &#x27;&#x27;)
+    return parse_mapping(mappings)
+
+
+class Command(NoArgsCommand):
+    help = &quot;&quot;&quot;&quot;Export model data into csv&quot;&quot;&quot;
+    option_list = NoArgsCommand.option_list + (
+        make_option(&#x27;--database&#x27;, action=&#x27;store&#x27;, dest=&#x27;database&#x27;,
+            default=DEFAULT_DB_ALIAS, help=&#x27;Nominates a database to run this command against &#x27;
+                                           &#x27;Defaults to the &quot;default&quot; database.&#x27;),
+        make_option(&#x27;--dbdir&#x27;, action=&#x27;store&#x27;, dest=&#x27;dbdir&#x27;,
+                    default=DEFAULT_DB_ALIAS, help=&#x27;The directory to import from or export to &#x27;
+                                                   &#x27;Defaults to the &quot;default&quot; database.&#x27;),
+        make_option(&#x27;--import&#x27;, action=&#x27;store_true&#x27;,
+            help=&#x27;Import into database from csv files&#x27;),
+
+        )
+
+
+    def export_module(self, module_name, model_obj, dbdir):
+        try:
+            os.mkdir(os.path.join(dbdir, module_name))
+        except:
+            pass
+
+        print model_obj.__name__
+
+        outfile_path = os.path.join(dbdir, module_name, model_obj.__name__ + &quot;.csv&quot;)
+
+        model = model_obj
+        outfile = open(outfile_path, &#x27;wb&#x27;)
+        writer = csv.writer(outfile)
+        headers = []
+        header_type = {}
+        for field in model._meta.fields:
+            headers.append(field.name)
+            header_type[field.name] = field
+        writer.writerow(headers)
+        print str(headers)
+        line_count = 0
+        for one_obj in model.objects.all():
+            row = []
+            skip_row = False
+            for field in headers:
+                try:
+                    val = getattr(one_obj, field)
+                except:
+                    print &quot;Skipping row &quot;+str(one_obj.id)
+
+                    skip_row = True
+                    #exit()
+                    break
+                if val and header_type[field].__class__ == models.ForeignKey:
+                    val = val.id
+                elif callable(val):
+                    val = val()
+                elif type(val) == unicode:
+                    val = val.encode(&quot;utf-8&quot;)
+                row.append(val)
+            if skip_row: continue
+
+            writer.writerow(row)
+            line_count += 1
+            if line_count % 1000 == 1:
+                sys.stdout.write(&quot;.&quot;)
+                sys.stdout.flush()
+        print &quot;&quot;
+        outfile.close()
+
+    def get_mappings(self, field_map, reader):
+        mapping = []
+        for i, heading in enumerate(reader.next()):
+            for key in ((heading, heading.lower(),) if heading != heading.lower() else (heading,)):
+                if field_map.has_key(key):
+                    field = field_map[key]
+                    key = check_fkey(key, field)
+                    mapping.append(&#x27;column%s=%s&#x27; % (i + 1, key))
+        mappingstr = &#x27;,&#x27;.join(mapping)
+        mappings = make_mappings(mappingstr)
+        return mappings
+
+    def import_modules(self,dbdir):
+        if not ALLOW_IMPORT:
+            print &quot;import disabled.&quot;
+            return
+
+        database = settings.COMMAND_DB
+        if os.path.exists(dbdir) and os.path.isdir(dbdir):
+            for module_full_name in os.listdir(dbdir):
+                if not module_full_name in MODULES_TO_IMPORT: continue
+
+                #
+                # delete model data in an installed app
+                #
+                if CLEANUP_BEFORE_IMPORT:
+                    from django.core.management import call_command
+
+                    try:
+                        call_command(&#x27;reset&#x27;, module_full_name.split(&#x27;.&#x27;)[1], database=database, interactive=False)
+                    except:
+                        pass
+                for csv_file_name in os.listdir(os.path.join(dbdir, module_full_name)):
+                    model_name = csv_file_name.split(&#x27;.&#x27;)[0]
+
+                    app_label = module_full_name
+                    if IMPORT_ONLY_THIS_MODEL and model_name != IMPORT_ONLY_THIS_MODEL:
+                        continue
+                    print &quot;\nImporting into &quot; + model_name
+                    Model = getattr(import_module(app_label), model_name, None)
+                    #print str(Model)
+
+                    field_map = {}
+                    for field in Model._meta.fields:
+                        field_map[field.name] = field
+                        if field.__class__ == models.ForeignKey:
+                            field_map[field.name + &quot;_id&quot;] = field
+                    infilepath = os.path.join(dbdir, module_full_name, model_name + &quot;.csv&quot;)
+                    infile = open(infilepath, &#x27;r&#x27;)
+                    reader = csv.reader(infile)
+                    mappings = self.get_mappings(field_map, reader)
+
+                    counter = 0
+                    bulk = []
+
+                    for row in reader:
+                        if counter % 1000 == 1:
+                            sys.stdout.write(&quot;.&quot;)
+                            sys.stdout.flush()
+                        counter += 1
+                        model_instance = Model()
+                        #model_instance.csvimport_id = csvimportid
+                        for (column, field, foreignkey) in mappings:
+                            field_type = field_map.get(field).get_internal_type()
+                            column = int(column) - 1
+
+                            try:
+                                row[column] = row[column].strip()
+                            except Exception as e:
+                                print e
+                                pass
+
+                            if foreignkey:
+                                #print &quot;&quot;+str(column)+&quot; foreignkey &quot; + row[column]
+                                #row[column] = insert_fkey(foreignkey, row[column], app_label)
+                                pass
+
+                            # Tidy up boolean data
+                            if field_type in BOOLEAN:
+                                row[column] = row[column] in BOOLEAN_TRUE
+
+                            # Tidy up numeric data
+                            if field_type in NUMERIC:
+                                if not row[column]:
+                                    row[column] = 0
+                                else:
+                                    try:
+                                        row[column] = float(row[column])
+                                    except:
+                                        print (&#x27;Column %s = %s is not a number so is set to 0&#x27;\
+                                               % (field, row[column]))
+                                        row[column] = 0
+                                if field_type in INTEGER:
+                                    if row[column] &gt; 9223372036854775807:
+                                        print (&#x27;Column %s = %s more than the max integer 9223372036854775807&#x27;\
+                                               % (field, row[column]))
+                                    if str(row[column]).lower() in (&#x27;nan&#x27;, &#x27;inf&#x27;, &#x27;+inf&#x27;, &#x27;-inf&#x27;):
+                                        print (&#x27;Column %s = %s is not an integer so is set to 0&#x27;\
+                                               % (field, row[column]))
+                                        row[column] = 0
+                                    row[column] = int(row[column])
+                                    if row[column] &lt; 0 and field_type.startswith(&#x27;Positive&#x27;):
+                                        print(&#x27;Column %s = %s, less than zero so set to 0&#x27;\
+                                              % (field, row[column]))
+                                        row[column] = 0
+                            try:
+                                if foreignkey:
+                                    try:
+                                        fkey = int(row[column])
+                                    except:
+                                        fkey = 0
+                                    setattr(model_instance, field + &quot;_id&quot;, fkey)
+                                else:
+                                    setattr(model_instance, field, row[column])
+
+                            except Exception as e:
+                                print e
+                                try:
+                                    row[column] = getattr(model_instance, field).to_python(row[column])
+                                except Exception as e2:
+                                    print e2
+                                    try:
+                                        row[column] = datetime(row[column])
+                                    except:
+                                        #row[column] = None
+                                        print(&#x27;Column %s failed %s&#x27; % (field, row[column]))
+                                        exit()
+
+                        try:
+                            bulk.append(model_instance)
+                        except Exception, err:
+                            print(&#x27;Exception found... %s Instance %s not saved.&#x27; % (err, counter))
+
+                    if bulk:
+
+                        pks = [obj.id for obj in bulk]
+
+                        #print pks
+                        dup = find_dups(pks)
+                        if dup: print dup
+                        Model.objects.bulk_create(bulk)
+
+
+
+
+    def handle_noargs(self, **options):
+
+        self._do_import = options.get(&#x27;import&#x27;, False)
+        settings.COMMAND_DB = options.get(&#x27;database&#x27;, DEFAULT_DB_ALIAS)
+        delete_all_plans = options.get(&#x27;delete_all_plans&#x27;, False)
+        if delete_all_plans:
+            return self.delete_all_plans()
+
+        dbdir = options.get(&#x27;dbdir&#x27;, DEFAULT_DB_ALIAS)
+        if self._do_import:
+            return self.import_modules(dbdir)
+        try:
+            os.mkdir(dbdir)
+        except:
+            pass
+
+        for module_full_pathname in MODULES_TO_EXPORT:
+            print str(module_full_pathname)
+            for name, obj in inspect.getmembers(sys.modules[module_full_pathname]):
+                if inspect.isclass(obj) and is_django_model(obj) and obj.__module__ == module_full_pathname:
+                    self.export_module(module_full_pathname, obj, dbdir)
+
+</pre>

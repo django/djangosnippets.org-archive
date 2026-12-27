@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1066</title>
+<pre>from django.core.management.base import NoArgsCommand
+
+class Command(NoArgsCommand):
+    help = &quot;&quot;&quot;
+Removes all symlinks in MEDIA_ROOT and then scans all installed applications for a media folder to symlink to MEDIA_ROOT.
+
+If installed app has a media folder, it first attempts to symlink the contents
+    ie:   app/media/app_name -&gt; MEDIA_ROOT/app_name
+    
+If the symlink name already exists, it assumes the media directory is not subfoldered and attempts:
+    ie:  app/media -&gt; MEDIA_ROOT/app_name&quot;&quot;&quot;
+    
+    def handle_noargs(self, **options):
+        from django.conf import settings
+        import os
+        
+        media_path = settings.MEDIA_ROOT
+        for d in os.listdir(media_path):
+            path = os.path.join(media_path,d)
+            if os.path.islink(path):
+                os.remove(os.path.join(path))
+                print &quot; - removed %s&quot; % path
+        
+        for app in settings.INSTALLED_APPS:
+            app_path = __import__(app, {}, {}, [app.split(&#x27;.&#x27;)[-1]]).__path__
+            if &#x27;media&#x27; in os.listdir(app_path[0]) and os.path.isdir(os.path.join(app_path[0],&#x27;media&#x27;)):
+                app_media = os.path.join(app_path[0],&#x27;media&#x27;)
+                try:
+                    for node in os.listdir(app_media):
+                        os.symlink(os.path.join(app_media,node), os.path.join(media_path,node))
+                        print &quot; + added %s as %s&quot; % (os.path.join(app_media,node), os.path.join(media_path,node))
+                except OSError, e:
+                    try:
+                        os.symlink(app_media, os.path.join(media_path,app.split(&#x27;.&#x27;)[-1]))
+                        print &quot; + added %s as %s&quot; % (app_media, os.path.join(media_path,app.split(&#x27;.&#x27;)[-1]))
+                    except OSError,e:
+                         print &quot;ERROR: cannot add media from %s&quot; % app</pre>

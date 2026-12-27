@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2430</title>
+<pre>from django.conf import settings
+from django.core.files.storage import FileSystemStorage
+from django.shortcuts import redirect
+
+import django.core.exceptions
+
+import logging
+import re
+import os
+
+# Check for the existance of a lockfile.  If the lockfile doesn&#x27;t exist, deny access to everywhere except settings.FIRSTRUN_APP_ROOT
+# If the lockfile exists, throw django.core.exceptions.MiddlewareNotUsed() so that this class is unloaded
+
+class FirstRunMiddleware:
+    def __init__(self):
+        if not self.is_first_run():
+            logging.debug(&#x27;FirstRunMiddleware: FirstRun not required, unloading for process lifetime.&#x27;)
+            raise django.core.exceptions.MiddlewareNotUsed()
+
+        self.p = re.compile(&#x27;&#x27;.join([&#x27;^&#x27;, settings.FIRSTRUN_APP_ROOT]))
+
+    def process_request(self, request):
+        if self.p.match(request.path) == None:
+            if self.is_first_run():
+                logging.debug(&#x27;&#x27;.join([&#x27;FirstRunMiddleware: Denying access to &#x27;, request.path, &#x27; FirstRun needed.&#x27;]));
+                return redirect(settings.FIRSTRUN_APP_ROOT)
+            else:
+                # Will only be executed between the time firstrun has been completed, until the process is regenerated (typically on the scale of mins).
+                logging.debug(&#x27;FirstRunMiddleware: FirstRun completed, resuming normal flow.&#x27;)
+
+    def is_first_run(self):
+        return not os.path.exists(&#x27;&#x27;.join([settings.PROJECT_PATH, settings.FIRSTRUN_LOCKFILE]))
+</pre>

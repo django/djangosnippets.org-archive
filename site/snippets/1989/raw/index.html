@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1989</title>
+<pre>from django.template import Library, Variable, Node
+from django.template.loader import get_template
+from django.template import TemplateSyntaxError
+
+register = Library()
+
+&quot;&quot;&quot;
+Combines &#x27;with&#x27; and &#x27;include&#x27; to something useful:
+
+For example: 
+  {% partial &quot;table_list.html&quot; hot as urls and 1 as listid and &quot;Hot items&quot; as title %}
+
+Will include the &quot;table_list.html&quot; file -- using the same include rules a django
+and have the &#x27;listid&#x27;, &#x27;urls&#x27;, and &#x27;title&#x27; variables set in the include context.
+&quot;&quot;&quot;
+
+class PartialNode(Node):
+    def __init__(self, path, is_constant, params):
+        self.params = params
+        self.tmpl   = None
+        self.vtmpl  = None
+
+        if is_constant :
+            try :
+                self.tmpl = get_template(path)
+            except : 
+                if settings.TEMPLATE_DEBUG :
+                    raise
+        else :
+            self.vtmpl = Variable(path)
+    
+    def render(self, context):
+        tmpl = None
+
+        if self.tmpl :
+            tmpl = self.tmpl
+        elif self.vtmpl :
+            try :
+                t = self.vtmpl.resolve(context)
+                tmpl = get_template(t)
+            except TemplateSyntaxError, e :
+                if settings.TEMPLATE_DEBUG :
+                    raise
+                return &#x27;&#x27;
+            except :
+                return &#x27;&#x27;   # Fail silently for invalid included templates.
+
+        if not tmpl :
+            return &#x27;&#x27;
+
+        update = {}
+        for k, v in self.params.items() :
+            val = v.resolve(context)
+            print &quot;V = &quot;, v, val
+            update[k] = val
+
+        context.push()
+        context.update(update)
+        output = tmpl.render(context)
+        context.pop()
+        return output
+
+def render_partial(parser, token):
+    params = {}
+
+    bits = token.split_contents()
+    if len(bits) &lt; 2 :
+        raise TemplateSyntaxError(&quot;%r tag takes at least one argument: the name of the template to be included&quot; % bits[0])
+    try:
+        path = bits[1]
+
+        state = 0
+        val   = None
+        for p in bits[2:] :
+            if state == 0 :
+                val = p
+                state += 1
+            elif state == 1 :
+                if p.lower() != &#x27;as&#x27; :
+                    raise TemplateSyntaxError(&quot;%r expected format is &#x27;value as name&#x27;&quot; % bits[0])
+                state += 1
+            elif state == 2 :
+                params[p] = Variable(val)
+                state += 1
+            elif state == 3 :
+                if p.lower() != &#x27;and&#x27; :
+                    raise TemplateSyntaxError(&quot;%r expected format is &#x27;value as name and&#x27;&quot; % bits[0])
+                state = 0 
+            
+    except ValueError:
+        raise template.TemplateSyntaxError, &#x27;%r tag requires at least a single argument and no spaces in name:value list&#x27; % parts[0]
+
+    if path[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;) and path[0] == path[-1] :
+        return PartialNode(path[1:-1], True, params)
+    return PartialNode(path, False, params)
+
+render_partial = register.tag(&#x27;partial&#x27;, render_partial)</pre>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 802</title>
+<pre>from django.conf import settings
+from django.http import HttpResponse, Http404
+from django.db.models.base import ObjectDoesNotExist
+from django.utils.translation import ugettext as _
+
+from snippet 800 import JSONEncoder
+json_encode = JSONEncoder().encode
+
+class AjaxErrorMiddleware(object):
+    &#x27;&#x27;&#x27;Return AJAX errors to the browser in a sensible way.
+
+    Includes some code from http://www.djangosnippets.org/snippets/650/
+    &#x27;&#x27;&#x27;
+
+    # Some useful errors that this middleware will catch.
+    class InputError(Exception):
+        def __init__(self, message):
+            self.message = message
+
+    class ParameterMissingError(InputError):
+        def __init__(self, param):
+            super(AjaxErrorMiddleware.ParameterMissingError, self).__init__(
+                _(&#x27;Required parameter missing: %s&#x27;) % param)
+
+
+    def process_exception(self, request, exception):
+        if not request.is_ajax(): return
+
+        if isinstance(exception, (ObjectDoesNotExist, Http404)):
+            return self.not_found(request, exception)
+
+        if isinstance(exception, AjaxErrorMiddleware.InputError):
+            return self.bad_request(request, exception)
+
+        return self.server_error(request, exception)
+    
+
+    def serialize_error(self, status, message):
+        return HttpResponse(json_encode({
+                    &#x27;status&#x27;: status,
+                    &#x27;message&#x27;: message}),
+                            status=status)
+
+    
+    def not_found(self, request, exception):
+        return self.serialize_error(404, str(exception))
+
+    
+    def bad_request(self, request, exception):
+        return self.serialize_error(400, exception.message)
+
+
+    def server_error(self, request, exception):
+        if settings.DEBUG:
+            import sys, traceback
+            (exc_type, exc_info, tb) = sys.exc_info()
+            message = &quot;%s\n&quot; % exc_type.__name__
+            message += &quot;%s\n\n&quot; % exc_info
+            message += &quot;TRACEBACK:\n&quot;    
+            for tb in traceback.format_tb(tb):
+                message += &quot;%s\n&quot; % tb
+            return self.serialize_error(500, message)
+        else:
+            return self.serialize_error(500, _(&#x27;Internal error&#x27;))
+</pre>

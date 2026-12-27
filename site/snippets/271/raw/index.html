@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 271</title>
+<pre># settings.py
+
+LANGUAGES = {
+	&#x27;en&#x27;: {
+		&#x27;domain&#x27;: &#x27;curse.com&#x27;,
+		&#x27;name&#x27;: &#x27;English&#x27;,
+		&#x27;code&#x27;: &#x27;en&#x27;,
+	},
+	&#x27;de&#x27;: {
+		&#x27;domain&#x27;: &#x27;de.curse.com&#x27;,
+		&#x27;name&#x27;: &#x27;German&#x27;,
+		&#x27;code&#x27;: &#x27;de&#x27;,
+	},
+	&#x27;it&#x27;: {
+		&#x27;domain&#x27;: &#x27;curse.it&#x27;,
+		&#x27;name&#x27;: &#x27;Italian&#x27;,
+		&#x27;code&#x27;: &#x27;it&#x27;,
+	},
+	&#x27;tw&#x27;: {
+		&#x27;domain&#x27;: &#x27;curse.tw&#x27;,
+		&#x27;name&#x27;: &#x27;Traditional Chinese&#x27;,
+		&#x27;code&#x27;: &#x27;zh-tw&#x27;,
+	},
+	&#x27;cn&#x27;: {
+		&#x27;domain&#x27;: &#x27;cn.curse.com&#x27;,
+		&#x27;name&#x27;: &#x27;Simplified Chinese&#x27;,
+		&#x27;code&#x27;: &#x27;zh-cn&#x27;,
+	},
+	&#x27;fr&#x27;: {
+		&#x27;domain&#x27;: &#x27;curse.fr&#x27;,
+		&#x27;name&#x27;: &#x27;French&#x27;,
+		&#x27;code&#x27;: &#x27;fr&#x27;,
+	},
+	&#x27;es&#x27;: {
+		&#x27;domain&#x27;: &#x27;curse.es&#x27;,
+		&#x27;name&#x27;: &#x27;Spanish&#x27;,
+		&#x27;code&#x27;: &#x27;es&#x27;,
+	},
+	&#x27;kr&#x27;: {
+		&#x27;domain&#x27;: &#x27;kr.curse.com&#x27;,
+		&#x27;name&#x27;: &#x27;Korean&#x27;,
+		&#x27;code&#x27;: &#x27;ko-kr&#x27;,
+	}
+}
+
+# middleware/locale.py
+
+#from django.utils.cache import patch_vary_headers
+from django.utils import translation
+from django.http import HttpResponseRedirect,HttpResponse
+from django.conf import settings
+
+from cursesite.middleware import threadlocals
+from cursesite.core.translation import utils as cursetranslation
+
+class LocaleMiddleware(object):
+	def validate_language(self, request):
+		if hasattr(settings, &#x27;OVERRIDE_IL8N_LANG&#x27;):
+			lang_code = settings.OVERRIDE_IL8N_LANG
+			self.set_lang(request, lang_code)
+			return
+
+		# LB check request
+		if request.path.split(&#x27;/&#x27;)[0] == &quot;donotremove.html&quot;:
+			return HttpResponse(&quot;check&quot;)	
+			
+		host = request.META.get(&#x27;HTTP_HOST&#x27;).split(&#x27;.&#x27;)
+		
+		# Ex: uri = curse-gaming.com
+		if request.META[&#x27;HTTP_HOST&#x27;] in settings.LANGUAGES_BY_DOMAIN:
+			return HttpResponseRedirect(&#x27;http://www.%s%s&#x27; % (request.META[&#x27;HTTP_HOST&#x27;], request.path))
+		
+		portal = host[0]
+		domain = &#x27;.&#x27;.join(host[1:])
+		if domain not in settings.LANGUAGES_BY_DOMAIN:
+			return HttpResponseRedirect(&#x27;http://%s.curse.com%s&#x27; % (portal, request.path))
+		lang_code = settings.LANGUAGES_BY_DOMAIN[domain]
+
+		# Set the language	
+		self.set_lang(request, lang_code)
+		settings.WEBSITE_DOMAIN = settings.LANGUAGES[lang_code][&#x27;domain&#x27;]
+		settings.SESSION_COOKIE_DOMAIN = settings.WEBSITE_DOMAIN
+
+	def set_lang(self, request, lang_code):
+		real_lang_code = settings.LANGUAGES[lang_code][&#x27;code&#x27;]
+
+		translation.activate(real_lang_code)
+		request.LANGUAGE_CODE = lang_code
+		threadlocals._thread_locals.lang = request.LANGUAGE_CODE
+		cursetranslation.activate(lang_code)
+
+	def process_request(self, request):
+		#language = translation.get_language_from_request(request)
+		return self.validate_language(request)
+
+	def process_response(self, request, response):
+		#patch_vary_headers(response, (&#x27;Accept-Language&#x27;,))
+		response[&#x27;Content-Language&#x27;] = request.LANGUAGE_CODE
+		translation.deactivate()
+		return response
+</pre>

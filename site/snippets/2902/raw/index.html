@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2902</title>
+<pre>@register.assignment_tag
+def get_video_urls(obj, attr_name=None):
+    &quot;&quot;&quot;
+    {% get_video_urls url as url_object %} or \
+
+    get object attribute
+    {% get_video_urls obj &quot;url&quot; as url_object %}
+
+    {{ url_object }} original url
+    {{ url_object.video_id }} original url or video_id
+    {{ url_object.resource }} youtube, vimeo, None
+    {{ url_object.iframe_url }} original url or iframe_url
+    {{ url_object.js_api_url }} original url or js_api_url
+    &quot;&quot;&quot;
+    if not isinstance(obj, basestring):
+        url = getattr(obj, attr_name)
+    elif not attr_name:
+        url = obj
+    else:
+        raise AttributeError
+
+    class VideoId(str):
+        def __new__(cls, *args, **kwargs):
+            video_id, resource = args
+            new_class = str.__new__(cls, video_id)
+            new_class.resource = resource
+            new_class.video_id = video_id
+
+            if resource == &#x27;youtube&#x27;:
+                new_class.iframe_url = &#x27;http://www.youtube.com/embed/%s&#x27; % video_id
+                new_class.js_api_url = &#x27;http://www.youtube.com/watch?v=%s&#x27; % video_id
+            elif resource == &#x27;vimeo&#x27;:
+                new_class.iframe_url = &#x27;http://player.vimeo.com/video/%s&#x27; % video_id
+                new_class.js_api_url = &#x27;http://player.vimeo.com/video/%s?api=1&amp;player_id=vimeoplayer&#x27; % video_id
+            else:
+                new_class.iframe_url = video_id
+                new_class.js_api_url = video_id
+            return new_class
+
+    def __repl(m):
+        repl = m.groupdict()
+        result = &#x27;&#x27;
+        if repl.has_key(&#x27;video_youtube_id&#x27;):
+            result = repl[&#x27;video_youtube_id&#x27;] + &#x27;__and__&#x27; + &#x27;youtube&#x27;
+        elif repl.has_key(&#x27;video_vimeo_id&#x27;):
+            result = repl[&#x27;video_vimeo_id&#x27;] + &#x27;__and__&#x27; + &#x27;vimeo&#x27;
+        return result
+
+    result = None
+    matches = None
+    if url:
+        rs = [re.compile(r&quot;^https?\:\/\/(www\.)?youtu\.be\/(?P&lt;video_youtube_id&gt;[^\/]*)\??.*$&quot;),
+             re.compile(r&quot;^https?\:\/\/(www\.)?youtube\.(com|nl|ru).*v=(?P&lt;video_youtube_id&gt;.*)\&amp;?.*$&quot;),
+             re.compile(r&quot;^https?\:\/\/(www\.)?youtube\.(com|nl|ru)\/embed\/(?P&lt;video_youtube_id&gt;[^\/]*)\??.*$&quot;),
+             re.compile(r&quot;^https?\:\/\/(www\.)?vimeo\.com\/(?P&lt;video_vimeo_id&gt;[^\/]*)\??.*$&quot;),]
+        for r in rs:
+            result, matches = r.subn(__repl, url)
+            if matches:
+                return VideoId(*result.split(&#x27;__and__&#x27;))
+        if not matches:
+            return VideoId(result)
+    return result</pre>

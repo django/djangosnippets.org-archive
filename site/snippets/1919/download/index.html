@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1919</title>
+<pre>from django import template
+from datetime import datetime
+import re
+
+from post.models import Post
+
+register = template.Library()
+
+@register.tag(name=&#x27;get_current_time&#x27;)
+def do_current_time(parser,token):
+    &#x27;&#x27;&#x27;
+    A custom tag need 2 steps:
+    &#x27;&#x27;&#x27;
+    # This version uses a regular expression to parse tag contents
+    try:
+        # Splitting by None == splitting by spaces
+        tag_name, arg = token.contents.split(None,1)
+    except ValueError:
+        msg = &#x27;%r tag requires arguments.&#x27; % token.contents[0]
+        raise template.TemplateSyntaxError(msg)
+        
+    m = re.search(r&#x27;(.*?) as (\w+)&#x27;,arg)
+    
+    if m:
+        fmt,var_name = m.groups()
+    else:
+        msg = &#x27;%r tag had invalid arguments.&#x27; % tag_name
+        raise template.TemplateSyntaxError(msg)
+        
+    if not (fmt[0] == fmt[-1] and fmt [0] in (&#x27;&quot;&#x27;,&quot;&#x27;&quot;)):
+        msg = &quot;%r tag&#x27;s argument should be in quotes.&quot; % tag_name
+        raise template.TemplateSyntaxError(msg)
+        
+    return CurrentTimeNode(fmt[1:-1],var_name)
+    
+class CurrentTimeNode(template.Node):
+    &#x27;&#x27;&#x27;
+    A custom tag Node.
+    &#x27;&#x27;&#x27;
+    def __init__(self,format_string,var_name):
+        self.format_string = str(format_string)
+        self.var_name = var_name
+        
+    def render(self,context):
+        now = datetime.now()
+        
+        context[self.var_name] = now.strftime(self.format_string)
+        
+        return &#x27;&#x27;
+    
+@register.tag(name=&#x27;upper&#x27;)
+def do_upper(parser,token):
+    nodelist = parser.parse((&#x27;endupper&#x27;,))
+    parser.delete_first_token()
+    
+    return UpperNode(nodelist)
+    
+class UpperNode(template.Node):
+    def __init__(self,nodelist):
+        self.nodelist = nodelist
+        
+    def render(self,context):
+        output = self.nodelist.render(context)
+        
+        return output.upper()
+        
+@register.simple_tag
+def a_current_time(format_string):
+    &#x27;&#x27;&#x27;
+    Simple tag
+    &#x27;&#x27;&#x27;
+    try:
+        return datetime.now().strftime(str(format_string))
+    except UnicodeEncodeError:
+        return &#x27;&#x27;
+        
+@register.inclusion_tag(&#x27;tags/inclusion.html&#x27;)
+def post_for_member(member):
+    &#x27;&#x27;&#x27;
+    Inclusion tag sample
+    &#x27;&#x27;&#x27;
+    post_list = Post.objects.filter(user__id=member.id)
+    return {&#x27;post_list&#x27;:post_list}</pre>

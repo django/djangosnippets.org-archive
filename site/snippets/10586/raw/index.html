@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10586</title>
+<pre>&quot;&quot;&quot; pretty serialization
+    original from &lt;http://djangosnippets.org/snippets/2397/&gt;
+&quot;&quot;&quot;
+import sys
+from io import StringIO
+import datetime
+import yaml
+try:
+    from yaml import CSafeLoader as SafeLoader
+except ImportError:
+    from yaml import SafeLoader
+import pytz
+from django.core.serializers.base import DeserializationError
+from django.utils import six
+from django.core.serializers.pyyaml import (
+    Serializer as YamlSerializer, DjangoSafeDumper)
+from django.core.serializers.python import (
+    Deserializer as PythonDeserializer,
+)
+
+
+class Serializer(YamlSerializer):
+    &quot;&quot;&quot; utf8-friendly dumpdata management command &quot;&quot;&quot;
+    def end_serialization(self):
+        yaml.dump(self.objects, self.stream, allow_unicode=True,
+                  default_flow_style=False,
+                  Dumper=DjangoSafeDumper, **self.options)
+
+
+def Deserializer(stream_or_string, **options):  # pylint:disable=C0103
+    &quot;&quot;&quot;
+    Deserialize a stream or string of YAML data.
+    &quot;&quot;&quot;
+    if isinstance(stream_or_string, bytes):
+        stream_or_string = stream_or_string.decode(&#x27;utf-8&#x27;)
+    if isinstance(stream_or_string, six.string_types):
+        stream = StringIO(stream_or_string)
+    else:
+        stream = stream_or_string
+    try:  # pylint:disable=R0101
+        output = yaml.load(stream, Loader=SafeLoader)
+        for a_model in output:
+            for key, value in a_model.items():
+                if key == &#x27;fields&#x27;:
+                    for vkey, vvalue in value.items():
+                        if isinstance(vvalue, datetime.datetime):
+                            value[vkey] = vvalue.replace(tzinfo=pytz.utc)
+        for obj in PythonDeserializer(output, **options):
+            yield obj
+    except GeneratorExit:
+        raise
+    except Exception as except_info:  # pylint:disable=W0703
+        # Map to deserializer error
+        six.reraise(
+            DeserializationError, DeserializationError(
+                except_info), sys.exc_info()[2])</pre>

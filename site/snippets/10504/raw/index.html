@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10504</title>
+<pre># vim: fileencoding=utf-8 tw=100 expandtab ts=4 sw=4 :
+# Django Template Filter that parse a tweet in plain text and turn it with working Urls
+# tweet_parser.py
+# version : 1.0.0
+# License : BSD
+# Author : Vincent Loy &lt;vincent.loy1@gmail.com&gt;
+# copyright (c) 2015 Vincent Loy
+
+import re
+
+from django import template
+from django.utils import safestring
+
+register = template.Library()
+
+USER_CLASS = &#x27;tweet_user&#x27;
+URL_CLASS = &#x27;tweet_url&#x27;
+HASHTAG_CLASS = &#x27;hashtag&#x27;
+
+
+@register.filter(name=&#x27;tweetparser&#x27;)
+def tweetparser(value):
+    def parse_url(tweet):
+        url_regex = &#x27;(^|\s)((f|ht)tps?://([^ \t\r\n]*[^ \t\r\n\)*_,\.]))&#x27;
+        match = re.findall(url_regex, value)
+
+        if match:
+            for m in match:
+                link = &#x27;&lt;a href=&quot;{url}&quot; target=&quot;_blank&quot; class=&quot;{tweetclass}&quot;&gt;{text}&lt;/a&gt;&#x27; \
+                    .format(url=m[1], text=m[1], tweetclass=URL_CLASS)
+                tweet = tweet.replace(m[1], link)
+
+            return tweet
+
+    def parse_users(tweet):
+        user_regex = &#x27;(\B@([a-zA-Z0-9_]+))&#x27;
+        match = re.findall(user_regex, tweet)
+
+        if match:
+            for m in match:
+                base_url = &#x27;https://twitter.com/&#x27;
+                link = &#x27;&lt;a href=&quot;{base_url}{user_only}&quot; target=&quot;_blank&quot; class=&quot;{tweetclass}&quot;&gt;{text}&lt;/a&gt;&#x27; \
+                    .format(base_url=base_url, user_only=m[1], text=m[0], tweetclass=USER_CLASS)
+
+                tweet = tweet.replace(m[0], link)
+
+        return tweet
+
+    def parse_hashtags(tweet):
+        hashtag_regex = &#x27;(\B#([á-úÁ-Úä-üÄ-Üa-zA-Z0-9_]+))&#x27;
+
+        match = re.findall(hashtag_regex, tweet)
+
+        if match:
+            for m in match:
+                base_url = &#x27;https://twitter.com/hashtag/&#x27;
+                link = &#x27;&lt;a href=&quot;{base_url}{hashtag_text}&quot; target=&quot;_blank&quot; class=&quot;{tweetclass}&quot;&gt;{hashtag}&lt;/a&gt;&#x27; \
+                    .format(base_url=base_url, hashtag_text=m[1], hashtag=m[0], tweetclass=HASHTAG_CLASS)
+
+                tweet = tweet.replace(m[0], link)
+
+        return tweet
+
+    value = parse_url(value)
+    value = parse_users(value)
+    value = parse_hashtags(value)
+
+    return safestring.mark_safe(value)</pre>

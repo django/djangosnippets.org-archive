@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2674</title>
+<pre>from django.http import (Http404, HttpResponseRedirect, HttpResponseNotFound,
+                        HttpResponse)
+from django.core.paginator import Paginator, InvalidPage, EmptyPage
+from django.core.urlresolvers import reverse
+from django.conf import settings
+from django.contrib import messages
+from django.utils.functional import lazy
+from django.shortcuts import render_to_response
+from django.core.context_processors import csrf
+from django.views.decorators.csrf import csrf_protect
+from django.template import Context, RequestContext
+from django.contrib.auth.decorators import login_required
+from datetime import datetime, date, timedelta
+from django_couchdb_utils.auth.models import User
+from lepublicateur.app import RegisterForm, UserForm, ResetpwdForm, ChangepwdForm
+from lepublicateur.views.utils import sender, template_sender
+from lepublicateur.context_processors import *
+import sys, os, subprocess, socket, uuid
+
+from django.utils.translation import gettext_lazy as _
+
+def _lookup_template(name):
+    return &#x27;lepublicateur/%s.html&#x27; % name  
+
+def _device_template(name):
+    if name:
+        return &#x27;%s.html&#x27; % name
+    else:
+        return &#x27;base.html&#x27;  
+
+@csrf_protect
+def register_email(request):
+    &quot;&quot;&quot;Display the register page.
+    &quot;&quot;&quot;
+    device_template = _device_template(get_device())
+
+    d = {}
+    d.update(csrf(request))
+    if &#x27;s&#x27; in request.POST:
+        csrf_token = request.COOKIES[&#x27;csrf_token&#x27;]
+        if csrf_token == &quot;&quot;:
+            # Fall back to X-CSRFToken, to make things easier for AJAX
+            request_csrf_token = request.META.get(&#x27;HTTP_X_CSRFTOKEN&#x27;, &#x27;&#x27;)  
+        else:
+            request_csrf_token = csrf_token
+
+        if request_csrf_token != csrf_token:
+            return HttpResponseRedirect(&#x27;start&#x27;) 
+
+    # Use correct entry type Document class
+    entry_type = User
+    # Select correct form for entry
+    form_class = RegisterForm    
+
+    if request.method == &#x27;POST&#x27;:
+        form = form_class(request.POST)
+        if form.is_valid():
+            entry = entry_type(**form.cleaned_data)
+            uuidd = unicode(uuid.uuid4())
+            entry[&#x27;password&#x27;] = entry_type.gen_password(entry[&#x27;password&#x27;])
+            entry[&#x27;uuid&#x27;] = uuidd
+            entry[&#x27;is_active&#x27;] = False
+            # Save the entry to the DB
+            entry.save()
+            messages.info(request, _(&#x27;Welcome !&#x27;))  
+        else:
+            messages.error(request, _(&#x27;Error, no register&#x27;))               
+        return HttpResponseRedirect(&#x27;/register-account/%s%s/&#x27; % (get_device(), &quot;.html&quot;))        
+    else:
+        form = RegisterForm()
+
+    context = {
+        &#x27;form&#x27;: form,
+        &#x27;device_template&#x27;: device_template
+    }
+    return render_to_response(_lookup_template(&#x27;register_email&#x27;), context,
+                              context_instance=RequestContext(request))                              
+
+@csrf_protect
+def register_you(request, uuid):
+    &quot;&quot;&quot;Display the register page.
+    &quot;&quot;&quot;
+    # Use correct entry type Document class
+    entry_type = User
+    # Select correct form for entry
+    form_class = UserForm    
+
+    if request.method == &#x27;POST&#x27;:
+
+        try:
+            param = {&#x27;key&#x27;: uuid }        
+        except:
+            raise Http404        
+
+        try:  
+            entry = User.get_user_by_uuid(uuid)         
+        except IndexError:
+            raise Http404
+
+        form = form_class(request.POST)
+        if form.is_valid():
+            data = entry_type(**form.cleaned_data)
+            entry[&#x27;username&#x27;] = data[&#x27;username&#x27;]
+            entry[&#x27;first_name&#x27;] = data[&#x27;first_name&#x27;]
+            entry[&#x27;last_name&#x27;] = data[&#x27;last_name&#x27;]
+            entry[&#x27;uuid&#x27;] = unicode(entry.uuid)       
+            password = entry_type.gen_password(data[&#x27;password&#x27;])
+            if password:
+                entry[&#x27;password&#x27;] = unicode(password)
+                entry[&#x27;is_active&#x27;] = True
+
+            # Save the entry to the DB           
+            entry.save()
+            entry.has_usable_password()
+            messages.info(request, _(&#x27;Welcome !&#x27;))  
+        else:
+            messages.error(request, _(&#x27;Error, no register&#x27;))               
+        return HttpResponseRedirect(reverse(&#x27;log-in&#x27;))
+    else:
+        form = UserForm()
+
+    context = {
+        &#x27;form&#x27;: form,
+    }
+    return render_to_response(_lookup_template(&#x27;register_you&#x27;), context,
+                              context_instance=RequestContext(request))
+
+@csrf_protect
+def activate_account(request):
+    &quot;&quot;&quot;Display the register page.
+    &quot;&quot;&quot;
+    if request.method == &#x27;POST&#x27;:
+        email = request.POST[&#x27;email&#x27;]
+        entry_type = User
+        entry = entry_type.get_user_by_email(email)
+        entry[&#x27;is_active&#x27;] = True
+        entry.save()
+
+    title = _(&#x27;Activate your account&#x27;)
+    context = {
+        &#x27;title&#x27;: title
+    }
+    return render_to_response(_lookup_template(&#x27;email/thanks_register&#x27;), context,
+                              context_instance=RequestContext(request))                               
+
+@csrf_protect
+def register_confirm(request):
+    &quot;&quot;&quot;Active invitation.
+    &quot;&quot;&quot;
+    if request.method == &#x27;POST&#x27;:     
+
+        try:  
+            entry_id = request.POST[&#x27;entry_id&#x27;]
+            entry = User.get_user_by_uuid(entry_id)         
+        except IndexError:
+            raise Http404
+
+        if entry:
+            entry[&#x27;is_active&#x27;] = True
+            entry.save()
+            messages.info(request, _(&#x27;Register confirm is correct&#x27;))                
+
+        
+            template_sender(
+                        entry, entry[&#x27;email&#x27;], 
+                        _(u&#x27;[Mariage] : Your account is activated&#x27;), 
+                        &#x27;lepublicateur/email/activate_register.txt&#x27;, 
+                        &#x27;lepublicateur/email/activate_register.html&#x27;)
+
+            template_sender(
+                        entry, settings.DEFAULT_FROM_EMAIL, 
+                        _(u&#x27;[Mariage] : New register&#x27;), 
+                        &#x27;lepublicateur/email/notifiation_admin_register.txt&#x27;, 
+                        &#x27;lepublicateur/email/notifiation_admin_register.html&#x27;)                    
+
+        else:
+            messages.error(request, _(&#x27;Error, Register confirm not is correct&#x27;))   
+        # # Get beautiful template 
+        # plaintext = get_template(&#x27;lepublicateur/email/activate_register.txt&#x27;)
+        # htmly     = get_template(&#x27;lepublicateur/email/activate_register.html&#x27;)
+        # # get current url
+        # current_path = get_full_domaine(settings.DOMAINNAME)
+        # uuidd = unicode(uuid.uuid4())
+        # context = Context({ &#x27;email&#x27;: entry[&#x27;email&#x27;], &#x27;username&#x27;: entry[&#x27;username&#x27;], 
+        #                     &#x27;first_name&#x27;: entry[&#x27;first_name&#x27;],
+        #                     &#x27;last_name&#x27;: entry[&#x27;last_name&#x27;], &#x27;current_path&#x27;: current_path })                
+        # subject = _(u&#x27;[Mariage] : Your account is activated&#x27;)
+        # to_email = entry[&#x27;email&#x27;]
+        # sender(subject, context, settings.DEFAULT_FROM_EMAIL, to_email, plaintext, htmly)
+        # #messages.success(request, &#x27;success test&#x27;)
+
+    return HttpResponseRedirect(reverse(&#x27;list-users&#x27;))
+
+
+@login_required
+@csrf_protect
+def register_admin(request):
+    &quot;&quot;&quot;Display the register page.
+    &quot;&quot;&quot;
+    d = {}
+    d.update(csrf(request))
+    if &#x27;s&#x27; in request.POST:
+        csrf_token = request.COOKIES[&#x27;csrf_token&#x27;]
+        if csrf_token == &quot;&quot;:
+            # Fall back to X-CSRFToken, to make things easier for AJAX
+            request_csrf_token = request.META.get(&#x27;HTTP_X_CSRFTOKEN&#x27;, &#x27;&#x27;)  
+        else:
+            request_csrf_token = csrf_token
+
+        if request_csrf_token != csrf_token:
+            return HttpResponseRedirect(&#x27;start&#x27;) 
+
+    # Use correct entry type Document class
+    entry_type = User
+    # Select correct form for entry
+    form_class = UserForm    
+
+    if request.method == &#x27;POST&#x27;:       
+        form = form_class(request.POST)
+        if form.is_valid():
+            entries = entry_type(**form.cleaned_data)
+            uuidd = unicode(uuid.uuid4())            
+            username = request.POST[&#x27;username&#x27;]        
+            password = entry_type.gen_password(entries[&#x27;password&#x27;])
+            email = request.POST[&#x27;email&#x27;]
+
+            if password and uuidd and email:
+                entries[&#x27;username&#x27;] = unicode(username)
+                entries[&#x27;email&#x27;] = unicode(email)
+                entries[&#x27;uuid&#x27;] = unicode(uuidd)
+                entries[&#x27;password&#x27;] = unicode(password)
+                entries[&#x27;is_active&#x27;] = True
+
+                # Save the entry to the DB          
+                entries.save()
+                entries.has_usable_password()
+                messages.info(request, _(&#x27;Insert user is correct&#x27;))  
+            else:
+                messages.error(request, _(&#x27;Error, Insert user is not correct&#x27;))                
+            return HttpResponseRedirect(reverse(&#x27;list-users&#x27;))
+    else:
+        # Add email for register
+        register = RegisterForm()
+
+    context = {
+        &#x27;register&#x27;: register
+    }
+    return render_to_response(_lookup_template(&#x27;register_admin&#x27;), context,
+                              context_instance=RequestContext(request))    
+
+@csrf_protect
+def reset_password(request):
+    &quot;&quot;&quot;Display the reset password page.
+    &quot;&quot;&quot;
+    d = {}
+    d.update(csrf(request))
+    if &#x27;s&#x27; in request.POST:
+        csrf_token = request.COOKIES[&#x27;csrf_token&#x27;]
+        if csrf_token == &quot;&quot;:
+            # Fall back to X-CSRFToken, to make things easier for AJAX
+            request_csrf_token = request.META.get(&#x27;HTTP_X_CSRFTOKEN&#x27;, &#x27;&#x27;)  
+        else:
+            request_csrf_token = csrf_token
+
+        if request_csrf_token != csrf_token:
+            return HttpResponseRedirect(&#x27;start&#x27;) 
+
+    # Use correct entry type Document class
+    entry_type = User
+    # Select correct form for entry
+    form_class = ResetpwdForm    
+
+    if request.method == &#x27;POST&#x27;:
+        form = form_class(request.POST)
+        if form.is_valid():
+            data = entry_type(**form.cleaned_data)  
+            try:
+                entry = entry_type.get_user_by_email(data[&#x27;email&#x27;])
+                if entry != None:
+                    if entry[&#x27;email&#x27;] == data[&#x27;email&#x27;]:
+                        template_sender(
+                                    entry, settings.DEFAULT_FROM_EMAIL, 
+                                    _(u&#x27;[Mariage] : Reset password&#x27;), 
+                                    &#x27;lepublicateur/email/reset_password.txt&#x27;, 
+                                    &#x27;lepublicateur/email/reset_password.html&#x27;) 
+
+                        messages.info(request, _(&#x27;Reset password is correct&#x27;))  
+                    else:
+                        messages.error(request, _(&#x27;Error, Reset password is not correct&#x27;))  
+                else:
+                    messages.error(request, _(&#x27;Error, Reset password is not correct&#x27;))                      
+            except IndexError:
+                raise Http404
+                                
+            return HttpResponseRedirect(reverse(&#x27;log-in&#x27;))
+    else:
+        form = form_class()
+
+    context = {
+        &#x27;form&#x27;: form,
+    }
+    return render_to_response(_lookup_template(&#x27;reset_password&#x27;), context,
+                              context_instance=RequestContext(request))    
+
+@csrf_protect
+def change_password(request, uuid):
+    &quot;&quot;&quot;Display the reset password page.
+    &quot;&quot;&quot;
+    d = {}
+    d.update(csrf(request))
+    if &#x27;s&#x27; in request.POST:
+        csrf_token = request.COOKIES[&#x27;csrf_token&#x27;]
+        if csrf_token == &quot;&quot;:
+            # Fall back to X-CSRFToken, to make things easier for AJAX
+            request_csrf_token = request.META.get(&#x27;HTTP_X_CSRFTOKEN&#x27;, &#x27;&#x27;)  
+        else:
+            request_csrf_token = csrf_token
+
+        if request_csrf_token != csrf_token:
+            return HttpResponseRedirect(&#x27;start&#x27;) 
+
+    # Use correct entry type Document class
+    entry_type = User
+    # Select correct form for entry
+    form_class = ChangepwdForm    
+
+    if request.method == &#x27;POST&#x27;:       
+
+        form = form_class(request.POST)
+        if form.is_valid():
+            data = entry_type(**form.cleaned_data)  
+            try:
+                entry = entry_type.get_user(request.POST[&#x27;username&#x27;])  
+            except IndexError:
+                raise Http404
+           
+            if data[&#x27;password&#x27;] == data[&#x27;confirm_password&#x27;]:
+                password = entry_type.gen_password(data[&#x27;password&#x27;])
+                if password:
+                    entry[&#x27;password&#x27;] = unicode(password)
+                  
+                    # Save the entry to the DB          
+                    entry.save()
+                    entry.has_usable_password()
+                    messages.info(request, _(&#x27;Change password is correct&#x27;))  
+                else:
+                    messages.error(request, _(&#x27;Error, Change password is not correct&#x27;))             
+
+            return HttpResponseRedirect(reverse(&#x27;log-in&#x27;))
+    else:
+        if request.method == &#x27;GET&#x27;:
+            try:
+                entry = entry_type.get_user_by_uuid(uuid)
+                if entry:
+                    form = form_class()
+                    messages.info(request, _(&#x27;Change password is correct&#x27;))  
+                else:
+                    messages.error(request, _(&#x27;Error, Change password is not correct&#x27;))  
+            except IndexError:
+                raise Http404                
+
+    context = {
+        &#x27;entry&#x27;: entry,
+        &#x27;form&#x27;: form,
+    }
+    return render_to_response(_lookup_template(&#x27;change_password&#x27;), context,
+                              context_instance=RequestContext(request))                                </pre>

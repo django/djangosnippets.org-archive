@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 707</title>
+<pre>def stdimg(instance, image, thumbnail, force_size=False):
+  &#x27;&#x27;&#x27;
+    standarization of image fields (for being used when saving models)
+      automatically creates thumbnail
+      change image name to /path/to/images/&lt;my_field&gt;-&lt;id&gt;.&lt;ext&gt;
+      resize image to specified size
+    arguments:
+      instance: model instance to be saved
+      image: tuple containing image field name, and desired size (a tuple containing width and height)
+      thumbnail: tuple containing thumbnail field name, and desired size (a tuple containing width and height)
+    example:
+      class MyModel(models.Model):
+        my_image = models.ImageField(upload_to=&#x27;path/to/images&#x27;)
+        my_thumbnail = models.ImageField(upload_to=&#x27;path/to/thumbnails&#x27;, editable=False)
+
+        def save(self):
+          super(MyClass, self).save() # We force to save and create an object id to use in image name
+          stdimg(self, (&#x27;my_image&#x27;, (640, 480)), (&#x27;my_thumbnail&#x27;, (100, 75)))
+          super(MyClass, self).save() # We update paths on db
+  &#x27;&#x27;&#x27;
+  import os
+  from django.conf import settings
+  from PIL import Image
+  src = eval(&#x27;instance.get_%s_filename()&#x27; % image[0])
+  if src:
+    ext = os.path.splitext(src)[1].lower().replace(&#x27;jpg&#x27;, &#x27;jpeg&#x27;)
+    filename = lambda s: instance._meta.get_field(s).get_filename(&#x27;%s-%s%s&#x27; % (s, instance.id, ext))
+
+    for field in (image, thumbnail):
+      img = Image.open(src)
+      if force_size:
+        size = field[1]
+        ratio = lambda t: float(t[1]) / float(t[0])
+        if ratio(size) &gt; ratio(img.size):
+          x, y = float(img.size[0]) / img.size[1] * size[1], size[1]
+          pos_x, pos_y = float(x - size[0]) / 2, 0
+        else:
+          x, y = size[0], float(img.size[1]) / img.size[0] * size[0]
+          pos_x, pos_y = 0, float(y - size[1]) / 2
+        img = img.resize((x,y), Image.ANTIALIAS)
+        img = img.crop((pos_x, pos_y, pos_x + size[0], pos_y + size[1]))
+      else:
+        img.thumbnail(field[1], Image.ANTIALIAS)
+      img.save(settings.MEDIA_ROOT + filename(field[0]))
+      setattr(instance, field[0], filename(field[0]))
+
+    if os.path.exists(src) and src != settings.MEDIA_ROOT + filename(image[0]):
+      os.remove(src)
+</pre>

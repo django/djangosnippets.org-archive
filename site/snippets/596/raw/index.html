@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 596</title>
+<pre># Author:  Shwagroo Team
+# Website: (http://django-gems.blogspot.com/)
+
+from django.template import loader, RequestContext
+from django.http import HttpResponse, Http404
+
+from settings import DEBUG
+
+decorator_with_args = lambda decorator: lambda *args, **kwargs: lambda func: decorator(func, *args, **kwargs )
+
+templates = {}
+
+
+def django_template_to_string( request, variables, template ):
+    &quot;&quot;&quot;
+      usage:
+      
+      django_template_to_string( request, { &#x27;title&#x27; : &#x27;hello&#x27; }, &quot;base.html&quot; )
+    &quot;&quot;&quot;
+    if not DEBUG:
+        temp = templates.get( template )
+        if temp is None:
+            temp = loader.get_template(template)
+            templates[template] = temp
+        
+    else:
+        temp = loader.get_template(template)
+
+    c = RequestContext(request)
+    c.update(variables)
+    return temp.render(c)
+
+@decorator_with_args
+def django_template(func, template=None):
+    &quot;&quot;&quot;
+      usage:
+
+      @django_template(&quot;moja_strona.html&quot;)
+      def master_home(request):
+          variables = { &#x27;title&#x27; : &quot;Hello World!&quot; }
+          return variables
+    &quot;&quot;&quot;
+    def wrapper(request,*args,**kwargs):
+        variables = func(request, *args, **kwargs )
+        
+        string = django_template_to_string( request, variables, template )
+
+        return HttpResponse( string )
+        
+    wrapper.__name__ = func.__name__
+    wrapper.__dict__ = func.__dict__
+    wrapper.__doc__ = func.__doc__
+    return wrapper
+</pre>

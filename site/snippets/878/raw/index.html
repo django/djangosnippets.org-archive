@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 878</title>
+<pre>#-*- coding: utf-8 -*-
+# Copyright (C) 2008 Alfaiati - Tecnologia sob medida
+#
+#   Author: Gabriel Falcão &lt;gabriel.falcao@alfaiati.net&gt;
+#
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License as
+# published by the Free Software Foundation; either version 2 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public
+# License along with this program; if not, write to the
+# Free Software Foundation, Inc., 59 Temple Place - Suite 330,
+# Boston, MA 02111-1307, USA.
+class SwitchNode(template.Node):
+    def __init__(self, var1, nodelist_true, nodelist_false):
+        self.comparison_base = Variable(var1)
+        self.nodelist_true = nodelist_true
+        self.nodelist_false = nodelist_false
+        self.varname = var1
+        
+    def __repr__(self):
+        return &quot;&lt;SwitchNode&gt;&quot;
+
+    def render(self, context):
+        try:
+            val1 = self.comparison_base.resolve(context)
+            bhash = &quot;__%s__&quot; % md5.new(self.varname).hexdigest()
+            context[bhash] =  val1
+        except VariableDoesNotExist:
+            raise TemplateSyntaxError(&quot;Could not resolve variable %r in current context&quot; % \
+                                      self.comparison_base.var)
+        ok = False
+        for node in self.nodelist_true:
+            if isinstance(node, CaseNode):
+                node.set_source(bhash)
+                if node.get_bool(context):
+                    ok = True
+        if ok:
+            return self.nodelist_true.render(context)
+        else:
+            return self.nodelist_false.render(context)
+
+@register.tag    
+def switch(parser, token):
+    &quot;&quot;&quot;
+    Create a context to use case-like coditional
+    template rendering.
+
+    For example::
+
+        {% switch person.name %}
+            {% case &#x27;John Doe&#x27; %}
+                Hi! My name is John, the master!
+            {% endcase %}
+            {% case &#x27;Mary Jane&#x27; %}
+                Hello! My name is Mary. Nice to meet you!
+            {% endcase %}            
+        {% default %}
+            Oh my God! I have no name!
+        {% endswitch %}
+    &quot;&quot;&quot;
+    
+    bits = list(token.split_contents())
+    if len(bits) != 2:
+        raise TemplateSyntaxError, &quot;%r takes one argument&quot; % bits[0]
+    end_tag = &#x27;end&#x27; + bits[0]
+    nodelist_true = parser.parse((&#x27;default&#x27;, end_tag,))
+    token = parser.next_token()
+    if token.contents == &#x27;default&#x27;:
+        nodelist_false = parser.parse((end_tag,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = NodeList()
+    return SwitchNode(bits[1], nodelist_true, nodelist_false)
+
+
+class CaseNode(Node):
+    def __init__(self, var, nodelist):
+        self.var = Variable(var)
+        self.nodelist = nodelist
+        
+    def __repr__(self):
+        return &quot;&lt;CaseNode&gt;&quot;
+    
+    def set_source(self, var):
+        &quot;&quot;&quot; Sets the varname to lookup in
+        context and make the comparisons&quot;&quot;&quot;
+        self.base_comparison = var
+        
+    def get_bool(self, context):
+        try:
+            val = self.var.resolve(context)
+        except VariableDoesNotExist:
+            val = None
+            
+        base_comparison = getattr(self, &quot;base_comparison&quot;, None)
+        if not base_comparison:
+            raise LookupError(&quot;Could not find base_comparison. &quot;
+                              &quot;Ensure to use {% case %} node &quot;
+                              &quot;within a {% switch %} node&quot;)
+        if context.get(self.base_comparison, None) == val:
+            return True
+        else:
+            return False
+        
+    def render(self, context):
+        if self.get_bool(context):
+            return self.nodelist.render(context)
+        else:
+            return NodeList().render(context)
+
+
+@register.tag    
+def case(parser, token):
+    bits = list(token.split_contents())
+    if len(bits) != 2:
+        raise TemplateSyntaxError, &quot;%r takes one argument&quot; % bits[0]
+    end_tag = &#x27;end&#x27; + bits[0]
+    nodelist_true = parser.parse((&#x27;else&#x27;, end_tag))
+    token = parser.next_token()
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((end_tag,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = NodeList()
+    return CaseNode(bits[1], nodelist_true)</pre>

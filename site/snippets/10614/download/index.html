@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10614</title>
+<pre># -*- encoding: utf-8 -*-
+# save me as yourapp/management/commands/upload_file_to_model.py
+
+from argparse import FileType
+from pathlib import Path
+
+from django.contrib.contenttypes.models import ContentType
+from django.core.management.base import BaseCommand
+from django.core.files.base import File
+
+class Command(BaseCommand):
+    help = &#x27;Uploads a file to a given field in a given model&#x27;
+
+    def add_arguments(self, parser):
+        parser.add_argument(&quot;app&quot;)
+        parser.add_argument(&quot;model&quot;)
+        parser.add_argument(&quot;pk&quot;)
+        parser.add_argument(&quot;field&quot;)
+        parser.add_argument(&quot;path&quot;, type=FileType(&#x27;rb&#x27;))
+
+    def handle(self, *args, **options):
+        obj = ContentType.objects.get_by_natural_key(
+            options[&#x27;app&#x27;].lower(),
+            options[&#x27;model&#x27;].lower()
+        ).get_object_for_this_type(pk=options[&#x27;pk&#x27;])
+
+        try:
+            field = getattr(obj, options[&#x27;field&#x27;])
+        except AttributeError as e:
+            fields = [field.name for field in obj._meta.get_fields()]
+            fields = &quot;, &quot;.join(fields)
+            e.args = (e.args[0] + f&quot;. Available names: {fields}&quot;, )
+            raise e
+
+        field.save(
+            name=Path(options[&#x27;path&#x27;].name).name,
+            content=File(options[&#x27;path&#x27;]))
+        obj.save()</pre>

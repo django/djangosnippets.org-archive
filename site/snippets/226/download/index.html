@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 226</title>
+<pre>from django import template
+
+register = template.Library()
+
+@register.inclusion_tag(&#x27;pagination.html&#x27;)
+def show_pagination(pagination, request, get_param_name):
+    &quot;&quot;&quot;
+    pagination : ObjectPaginator from the view
+    request : needed to keep get variables
+    get_param_name : tell which parameters to use in links/request.GET
+
+    All variables are set here for the template rendering.
+    You will maybe not needs all for your own template.
+
+    &quot;&quot;&quot;
+    if(request.GET.has_key(get_param_name)):
+        current_page = int(request.GET[get_param_name])
+    else:
+        current_page = 0
+    has_previous = pagination.has_previous_page(current_page)
+    has_previous_previous = pagination.has_previous_page(current_page-1)
+    has_next = pagination.has_next_page(current_page)
+    has_next_next = pagination.has_next_page(current_page+1)
+    need_pagination = has_previous or has_next
+    
+    has_start_page = current_page &gt; 2
+    has_end_page = (pagination.pages - current_page) &gt; 3
+    
+    has_start_hellip = current_page &gt; 3
+    has_end_hellip = (pagination.pages - current_page) &gt; 4
+    
+    total_pages = pagination.pages
+    
+    get_params = &#x27;&#x27;
+    for key, value in request.GET.iteritems():
+        if not key == get_param_name:
+            if get_params == &#x27;&#x27;:
+                get_params = &#x27;?&#x27;+key+&#x27;=&#x27;+str(value[0])
+            else:
+                get_params += &#x27;&amp;amp;&#x27;+key+&#x27;=&#x27;+str(value[0])
+    if get_params == &#x27;&#x27;:
+        get_params = &#x27;?&#x27;+get_param_name+&#x27;=&#x27;
+    else:
+        get_params += &#x27;&amp;amp;&#x27;+get_param_name+&#x27;=&#x27;
+    return locals()
+
+&#x27;&#x27;&#x27;An example for pagination.html file :&#x27;&#x27;&#x27;
+
+{% load math_filters %}
+{% if need_pagination %}
+{% if has_start_page %}&lt;a href=&quot;{{ get_params }}0&quot;&gt;1&lt;/a&gt;{% endif %}
+{% if has_start_hellip %}&amp;hellip;{% endif %}
+{% if has_previous_previous %}&lt;a href=&quot;{{ get_params }}{{ current_page|sub:2 }}&quot;&gt;{{ current_page|sub:1 }}&lt;/a&gt;{% endif %}
+{% if has_previous %}&lt;a href=&quot;{{ get_params }}{{ current_page|sub:1 }}&quot;&gt;{{ current_page }}&lt;/a&gt; {% endif %}
+&lt;strong&gt;[{{ current_page|add:1 }}]&lt;/strong&gt;
+{% if has_next %}&lt;a href=&quot;{{ get_params }}{{ current_page|add:1 }}&quot;&gt; {{ current_page|add:2 }}&lt;/a&gt;{% endif %}
+{% if has_next_next %}&lt;a href=&quot;{{ get_params }}{{ current_page|add:2 }}&quot;&gt; {{ current_page|add:3 }}&lt;/a&gt;{% endif %}
+{% if has_end_hellip %}&amp;hellip;{% endif %}
+{% if has_end_page %}&lt;a href=&quot;{{ get_params }}{{ total_pages|sub:1 }}&quot;&gt;{{ total_pages }}&lt;/a&gt;{% endif %}
+{% endif %}
+
+&#x27;&#x27;&#x27;Note that this template use this stupid sub filter :&#x27;&#x27;&#x27;
+
+from django import template
+
+register = template.Library()
+
+def sub(value, arg=None):
+    return value-arg
+
+register.filter(&#x27;sub&#x27;, sub)
+
+&#x27;&#x27;&#x27;An example for the view :&#x27;&#x27;&#x27;
+
+from django.core.paginator import ObjectPaginator, InvalidPage
+if request.GET.has_key(&#x27;page_members&#x27;):
+    page_users = int(request.GET[&#x27;page_members&#x27;])
+else:
+    page_users = 0
+users = User.objects.order_by(&#x27;-last_login&#x27;)
+users_paginator = ObjectPaginator(users, 5)
+users = users_paginator.get_page(page_users)
+
+&#x27;&#x27;&#x27;Code example of the template tag :&#x27;&#x27;&#x27;
+
+{% load pagination_filters %}
+{% show_pagination users_paginator request &quot;page_members&quot; %}
+
+</pre>

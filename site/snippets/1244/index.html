@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: BigIntegerField and BigAutoField</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>BigIntegerField and BigAutoField</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">BigIntegerField and BigAutoField</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/fnl/">fnl</a></dd>
+    <dt>Posted:</dt>
+    <dd>December 12, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.0</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/primary/">&quot;primary</a> <a href="/tags/key/">key&quot;</a> <a href="/tags/bigserial/">bigserial</a> <a href="/tags/bigint/">bigint</a> <a href="/tags/auto_increment/">auto_increment</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/1244/download.txt" download="1244.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/1244/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Allows to create bigint (mysql), bigserial (psql), or NUMBER(19) (oracle) fields which have auto-increment set by using the AutoField of django, therefore ensuring that the ID gets updated in the instance when calling its 'save()' method.</p>
+<p>If you would only subclass IntegerField to BigIntegerField and use that as your primary key, your model instance you create would not get the id attribute set when calling 'save()', buy instead you would have to query and load the instance from the DB again to get the ID.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91
+92
+93
+94
+95
+96</pre></div></td><td class="code"><div class="highlight"><pre><span class="sd">&quot;&quot;&quot;module mydjangolib.bigint_patch</span>
+
+<span class="sd">A fix for the rather well-known ticket #399 in the django project.</span>
+
+<span class="sd">Create and link to auto-incrementing primary keys of type bigint without</span>
+<span class="sd">having to reload the model instance after saving it to get the ID set in</span>
+<span class="sd">the instance.</span>
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">from</span> <span class="nn">django.core</span> <span class="kn">import</span> <span class="n">exceptions</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">connection</span>
+<span class="kn">from</span> <span class="nn">django.db.models</span> <span class="kn">import</span> <span class="n">fields</span>
+<span class="kn">from</span> <span class="nn">django.utils.translation</span> <span class="kn">import</span> <span class="n">ugettext</span> <span class="k">as</span> <span class="n">_</span>
+
+<span class="n">__version__</span> <span class="o">=</span> <span class="s">&quot;1.0&quot;</span>
+<span class="n">__author__</span> <span class="o">=</span> <span class="s">&quot;Florian Leitner&quot;</span>
+
+<span class="k">class</span> <span class="nc">BigIntegerField</span><span class="p">(</span><span class="n">fields</span><span class="o">.</span><span class="n">IntegerField</span><span class="p">):</span>
+    
+    <span class="k">def</span> <span class="nf">db_type</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span> <span class="o">==</span> <span class="s">&#39;mysql&#39;</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;bigint&quot;</span>
+        <span class="k">elif</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span> <span class="o">==</span> <span class="s">&#39;oracle&#39;</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;NUMBER(19)&quot;</span>
+        <span class="k">elif</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span><span class="p">[:</span><span class="mi">8</span><span class="p">]</span> <span class="o">==</span> <span class="s">&#39;postgres&#39;</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;bigint&quot;</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="bp">NotImplemented</span>
+    
+    <span class="k">def</span> <span class="nf">get_internal_type</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s">&quot;BigIntegerField&quot;</span>
+    
+    <span class="k">def</span> <span class="nf">to_python</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">value</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">long</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">exceptions</span><span class="o">.</span><span class="n">ValidationError</span><span class="p">(</span>
+                <span class="n">_</span><span class="p">(</span><span class="s">&quot;This value must be a long integer.&quot;</span><span class="p">))</span>
+
+<span class="k">class</span> <span class="nc">BigAutoField</span><span class="p">(</span><span class="n">fields</span><span class="o">.</span><span class="n">AutoField</span><span class="p">):</span>
+        
+    <span class="k">def</span> <span class="nf">db_type</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span> <span class="o">==</span> <span class="s">&#39;mysql&#39;</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;bigint AUTO_INCREMENT&quot;</span>
+        <span class="k">elif</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span> <span class="o">==</span> <span class="s">&#39;oracle&#39;</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;NUMBER(19)&quot;</span>
+        <span class="k">elif</span> <span class="n">settings</span><span class="o">.</span><span class="n">DATABASE_ENGINE</span><span class="p">[:</span><span class="mi">8</span><span class="p">]</span> <span class="o">==</span> <span class="s">&#39;postgres&#39;</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&quot;bigserial&quot;</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="bp">NotImplemented</span>
+    
+    <span class="k">def</span> <span class="nf">get_internal_type</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s">&quot;BigAutoField&quot;</span>
+    
+    <span class="k">def</span> <span class="nf">to_python</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">value</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="nb">long</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">exceptions</span><span class="o">.</span><span class="n">ValidationError</span><span class="p">(</span>
+                <span class="n">_</span><span class="p">(</span><span class="s">&quot;This value must be a long integer.&quot;</span><span class="p">))</span>
+
+<span class="k">class</span> <span class="nc">BigForeignKey</span><span class="p">(</span><span class="n">fields</span><span class="o">.</span><span class="n">related</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">):</span>
+    
+    <span class="k">def</span> <span class="nf">db_type</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="n">rel_field</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">get_related_field</span><span class="p">()</span>
+        <span class="c"># next lines are the &quot;bad tooth&quot; in the original code:</span>
+        <span class="k">if</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">rel_field</span><span class="p">,</span> <span class="n">BigAutoField</span><span class="p">)</span> <span class="ow">or</span>
+                <span class="p">(</span><span class="ow">not</span> <span class="n">connection</span><span class="o">.</span><span class="n">features</span><span class="o">.</span><span class="n">related_fields_match_type</span> <span class="ow">and</span>
+                <span class="nb">isinstance</span><span class="p">(</span><span class="n">rel_field</span><span class="p">,</span> <span class="n">BigIntegerField</span><span class="p">))):</span>
+            <span class="c"># because it continues here in the django code:</span>
+            <span class="c"># return IntegerField().db_type()</span>
+            <span class="c"># thereby fixing any AutoField as IntegerField</span>
+            <span class="k">return</span> <span class="n">BigIntegerField</span><span class="p">()</span><span class="o">.</span><span class="n">db_type</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">rel_field</span><span class="o">.</span><span class="n">db_type</span><span class="p">()</span>
+
+<span class="c">################################</span>
+<span class="c"># SAMPLE IMPLEMENTATION (REMOVE) #</span>
+<span class="c">################################</span>
+<span class="sd">&quot;&quot;&quot;sample models.py implementation&quot;&quot;&quot;</span>
+
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span>
+<span class="kn">from</span> <span class="nn">mydjangolib</span> <span class="kn">import</span> <span class="n">bigint_patch</span>
+
+<span class="k">class</span> <span class="nc">VeryLargeModel</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span>
+    <span class="nb">id</span> <span class="o">=</span> <span class="n">bigint_patch</span><span class="o">.</span><span class="n">BigAutoField</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">TextField</span><span class="p">()</span>
+
+<span class="k">class</span> <span class="nc">ReferencingModel</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Model</span><span class="p">)</span>
+    <span class="nb">id</span> <span class="o">=</span> <span class="n">bigint_patch</span><span class="o">.</span><span class="n">BigAutoField</span><span class="p">(</span><span class="n">primary_key</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+    <span class="n">target</span> <span class="o">=</span> <span class="n">bigint_patch</span><span class="o">.</span><span class="n">BigForeignKey</span><span class="p">(</span><span class="n">VeryLargeModel</span><span class="p">)</span>
+    <span class="n">more_data</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">TextField</span><span class="p">()</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1954" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/delcons/">delcons</a> (on June 9, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Hi, I am using your bigint_patch, it works very well.  I tried to expand it to accomodate OneToOneFields and ManyToManyFields as well, but I am lacking some expertise for setting up the ManyToManyField.  Have you tried this?  I would appreciate any help or suggestions.</p>
+<p>Thanks,
+Seth</p>
+          <p class="px-2"><a href="#c1954">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c2007" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/munhitsu/">munhitsu</a> (on July 1, 2009):</dt>
+          <dd class="px-2 pt-2"><p>For sqlite3 use (for both BigIntegerField, BigAutoField):</p>
+<pre><code>    if settings.DATABASE_ENGINE == 'sqlite3':
+        return "integer"
+</code></pre>
+          <p class="px-2"><a href="#c2007">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3061" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/peterbe/">peterbe</a> (on June 9, 2010):</dt>
+          <dd class="px-2 pt-2"><p>Does anybody have a new version of this for 1.2 or do I need to write one myself?</p>
+          <p class="px-2"><a href="#c3061">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3482" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/joksim/">joksim</a> (on January 15, 2011):</dt>
+          <dd class="px-2 pt-2"><p>I would also be interested in support for 1.2.x.
+I have very limited knowledge of python and django.</p>
+<p>If someone has a working version for this patch, I would be very grateful.</p>
+          <p class="px-2"><a href="#c3482">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c3802" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/jayd/">jayd</a> (on August 31, 2011):</dt>
+          <dd class="px-2 pt-2"><p>I have made a hack to get this to work with django 1.3</p>
+<p>What you do is replace the:</p>
+<p>if settings.DATABASE_ENGINE == 'mysql':</p>
+<p>with:</p>
+<p>if settings.DATABASES['default']['ENGINE'] == 'django.db.backends.mysql':</p>
+<p>as in line 22, but with the relevant string for the other engines</p>
+<p>And it works. 
+HOWEVER...
+It only finds what the default database engine is set to, not the current model's engine. So that is a bit of a flaw.</p>
+<p>If anyone knows how to access the model instance from this file, we could try something like:</p>
+<p>from dhango.db import router
+...
+if router.db_for_read(model_instance.<strong>class</strong>, instance=model_instance) = '?'</p>
+          <p class="px-2"><a href="#c3802">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c4555" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/tomleaf/">tomleaf</a> (on July 21, 2012):</dt>
+          <dd class="px-2 pt-2"><p>Thanks for the script. It was a very helpful starting point.</p>
+<p>I ended up need a bit more to get it working end-to-end. </p>
+<p>Here is my version:    https://gist.github.com/3158388</p>
+<p>Logs:</p>
+<ul>
+<li>
+<p>v1.0: Created by Florian</p>
+</li>
+<li>
+<p>v1.1: Updated by Thomas</p>
+</li>
+<li>
+<p>Fixed missing param <code>connection</code></p>
+</li>
+<li>
+<p>Used endswith for engine type check 
+    (for better compatibility with <code>dj_database_url</code> and heroku)  </p>
+</li>
+<li>
+<p>Added support for sqlite3 (which uses BIGINT by default)</p>
+</li>
+<li>
+<p>Returned super.db_type() for other database</p>
+</li>
+<li>
+<p>Added south's add_introspection_rules if south is defined</p>
+</li>
+<li>
+<p>Added BigOneToOneField and short description</p>
+</li>
+<li>
+<p>Assumed file location: common/fields.py</p>
+</li>
+</ul>
+          <p class="px-2"><a href="#c4555">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c5218" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/Akshay.kapoor/">Akshay.kapoor</a> (on July 30, 2013):</dt>
+          <dd class="px-2 pt-2"><p>Hey tomleaf, can you share the updated version of the patch which you have created for ManyToMany fields and OneToOne fields..
+Thanks.</p>
+          <p class="px-2"><a href="#c5218">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

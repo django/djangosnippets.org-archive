@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 823</title>
+<pre>&quot;&quot;&quot;
+ Command for backup database
+&quot;&quot;&quot;
+
+import os, popen2, time
+from django.core.management.base import BaseCommand
+
+class Command(BaseCommand):
+    help = &quot;Backup database. Only Mysql and Postgresql engines are implemented&quot;
+
+    def handle(self, *args, **options):
+        from django.db import connection
+        from django.conf import settings
+
+        self.engine = settings.DATABASE_ENGINE
+        self.db = settings.DATABASE_NAME
+        self.user = settings.DATABASE_USER
+        self.passwd = settings.DATABASE_PASSWORD
+        self.host = settings.DATABASE_HOST
+        self.port = settings.DATABASE_PORT
+
+        backup_dir = &#x27;backups&#x27;
+        if not os.path.exists(backup_dir):
+            os.makedirs(backup_dir)
+        outfile = os.path.join(backup_dir, &#x27;backup_%s.sql&#x27; % time.strftime(&#x27;%y%m%d%S&#x27;))
+
+        if self.engine == &#x27;mysql&#x27;:
+            print &#x27;Doing Mysql backup to database %s into %s&#x27; % (self.db, outfile)
+            self.do_mysql_backup(outfile)
+        elif self.engine in (&#x27;postgresql_psycopg2&#x27;, &#x27;postgresql&#x27;):
+            print &#x27;Doing Postgresql backup to database %s into %s&#x27; % (self.db, outfile)
+            self.do_postgresql_backup(outfile)
+        else:
+            print &#x27;Backup in %s engine not implemented&#x27; % self.engine
+
+    def do_mysql_backup(self, outfile):
+        args = []
+        if self.user:
+            args += [&quot;--user=%s&quot; % self.user]
+        if self.passwd:
+            args += [&quot;--password=%s&quot; % self.passwd]
+        if self.host:
+            args += [&quot;--host=%s&quot; % self.host]
+        if self.port:
+            args += [&quot;--port=%s&quot; % self.port]
+        args += [self.db]
+
+        os.system(&#x27;mysqldump %s &gt; %s&#x27; % (&#x27; &#x27;.join(args), outfile))
+
+    def do_postgresql_backup(self, outfile):
+        args = []
+        if self.user:
+            args += [&quot;--username=%s&quot; % self.user]
+        if self.passwd:
+            args += [&quot;--password&quot;]
+        if self.host:
+            args += [&quot;--host=%s&quot; % self.host]
+        if self.port:
+            args += [&quot;--port=%s&quot; % self.port]
+        if self.db:
+            args += [self.db]
+        pipe = popen2.Popen4(&#x27;pg_dump %s &gt; %s&#x27; % (&#x27; &#x27;.join(args), outfile))
+        if self.passwd:
+            pipe.tochild.write(&#x27;%s\n&#x27; % self.passwd)
+            pipe.tochild.close()</pre>

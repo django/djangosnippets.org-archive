@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 908</title>
+<pre>    def nearest_to(self, point, number=5, geom_column=&#x27;latlon&#x27;,
+                   from_srid=2163, to_srid=2163,
+                   within_range=None):
+        &quot;&quot;&quot;finds the model objects nearest to a given point
+        
+        `point` is a tuple of (x, y) in the spatial ref sys given by `from_srid`
+        
+        returns a list of tuples, sorted by increasing distance from the given `point`. 
+        each tuple being (model_object, dist), where distance is in the units of the 
+        spatial ref sys given by `to_srid`&quot;&quot;&quot;
+        if not isinstance(point, tuple):
+            raise TypeError
+        from string import Template
+        cursor = connection.cursor()
+        x, y = point
+        table = self.model._meta.db_table
+        distance_clause = &#x27;&#x27;
+        if within_range:
+            distance_clause = &quot;AND (Distance(GeomFromText(&#x27;POINT($x $y)&#x27;, $from_srid), $geom_column) &lt;= %f)&quot; % within_range
+        sql = Template(&quot;&quot;&quot;
+            SELECT id,
+                Length(Transform(SetSRID(MakeLine($geom_column, GeomFromText(&#x27;POINT(&#x27; || $x || &#x27; &#x27; || $y || &#x27;)&#x27;, $from_srid)), $from_srid), $to_srid))
+            
+
+            FROM $table
+            WHERE $geom_column IS NOT NULL %s
+            ORDER BY Distance(GeomFromText(&#x27;POINT($x $y)&#x27;, $from_srid), $geom_column) ASC
+            LIMIT $number;
+        &quot;&quot;&quot; % distance_clause)
+        cursor.execute(sql.substitute(locals()))
+        nearbys = cursor.fetchall()
+        # get a list of primary keys of the nearby model objects
+        ids = [p[0] for p in nearbys]
+        # get a list of distances from the model objects
+        dists = [p[1] for p in nearbys]
+        places = self.filter(id__in=ids)
+        # the QuerySet comes back in an undefined order; let&#x27;s
+        # order it by distance from the given point
+        def order_by(objects, listing, name):
+            &quot;&quot;&quot;a convenience method that takes a list of objects,
+            and orders them by comparing an attribute given by `name`
+            to a sorted listing of values of the same length.&quot;&quot;&quot;
+            sorted = []
+            for i in listing:
+                for obj in objects:
+                    if getattr(obj, name) == i:
+                        sorted.append(obj)
+            return sorted
+        return zip(order_by(places, ids, &#x27;id&#x27;), dists)
+</pre>

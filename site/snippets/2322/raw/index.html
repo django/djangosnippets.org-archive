@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2322</title>
+<pre>class FormForAdvancedSearch(forms.Form):
+    #you can put any field here this is an example so only 1 simple CharField
+    form_field1 = forms.CharField()
+
+class MyModelAdmin(admin.ModelAdmin):
+    # the auxiliary search form
+    advanced_search_form = FormForAdvancedSearch()
+    # a dictionary of key that will be removed from the GET QueryDict
+    # this is necessary otherwise ChangeList will complain for malformed
+    # query string 
+    other_search_fields={}
+    # standard search 
+    search_fields = [&#x27;field1&#x27;,&#x27;field2&#x27;]
+    
+    def lookup_allowed(self, lookup):
+        if lookup in self.advanced_search_form.fields.keys():
+            return True
+        return super(MyModelAdmin, self).lookup_allowed(lookup)
+
+    def queryset(self, request):
+        qs = super(MyModelAdmin, self).queryset(request)
+        # probably there is a better way to extract this value this is just 
+        # an example and depends on the type of the form field 
+        form_field1_value = search_fields.get(&quot;form_field1&quot;,[&quot;&quot;])[0] 
+        qs.filter(field3__icontains==form_field1_value)
+        return qs
+   
+    def changelist_view(self, request, extra_context=None, **kwargs):
+        # we need to reset on every request otherwise it will survive and we 
+        # don&#x27;t want that
+        self.other_search_fields = {} 
+        extra_context = {&#x27;asf&#x27;:self.advanced_search_form}
+        
+        # we now need to remove the elements coming from the form
+        # and save in the other_search_fields dict but it&#x27;s not allowed
+        # to do that in place so we need to temporary enable mutability ( I don&#x27;t think     
+        # it will cause any complicance but maybe someone more exeprienced on how 
+        # QueryDict works could explain it better) 
+        request.GET._mutable=True
+        
+        for key in asf.fields.keys():
+            try:
+                temp = request.GET.pop(key)
+            except KeyError:
+                pass # there is no field of the form in the dict so we don&#x27;t remove it
+            else:
+                if temp!=[&#x27;&#x27;]: #there is a field but it&#x27;s empty so it&#x27;s useless
+                    self.other_search_fields[key] = temp 
+                
+        request.GET_mutable=False
+        return super(MyModelAdmin, self)\
+               .changelist_view(request, extra_context=extra_context)
+
+
+admin.site.register(MyModel, MyModelAdmin)
+
+
+
+# you need a templatetag to rewrite the standard search_form tag because the default   
+# templatetag to render the search form doesn&#x27;t handle context so here it is:
+# remember to put it inside a source file (in my case is custom_search_form.py) that  
+# lives in project/myapp/templatetags otherwise will not be found by the template engine 
+
+from django.contrib.admin.views.main import SEARCH_VAR
+
+from django.template import Library
+
+register = Library()
+
+@register.inclusion_tag(&#x27;admin/search_form.html&#x27;, takes_context=True)
+def advanced_search_form(context, cl):
+    &quot;&quot;&quot;
+    Displays a search form for searching the list.
+    &quot;&quot;&quot;
+    return {
+        &#x27;asf&#x27; : context.get(&#x27;asf&#x27;),
+        &#x27;cl&#x27;: cl,
+        &#x27;show_result_count&#x27;: cl.result_count != cl.full_result_count,
+        &#x27;search_var&#x27;: SEARCH_VAR
+    }
+
+</pre>

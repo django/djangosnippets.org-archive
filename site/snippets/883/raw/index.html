@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 883</title>
+<pre>from urllib2 import urlopen
+from urllib import urlencode
+try:
+	# Python &gt;= 2.5
+	from hashlib import md5
+except ImportError:
+	# Python &lt; 2.5
+	import md5
+
+def admob_ad(request, admob_params=None):
+	&quot;&quot;&quot;
+	Given a Django ``request`` object and dict of
+	admob parameters returns a Admob ad.
+	
+	If no ad can be retrieved displays a one pixel
+	Admob tracker image.
+	
+	Usage:
+	
+	def my_view(request):
+	
+		admob_dict = {}
+		admob_dict[&quot;admob_site_id&quot;] = &quot;required_admob_site_id&quot;
+		admob_dict[&quot;admob_postal_coode&quot;] = &quot;optional_postal_code&quot;
+		admob_dict[&quot;admob_area_code&quot;] = &quot;optional_area_code&quot;
+		admob_dict[&quot;admob_coordinates&quot;] = &quot;optional_coordinates&quot;
+		admob_dict[&quot;admob_gender&quot;] = &quot;optional_gender&quot;
+		admob_dict[&quot;admob_keywords&quot;] = &quot;optional_keywords&quot;
+		admob_dict[&quot;admob_search&quot;] = &quot;optional_search&quot;		
+		
+		ad = admob_ad(request, admob_dict)
+		
+		return HttpResponse(ad)
+	
+	&quot;&quot;&quot;
+	# Change to &quot;live&quot; when ready to deploy.
+	admob_mode = &quot;test&quot;
+	
+	admob_endpoint = &quot;http://r.admob.com/ad_source.php&quot;
+	admob_version = &quot;20080714-PYTHON&quot;
+	admob_timeout = 1.0
+	admob_ignore = (&quot;HTTP_PRAGMA&quot;, &quot;HTTP_CACHE_CONTROL&quot;, &quot;HTTP_CONNECTION&quot;, &quot;HTTP_USER_AGENT&quot;, &quot;HTTP_COOKIE&quot;,)
+
+	# Build URL.
+	admob_post = {} 
+	
+	# Required Parameters - will raise if not found.
+	admob_post[&quot;s&quot;] = admob_params[&quot;admob_site_id&quot;]
+	
+	# Meta Parameters.
+	admob_post[&quot;u&quot;] = request.META.get(&quot;HTTP_USER_AGENT&quot;, None)
+	admob_post[&quot;i&quot;] = request.META.get(&quot;REMOTE_ADDR&quot;, None)
+	admob_post[&quot;p&quot;] = request.build_absolute_uri()
+	admob_post[&quot;t&quot;] = md5(request.session.session_key).hexdigest()
+	
+	# Hardcoded Parameters.
+	admob_post[&quot;e&quot;] = &quot;UTF-8&quot;
+	admob_post[&quot;v&quot;] = admob_version
+
+	# Optional Parameters.
+	admob_post[&quot;ma&quot;] = admob_params.get(&quot;admob_markup&quot;, None)
+	admob_post[&quot;d[pc]&quot;] = admob_params.get(&quot;admob_postal_code&quot;, None)
+	admob_post[&quot;d[ac]&quot;] = admob_params.get(&quot;admob_area_code&quot;, None)
+	admob_post[&quot;d[coord]&quot;] = admob_params.get(&quot;admob_coordinates&quot;, None)
+	admob_post[&quot;d[dob]&quot;] = admob_params.get(&quot;admob_dob&quot;, None)
+	admob_post[&quot;d[gender]&quot;] = admob_params.get(&quot;admob_gender&quot;, None)
+	admob_post[&quot;k&quot;] = admob_params.get(&quot;admob_keywords&quot;, None)
+	admob_post[&quot;search&quot;] = admob_params.get(&quot;admob_search&quot;, None)
+	
+	for k, v in request.META.items():
+		if k not in admob_ignore:
+			admob_post[&quot;h[%s]&quot; % k] = v
+			
+	# Strip all ``None`` and empty values from admob_post.
+	for k, v in admob_post.items():
+		if v is None or v == &quot;&quot;:
+			admob_post.pop(k)
+ 	
+ 	if admob_mode == &quot;test&quot;:
+ 		admob_post[&quot;m&quot;] = &quot;test&quot;
+	
+	# Request the Ad.
+	admob_success = True
+	try:
+		admob_data = urlencode(admob_post)
+		admob_file = urlopen(admob_endpoint, admob_data)
+		admob_contents = admob_file.read()
+		if admob_contents is None or admob_contents == &quot;&quot;:
+			admob_success = False
+	except Exception, e:
+		admob_success = False
+	
+	if not admob_success:
+		admob_contents = &quot;&lt;img src=\&quot;http://t.admob.com/li.php/c.gif/%(admob_site_id)s/1/%(admob_timeout)F/%(absolute_uri)s\&quot; alt=\&quot;\&quot; width=\&quot;1\&quot; height=\&quot;1\&quot; /&gt;&quot;  \
+			% {&quot;admob_site_id&quot; : admob_params[&quot;admob_site_id&quot;], 
+				 &quot;admob_timeout&quot; : admob_timeout, 
+				 &quot;absolute_uri&quot; : md5(request.build_absolute_uri()).hexdigest()}
+				 
+	# DEBUG:
+	# print &#x27;Connecting to: %s&#x27; % admob_endpoint
+	# print &#x27;Sending Parameters:&#x27;
+	# print admob_post
+	# print &#x27;Got reponse:&#x27;
+	# print admob_contents
+				 
+	return admob_contents</pre>

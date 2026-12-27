@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 356</title>
+<pre>#!/usr/local/bin/python
+&#x27;&#x27;&#x27;
+Sample test code:
+
+&gt;&gt;&gt; f = Foo()         
+&gt;&gt;&gt; print f.x
+1
+&gt;&gt;&gt; print f.y
+2
+&gt;&gt;&gt; print f.z
+2007-08-05 00:00:00
+&gt;&gt;&gt; print vars(f)
+{&#x27;_z&#x27;: datetime.datetime(2007, 8, 5, 0, 0), &#x27;_y&#x27;: 2, &#x27;_x&#x27;: 1}
+&gt;&gt;&gt; 
+&gt;&gt;&gt; b = Bar()
+&gt;&gt;&gt; print b.x
+1
+&gt;&gt;&gt; print b.y
+2
+&gt;&gt;&gt; print b.z
+2007-08-05 00:00:00
+&gt;&gt;&gt; print vars(b)
+{&#x27;_z&#x27;: datetime.datetime(2007, 8, 5, 0, 0), &#x27;_y&#x27;: 2, &#x27;_x&#x27;: 1}
+&gt;&gt;&gt; 
+&gt;&gt;&gt; z = Baz()
+&gt;&gt;&gt; print z.x
+1
+&gt;&gt;&gt; print z.y
+2
+&gt;&gt;&gt; print z.z
+2007-08-05 00:00:00
+&gt;&gt;&gt; print vars(z)
+{}
+&#x27;&#x27;&#x27;
+
+from datetime import datetime
+
+
+#------------------------------------------------------------------
+def simple_curry(f, *args, **kws):
+    &#x27;&#x27;&#x27;Simple helper function for pre-bundling a function with some 
+    known arguments.&#x27;&#x27;&#x27;
+    def inner_curry(self):
+        return f(self, *args, **kws)
+        
+    return inner_curry
+
+#==================================================================
+class CacheProperty(object):
+    &#x27;&#x27;&#x27;Caching mechanism that uses the supplied instance&#x27;s 
+    namespace for storage.&#x27;&#x27;&#x27;
+
+    #--------------------------------------------------------------
+    def __init__(self, cache_var_name, initializer):
+        self.initializer = initializer
+        self.var = cache_var_name
+
+    #--------------------------------------------------------------
+    def __set__(self, *args):
+        raise AttributeError, u&#x27;Read-only attribute&#x27;
+        
+    #--------------------------------------------------------------
+    def __get__(self, instance, cls):
+        if instance is None:
+            raise AttributeError(
+                u&#x27;%s must be accessed via instance&#x27; % (self.var,)
+            )
+
+        if not hasattr(instance, self.var):
+            # print &#x27;... No Cache&#x27;
+            if callable(self.initializer):
+                setattr(instance, self.var, self.initializer(instance))
+            else:
+                setattr(instance, self.var, self.initializer)
+            
+        return getattr(instance, self.var)
+
+
+#==================================================================
+class CacheProperty2(object):
+    &#x27;&#x27;&#x27;Caching descriptor that stores the cached data itself.&#x27;&#x27;&#x27;
+
+    __NIL = object()
+
+    #--------------------------------------------------------------
+    def __init__(self, initializer):
+        self.initializer = initializer
+        self.cache = self.__NIL
+
+    #--------------------------------------------------------------
+    def __set__(self, *args):
+        raise AttributeError, u&#x27;Read-only attribute&#x27;
+        
+    #--------------------------------------------------------------
+    def __get__(self, instance, cls):
+        if instance is None:
+            raise AttributeError, u&#x27;Instance level access only&#x27;
+
+        if self.cache == self.__NIL:
+            # print &#x27;... No Cache&#x27;
+            if callable(self.initializer):
+                self.cache = self.initializer(instance)
+            else:
+                self.cache = self.initializer
+            
+        return self.cache
+
+        
+#==================================================================
+class Foo(object):
+    &#x27;&#x27;&#x27;A typical representation of the attribute caching mechanism 
+    in verbose fashion.&#x27;&#x27;&#x27;
+
+    #--------------------------------------------------------------
+    def expensive_function(self, arg):
+        # do something expensive here
+        return arg
+        
+    #--------------------------------------------------------------
+    def _get_x(self):
+        if not hasattr(self, &#x27;_x&#x27;):
+            self._x = self.expensive_function(1)
+            
+        return self._x
+
+    #--------------------------------------------------------------
+    def _get_y(self):
+        if not hasattr(self, &#x27;_y&#x27;):
+            self._y = self.expensive_function(2)
+            
+        return self._y
+        
+    #--------------------------------------------------------------
+    def _get_z(self):
+        if not hasattr(self, &#x27;_z&#x27;):
+            self._z = datetime(2007,8,5)
+            
+        return self._z
+        
+    #--------------------------------------------------------------
+    x = property(_get_x)
+    y = property(_get_y)
+    z = property(_get_z)
+
+    
+#==================================================================
+class Bar(object):
+    &#x27;&#x27;&#x27;Exhibit &quot;A&quot; for caching attributes, in this case the data is
+    stored directly within the instance.&#x27;&#x27;&#x27;
+
+    #--------------------------------------------------------------
+    def expensive_function(self, arg):
+        # do something expensive here
+        return arg
+
+    #--------------------------------------------------------------
+    x = CacheProperty(&#x27;_x&#x27;, simple_curry(expensive_function, 1))
+    y = CacheProperty(&#x27;_y&#x27;, simple_curry(expensive_function, 2))
+    z = CacheProperty(&#x27;_z&#x27;, lambda self: datetime(2007,8,5))
+
+
+#==================================================================
+class Baz(object):
+    &#x27;&#x27;&#x27;Exhibit &quot;B&quot; for caching attributes, in this case the data is
+    contained within the descriptor.&#x27;&#x27;&#x27;
+
+    #--------------------------------------------------------------
+    def expensive_function(self, arg):
+        # do something expensive here
+        return arg
+
+    #--------------------------------------------------------------
+    x = CacheProperty2(simple_curry(expensive_function, 1))
+    y = CacheProperty2(simple_curry(expensive_function, 2))
+    z = CacheProperty2(lambda self: datetime(2007,8,5))
+
+
+#------------------------------------------------------------------
+def test():    
+    # doctest does not seem to work in 2.3
+    import doctest
+    doctest.testmod()
+
+    
+###################################################################
+if __name__ == &#x27;__main__&#x27;:
+    test()</pre>

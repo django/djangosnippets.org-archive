@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10515</title>
+<pre>&quot;&quot;&quot;
+Use this hack to remove a where clause from a queryset
+
+It assumes the following internals:
+
+QuerySet has something called a query
+query has something called a &#x27;where&#x27; which is a tree root
+that tree root is of type WhereNode and has connector &#x27;OR&#x27; or &#x27;AND&#x27; and some number of children
+each child can be a simple clause (Constraint) or another WhereNode with a bunch of kids of its own
+&quot;&quot;&quot;
+from django.db.models.sql.where import *
+
+__all__ = [&#x27;remove_clause&#x27;, ]
+
+
+def remove_clause(queryset, field_name):
+    # Start the recursive fixin&#x27;
+    _remove_clause(queryset.query.where, field_name)
+
+
+def _remove_clause(node, field_name):
+    if isinstance(node, WhereNode):
+        null_these = []
+        # look at each child and treat appropriately
+        for i, child in enumerate(node.children):
+            if isinstance(child, WhereNode):
+                _remove_clause(child, field_name)
+            elif isinstance(child, tuple) and isinstance(child[0], Constraint):
+                if child[0].field.name == field_name:
+                    null_these.append(i)
+
+        # we have some children to &quot;nullify&quot;
+        for null_this in null_these:
+            if node.connector == &#x27;AND&#x27;:
+                node.children[null_this] = EverythingNode()
+            else:
+                node.children[null_this] = NothingNode()
+</pre>

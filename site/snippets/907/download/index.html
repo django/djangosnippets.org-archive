@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 907</title>
+<pre>from datetime import date, datetime
+from calendar import monthrange
+
+class CreditCardField(forms.IntegerField):
+    @staticmethod
+    def get_cc_type(number):
+        &quot;&quot;&quot;
+        Gets credit card type given number. Based on values from Wikipedia page
+        &quot;Credit card number&quot;.
+        http://en.wikipedia.org/w/index.php?title=Credit_card_number
+        &quot;&quot;&quot;
+        number = str(number)
+        #group checking by ascending length of number
+        if len(number) == 13:
+            if number[0] == &quot;4&quot;:
+                return &quot;Visa&quot;
+        elif len(number) == 14:
+            if number[:2] == &quot;36&quot;:
+                return &quot;MasterCard&quot;
+        elif len(number) == 15:
+            if number[:2] in (&quot;34&quot;, &quot;37&quot;):
+                return &quot;American Express&quot;
+        elif len(number) == 16:
+            if number[:4] == &quot;6011&quot;:
+                return &quot;Discover&quot;
+            if number[:2] in (&quot;51&quot;, &quot;52&quot;, &quot;53&quot;, &quot;54&quot;, &quot;55&quot;):
+                return &quot;MasterCard&quot;
+            if number[0] == &quot;4&quot;:
+                return &quot;Visa&quot;
+        return &quot;Unknown&quot;
+
+    def clean(self, value):
+        &quot;&quot;&quot;Check if given CC number is valid and one of the
+           card types we accept&quot;&quot;&quot;
+        if value and (len(value) &lt; 13 or len(value) &gt; 16):
+            raise forms.ValidationError(&quot;Please enter in a valid &quot;+\
+                &quot;credit card number.&quot;)
+        elif self.get_cc_type(value) not in (&quot;Visa&quot;, &quot;MasterCard&quot;,
+                                             &quot;American Express&quot;):
+            raise forms.ValidationError(&quot;Please enter in a Visa, &quot;+\
+                &quot;Master Card, or American Express credit card number.&quot;)
+        return super(CreditCardField, self).clean(value)
+
+
+class CCExpWidget(forms.MultiWidget):
+    &quot;&quot;&quot; Widget containing two select boxes for selecting the month and year&quot;&quot;&quot;
+    def decompress(self, value):
+        return [value.month, value.year] if value else [None, None]
+
+    def format_output(self, rendered_widgets):
+        html = u&#x27; / &#x27;.join(rendered_widgets)
+        return u&#x27;&lt;span style=&quot;white-space: nowrap&quot;&gt;%s&lt;/span&gt;&#x27; % html
+
+
+class CCExpField(forms.MultiValueField):
+    EXP_MONTH = [(x, x) for x in xrange(1, 13)]
+    EXP_YEAR = [(x, x) for x in xrange(date.today().year,
+                                       date.today().year + 15)]
+    default_error_messages = {
+        &#x27;invalid_month&#x27;: u&#x27;Enter a valid month.&#x27;,
+        &#x27;invalid_year&#x27;: u&#x27;Enter a valid year.&#x27;,
+    }
+
+    def __init__(self, *args, **kwargs):
+        errors = self.default_error_messages.copy()
+        if &#x27;error_messages&#x27; in kwargs:
+            errors.update(kwargs[&#x27;error_messages&#x27;])
+        fields = (
+            forms.ChoiceField(choices=self.EXP_MONTH,
+                error_messages={&#x27;invalid&#x27;: errors[&#x27;invalid_month&#x27;]}),
+            forms.ChoiceField(choices=self.EXP_YEAR,
+                error_messages={&#x27;invalid&#x27;: errors[&#x27;invalid_year&#x27;]}),
+        )
+        super(CCExpField, self).__init__(fields, *args, **kwargs)
+        self.widget = CCExpWidget(widgets =
+            [fields[0].widget, fields[1].widget])
+
+    def clean(self, value):
+        exp = super(CCExpField, self).clean(value)
+        if date.today() &gt; exp:
+            raise forms.ValidationError(
+            &quot;The expiration date you entered is in the past.&quot;)
+        return exp
+
+    def compress(self, data_list):
+        if data_list:
+            if data_list[1] in forms.fields.EMPTY_VALUES:
+                error = self.error_messages[&#x27;invalid_year&#x27;]
+                raise forms.ValidationError(error)
+            if data_list[0] in forms.fields.EMPTY_VALUES:
+                error = self.error_messages[&#x27;invalid_month&#x27;]
+                raise forms.ValidationError(error)
+            year = int(data_list[1])
+            month = int(data_list[0])
+            # find last day of the month
+            day = monthrange(year, month)[1]
+            return date(year, month, day)
+        return None
+
+
+class PaymentForm(forms.Form):
+    number = CreditCardField(required = True, label = &quot;Card Number&quot;)
+    holder = forms.CharField(required = True, label = &quot;Card Holder Name&quot;,
+        max_length = 60)
+    expiration = CCExpField(required = True, label = &quot;Expiration&quot;)
+    ccv_number = forms.IntegerField(required = True, label = &quot;CCV Number&quot;,
+        max_value = 9999, widget = forms.TextInput(attrs={&#x27;size&#x27;: &#x27;4&#x27;}))
+
+    def __init__(self, *args, **kwargs):
+        self.payment_data = kwargs.pop(&#x27;payment_data&#x27;, None)
+        super(PaymentForm, self).__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super(PaymentForm, self).clean()
+        if not self.errors:
+            result = self.process_payment()
+            if result and result[0] == &#x27;Card declined&#x27;:
+                raise forms.ValidationError(&#x27;Your credit card was declined.&#x27;)
+            elif result and result[0] == &#x27;Processing error&#x27;:
+                raise forms.ValidationError(
+                    &#x27;We encountered the following error while processing &#x27;+\
+                    &#x27;your credit card: &#x27;+result[1])
+        return cleaned
+
+    def process_payment(self):
+        if self.payment_data:
+            # don&#x27;t process payment if payment_data wasn&#x27;t set
+            datadict = self.cleaned_data
+            datadict.update(self.payment_data)
+
+            from virtualmerchant import VirtualMerchant
+            vmerchant = VirtualMerchant(datadict)
+
+            return vmerchant.process_virtualmerchant_payment()</pre>

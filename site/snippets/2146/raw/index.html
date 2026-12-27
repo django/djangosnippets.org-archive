@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2146</title>
+<pre># Widget and renderer:
+
+from django import forms
+from django.forms.widgets import RadioFieldRenderer
+
+class RadioWithHelpTextFieldRenderer(forms.widgets.RadioFieldRenderer):
+	def __init__(self, name, value, attrs, choices, choice_help_text):
+		super(RadioWithHelpTextFieldRenderer, self).__init__(name, value, attrs, choices)
+		self.choice_help_text = choice_help_text
+	
+	def render(self):
+		from django.utils.encoding import force_unicode
+		from django.utils.safestring import mark_safe
+		
+		return mark_safe(
+			u&#x27;&lt;ul&gt;\n%s\n&lt;/ul&gt;&#x27; % u&#x27;\n&#x27;.join(
+				[
+					u&#x27;&lt;li&gt;%s&lt;small&gt;&lt;br /&gt;%s&lt;/small&gt;&lt;/li&gt;&#x27; % (
+						force_unicode(w),
+						self.choice_help_text[i]
+					) for i, w in enumerate(self)
+				]
+			)
+		)
+
+class RadioSelectWithHelpText(forms.RadioSelect):
+	renderer = RadioWithHelpTextFieldRenderer
+	
+	def __init__(self, *args, **kwargs):
+		choice_help_text = kwargs.pop(&#x27;choice_help_text&#x27;, ())
+		super(RadioSelectWithHelpText, self).__init__(*args, **kwargs)
+		self.choice_help_text = choice_help_text
+	
+	def get_renderer(self, name, value, attrs=None, choices=()):
+		if value is None:
+			value = &#x27;&#x27;
+		
+		from django.utils.encoding import force_unicode
+		from itertools import chain
+		
+		str_value = force_unicode(value)
+		final_attrs = self.build_attrs(attrs)
+		choices = list(chain(self.choices, choices))
+		choice_help_text = self.choice_help_text
+		return self.renderer(name, str_value, final_attrs, choices, choice_help_text)
+
+# In your form
+
+class MyFormClass(forms.Form):
+	def __init__(self, *args, **kwargs):
+		super(MyFormClass, self).__init__(*args, **kwargs)
+		
+		choices = (
+			(&#x27;a&#x27;, &#x27;Choice A&#x27;),
+			(&#x27;b&#x27;, &#x27;Choice B&#x27;),
+			(&#x27;c&#x27;, &#x27;Choice C&#x27;)
+		)
+		
+		choice_help = (
+			&#x27;Help text for Choice A&#x27;,
+			&#x27;Help text for Choice B&#x27;,
+			&#x27;Help text for Choice C&#x27;
+		)
+		
+		self.fields[&#x27;kind&#x27;].widget = RadioSelectWithHelpText(
+			choices = choices,
+			choice_help_text = choice_help
+		)</pre>

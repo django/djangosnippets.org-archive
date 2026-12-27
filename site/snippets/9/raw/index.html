@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 9</title>
+<pre>from django import template
+from django.utils.translation import gettext_lazy as _
+import re
+
+register = template.Library()
+
+class ExprNode(template.Node):
+    def __init__(self, expr_string, var_name):
+        self.expr_string = expr_string
+        self.var_name = var_name
+    
+    def render(self, context):
+        try:
+            clist = list(context)
+            clist.reverse()
+            d = {}
+            d[&#x27;_&#x27;] = _
+            for c in clist:
+                d.update(c)
+            if self.var_name:
+                context[self.var_name] = eval(self.expr_string, d)
+                return &#x27;&#x27;
+            else:
+                return str(eval(self.expr_string, d))
+        except:
+            raise
+
+r_expr = re.compile(r&#x27;(.*?)\s+as\s+(\w+)&#x27;, re.DOTALL)    
+def do_expr(parser, token):
+    try:
+        tag_name, arg = token.contents.split(None, 1)
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires arguments&quot; % token.contents[0]
+    m = r_expr.search(arg)
+    if m:
+        expr_string, var_name = m.groups()
+    else:
+        if not arg:
+            raise template.TemplateSyntaxError, &quot;%r tag at least require one argument&quot; % tag_name
+            
+        expr_string, var_name = arg, None
+    return ExprNode(expr_string, var_name)
+do_expr = register.tag(&#x27;expr&#x27;, do_expr)</pre>

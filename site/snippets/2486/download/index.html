@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2486</title>
+<pre>from django.template import RequestContext
+
+class PropertyBasedContext(RequestContext):
+    &quot;&quot;&quot;
+    This approach allows you to avoid code duplication to 
+    produce same context data for different views. 
+    
+    It could be usefull when you are using templates inheritace.
+
+    EXAMPLE:
+
+    # views.py
+
+    class CommonContext(PropertyBasedContext):
+        def _get_common(self):
+            return self.request.session.get(&#x27;common&#x27;)
+        common = property(_get_common)
+
+    class SomeContext(CommonContext):
+        def _get_some(self):
+            return &quot;My first snippet&quot;
+        some = property(_get_some)
+
+    class OtherContext(CommonContext):
+        def _get_other(self):
+            return MyModel.objects.all()
+        other = property(_get_other)
+
+    def some_view(request):
+        return render_to_response(&#x27;some_template.html&#x27;,
+                              my_data_dictionary,
+                              context_instance=SomeContext(request))
+
+    def other_view(request):
+        return render_to_response(&#x27;other_template.html&#x27;,
+                              my_data_dictionary,
+                              context_instance=OtherContext(request))
+
+    # base_template.html
+    
+    ... {{common}} ...
+
+    # some_template.html
+    
+    {% extends &quot;base_template.html&quot; %}
+    ... {{some}} ...
+
+    # other_template.html
+
+    {% extends &quot;base_template.html&quot; %}
+    ... {{other}} ...
+
+    &quot;&quot;&quot;
+    def __init__(self, request, data=None, processors=None, current_app=None, use_l10n=None):
+
+        RequestContext.__init__(
+            self, request, data, processors, current_app, use_l10n)
+
+        self.request = request
+
+        classes, values = self.__base_classes(), { }
+
+        for item in reversed(classes):
+            for name, value in item.__dict__.items():
+                if type(value) is property:
+                    values[name] = value.fget(self)
+
+        self.update(values)
+
+    def __base_classes(self, current=None, classes=None):
+        current, classes = current or self.__class__, classes or None
+        classes.append(current)
+        for base in current.__bases__:
+            self.__base_classes(base, classes)
+        return classes</pre>

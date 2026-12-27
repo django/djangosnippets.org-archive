@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2346</title>
+<pre># --------------------------------------- fields.py  --------------------------------------- #
+
+from copy import deepcopy
+from base64 import b64encode, b64decode
+from zlib import compress, decompress
+try:
+    from cPickle import loads, dumps
+except ImportError:
+    from pickle import loads, dumps
+
+from django.db import models
+from django.utils.encoding import force_unicode
+
+
+# see http://djangosnippets.org/snippets/1694/
+class PickledObject(str):
+    &quot;&quot;&quot;
+    A subclass of string so it can be told whether a string is a pickled
+    object or not (if the object is an instance of this class then it must
+    [well, should] be a pickled one).
+    
+    Only really useful for passing pre-encoded values to ``default``
+    with ``dbsafe_encode``, not that doing so is necessary. If you
+    remove PickledObject and its references, you won&#x27;t be able to pass
+    in pre-encoded values anymore, but you can always just pass in the
+    python objects themselves.
+    
+    &quot;&quot;&quot;
+    pass
+
+def dbsafe_encode(value, compress_object=False):
+    &quot;&quot;&quot;
+    We use deepcopy() here to avoid a problem with cPickle, where dumps
+    can generate different character streams for same lookup value if
+    they are referenced differently. 
+    
+    The reason this is important is because we do all of our lookups as
+    simple string matches, thus the character streams must be the same
+    for the lookups to work properly. See tests.py for more information.
+    &quot;&quot;&quot;
+    if not compress_object:
+        value = b64encode(dumps(deepcopy(value)))
+    else:
+        value = b64encode(compress(dumps(deepcopy(value))))
+    return PickledObject(value)
+
+def dbsafe_decode(value, compress_object=False):
+    if not compress_object:
+        value = loads(b64decode(value))
+    else:
+        value = loads(decompress(b64decode(value)))
+    return value
+
+class PickledObjectField(models.Field):
+    &quot;&quot;&quot;
+    A field that will accept *any* python object and store it in the
+    database. PickledObjectField will optionally compress it&#x27;s values if
+    declared with the keyword argument ``compress=True``.
+    
+    Does not actually encode and compress ``None`` objects (although you
+    can still do lookups using None). This way, it is still possible to
+    use the ``isnull`` lookup type correctly. Because of this, the field
+    defaults to ``null=True``, as otherwise it wouldn&#x27;t be able to store
+    None values since they aren&#x27;t pickled and encoded.
+    
+    &quot;&quot;&quot;
+    __metaclass__ = models.SubfieldBase
+    
+    def __init__(self, *args, **kwargs):
+        self.compress = kwargs.pop(&#x27;compress&#x27;, False)
+        self.protocol = kwargs.pop(&#x27;protocol&#x27;, 2)
+        kwargs.setdefault(&#x27;null&#x27;, True)
+        kwargs.setdefault(&#x27;editable&#x27;, False)
+        super(PickledObjectField, self).__init__(*args, **kwargs)
+    
+    def get_default(self):
+        &quot;&quot;&quot;
+        Returns the default value for this field.
+        
+        The default implementation on models.Field calls force_unicode
+        on the default, which means you can&#x27;t set arbitrary Python
+        objects as the default. To fix this, we just return the value
+        without calling force_unicode on it. Note that if you set a
+        callable as a default, the field will still call it. It will
+        *not* try to pickle and encode it.
+        
+        &quot;&quot;&quot;
+        if self.has_default():
+            if callable(self.default):
+                return self.default()
+            return self.default
+        # If the field doesn&#x27;t have a default, then we punt to models.Field.
+        return super(PickledObjectField, self).get_default()
+
+    def to_python(self, value):
+        &quot;&quot;&quot;
+        B64decode and unpickle the object, optionally decompressing it.
+        
+        If an error is raised in de-pickling and we&#x27;re sure the value is
+        a definite pickle, the error is allowed to propogate. If we
+        aren&#x27;t sure if the value is a pickle or not, then we catch the
+        error and return the original value instead.
+        
+        &quot;&quot;&quot;
+        if value is not None:
+            try:
+                value = dbsafe_decode(value, self.compress)
+            except:
+                # If the value is a definite pickle; and an error is raised in
+                # de-pickling it should be allowed to propogate.
+                if isinstance(value, PickledObject):
+                    raise
+        return value
+
+    def get_prep_value(self, value):
+        &quot;&quot;&quot;
+        Pickle and b64encode the object, optionally compressing it.
+        
+        The pickling protocol is specified explicitly (by default 2),
+        rather than as -1 or HIGHEST_PROTOCOL, because we don&#x27;t want the
+        protocol to change over time. If it did, ``exact`` and ``in``
+        lookups would likely fail, since pickle would now be generating
+        a different string. 
+        
+        &quot;&quot;&quot;
+        if value is not None and not isinstance(value, PickledObject):
+            # We call force_unicode here explicitly, so that the encoded string
+            # isn&#x27;t rejected by the postgresql_psycopg2 backend. Alternatively,
+            # we could have just registered PickledObject with the psycopg
+            # marshaller (telling it to store it like it would a string), but
+            # since both of these methods result in the same value being stored,
+            # doing things this way is much easier.
+            value = force_unicode(dbsafe_encode(value, self.compress))
+        return value
+
+    def value_to_string(self, obj):
+        value = self._get_val_from_obj(obj)
+        return self.get_prep_value(value)
+
+    def get_internal_type(self): 
+        return &#x27;TextField&#x27;
+    
+    def get_prep_lookup(self, lookup_type, value):
+        if lookup_type not in [&#x27;exact&#x27;, &#x27;isnull&#x27;]:
+            raise TypeError(&#x27;Lookup type %s is not supported.&#x27; % lookup_type)
+        return self.get_prep_value(value)
+
+
+# --------------------------------------- tests.py  --------------------------------------- #
+
+&quot;&quot;&quot;Unit testing for this module.&quot;&quot;&quot;
+
+from django.test import TestCase
+from django.db import models
+from fields import PickledObjectField
+
+class TestingModel(models.Model):
+    pickle_field = PickledObjectField()
+    compressed_pickle_field = PickledObjectField(compress=True)
+    default_pickle_field = PickledObjectField(default=({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5]))
+
+class TestCustomDataType(str):
+    pass
+
+class PickledObjectFieldTests(TestCase):
+    def setUp(self):
+        self.testing_data = (
+            {1:2, 2:4, 3:6, 4:8, 5:10},
+            &#x27;Hello World&#x27;,
+            (1, 2, 3, 4, 5),
+            [1, 2, 3, 4, 5],
+            TestCustomDataType(&#x27;Hello World&#x27;),
+        )
+        return super(PickledObjectFieldTests, self).setUp()
+    
+    def testDataIntegriry(self):
+        &quot;&quot;&quot;
+        Tests that data remains the same when saved to and fetched from
+        the database, whether compression is enabled or not.
+        
+        &quot;&quot;&quot;
+        for value in self.testing_data:
+            model_test = TestingModel(pickle_field=value, compressed_pickle_field=value)
+            model_test.save()
+            model_test = TestingModel.objects.get(id__exact=model_test.id)
+            # Make sure that both the compressed and uncompressed fields return
+            # the same data, even thought it&#x27;s stored differently in the DB.
+            self.assertEquals(value, model_test.pickle_field)
+            self.assertEquals(value, model_test.compressed_pickle_field)
+            model_test.delete()
+        
+        # Make sure the default value for default_pickled_field gets stored
+        # correctly and that it isn&#x27;t converted to a string.
+        model_test = TestingModel()
+        model_test.save()
+        model_test = TestingModel.objects.get(id__exact=model_test.id)
+        self.assertEquals(({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5]), model_test.default_pickle_field)
+
+
+    def testLookups(self):
+        &quot;&quot;&quot;
+        Tests that lookups can be performed on data once stored in the
+        database, whether compression is enabled or not.
+        
+        One problem with cPickle is that it will sometimes output
+        different streams for the same object, depending on how they are
+        referenced. It should be noted though, that this does not happen
+        for every object, but usually only with more complex ones.
+                
+        &gt;&gt;&gt; from pickle import dumps
+        &gt;&gt;&gt; t = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, \
+        ... &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])
+        &gt;&gt;&gt; dumps(({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, \
+        ... &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5]))
+        &quot;((dp0\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\np1\n(I1\nI2\nI3\nI4\nI5\ntp2\n(lp3\nI1\naI2\naI3\naI4\naI5\natp4\n.&quot;
+        &gt;&gt;&gt; dumps(t)
+        &quot;((dp0\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\np1\n(I1\nI2\nI3\nI4\nI5\ntp2\n(lp3\nI1\naI2\naI3\naI4\naI5\natp4\n.&quot;
+        &gt;&gt;&gt; # Both dumps() are the same using pickle.
+
+        &gt;&gt;&gt; from cPickle import dumps
+        &gt;&gt;&gt; t = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])
+        &gt;&gt;&gt; dumps(({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5]))
+        &quot;((dp1\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\np2\n(I1\nI2\nI3\nI4\nI5\ntp3\n(lp4\nI1\naI2\naI3\naI4\naI5\nat.&quot;
+        &gt;&gt;&gt; dumps(t)
+        &quot;((dp1\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\n(I1\nI2\nI3\nI4\nI5\nt(lp2\nI1\naI2\naI3\naI4\naI5\natp3\n.&quot;
+        &gt;&gt;&gt; # But with cPickle the two dumps() are not the same!
+        &gt;&gt;&gt; # Both will generate the same object when loads() is called though.
+
+        We can solve this by calling deepcopy() on the value before
+        pickling it, as this copies everything to a brand new data
+        structure.
+        
+        &gt;&gt;&gt; from cPickle import dumps
+        &gt;&gt;&gt; from copy import deepcopy
+        &gt;&gt;&gt; t = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])
+        &gt;&gt;&gt; dumps(deepcopy(({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])))
+        &quot;((dp1\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\np2\n(I1\nI2\nI3\nI4\nI5\ntp3\n(lp4\nI1\naI2\naI3\naI4\naI5\nat.&quot;
+        &gt;&gt;&gt; dumps(deepcopy(t))
+        &quot;((dp1\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\np2\n(I1\nI2\nI3\nI4\nI5\ntp3\n(lp4\nI1\naI2\naI3\naI4\naI5\nat.&quot;
+        &gt;&gt;&gt; # Using deepcopy() beforehand means that now both dumps() are idential.
+        &gt;&gt;&gt; # It may not be necessary, but deepcopy() ensures that lookups will always work.
+        
+        Unfortunately calling copy() alone doesn&#x27;t seem to fix the
+        problem as it lies primarily with complex data types.
+        
+        &gt;&gt;&gt; from cPickle import dumps
+        &gt;&gt;&gt; from copy import copy
+        &gt;&gt;&gt; t = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])
+        &gt;&gt;&gt; dumps(copy(({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])))
+        &quot;((dp1\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\np2\n(I1\nI2\nI3\nI4\nI5\ntp3\n(lp4\nI1\naI2\naI3\naI4\naI5\nat.&quot;
+        &gt;&gt;&gt; dumps(copy(t))
+        &quot;((dp1\nI1\nI1\nsI2\nI4\nsI3\nI6\nsI4\nI8\nsI5\nI10\nsS&#x27;Hello World&#x27;\n(I1\nI2\nI3\nI4\nI5\nt(lp2\nI1\naI2\naI3\naI4\naI5\natp3\n.&quot;
+
+        &quot;&quot;&quot;
+        for value in self.testing_data:
+            model_test = TestingModel(pickle_field=value, compressed_pickle_field=value)
+            model_test.save()
+            # Make sure that we can do an ``exact`` lookup by both the
+            # pickle_field and the compressed_pickle_field.
+            model_test = TestingModel.objects.get(pickle_field__exact=value, compressed_pickle_field__exact=value)
+            self.assertEquals(value, model_test.pickle_field)
+            self.assertEquals(value, model_test.compressed_pickle_field)
+            # Make sure that ``in`` lookups also work correctly.
+            model_test = TestingModel.objects.get(pickle_field__in=[value], compressed_pickle_field__in=[value])
+            self.assertEquals(value, model_test.pickle_field)
+            self.assertEquals(value, model_test.compressed_pickle_field)
+            # Make sure that ``is_null`` lookups are working.
+            self.assertEquals(1, TestingModel.objects.filter(pickle_field__isnull=False).count())
+            self.assertEquals(0, TestingModel.objects.filter(pickle_field__isnull=True).count())
+            model_test.delete()
+        
+        # Make sure that lookups of the same value work, even when referenced
+        # differently. See the above docstring for more info on the issue.
+        value = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5])
+        model_test = TestingModel(pickle_field=value, compressed_pickle_field=value)
+        model_test.save()
+        # Test lookup using an assigned variable.
+        model_test = TestingModel.objects.get(pickle_field__exact=value)
+        self.assertEquals(value, model_test.pickle_field)
+        # Test lookup using direct input of a matching value.
+        model_test = TestingModel.objects.get(
+            pickle_field__exact = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5]),
+            compressed_pickle_field__exact = ({1: 1, 2: 4, 3: 6, 4: 8, 5: 10}, &#x27;Hello World&#x27;, (1, 2, 3, 4, 5), [1, 2, 3, 4, 5]),
+        )
+        self.assertEquals(value, model_test.pickle_field)
+        model_test.delete()</pre>

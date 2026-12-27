@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2729</title>
+<pre>&quot;&quot;&quot;
+DrupalPasswordHasher
+
+To use, put this in any app and add to your settings.py, something like this:
+
+PASSWORD_HASHERS = (
+    &#x27;django.contrib.auth.hashers.PBKDF2PasswordHasher&#x27;,
+    &#x27;myproject.myapp.drupal_hasher.DrupalPasswordHasher&#x27;,
+    &#x27;django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher&#x27;,
+    &#x27;django.contrib.auth.hashers.BCryptPasswordHasher&#x27;,
+    &#x27;django.contrib.auth.hashers.SHA1PasswordHasher&#x27;,
+    &#x27;django.contrib.auth.hashers.MD5PasswordHasher&#x27;,
+    &#x27;django.contrib.auth.hashers.CryptPasswordHasher&#x27;,
+)
+
+Two notes: First, in Drupal the number of iterations is a multiple of 2,
+which is represented by the first character after the $, so set the iterations
+class member appropriately.
+
+Secondly, in Drupal the passwords are stored as:
+
+$S$&lt;hash&gt;
+
+while in Django the passwords are stored as
+
+S$&lt;hash&gt;
+
+So you must cut off the first character of each password when migrating.
+&quot;&quot;&quot;
+
+import hashlib
+
+from django.contrib.auth.hashers import BasePasswordHasher
+
+_ITOA64 = &#x27;./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz&#x27;
+
+
+class DrupalPasswordHasher(BasePasswordHasher):
+    algorithm = &quot;S&quot;
+    iter_code = &#x27;C&#x27;
+    salt_length = 8
+
+    def encode(self, password, salt, iter_code=None):
+        &quot;&quot;&quot;The Drupal 7 method of encoding passwords&quot;&quot;&quot;
+        if iter_code == None:
+            iterations = 2 ** _ITOA64.index(self.iter_code)
+        else:
+            iterations = 2 ** _ITOA64.index(iter_code)
+        hash = hashlib.sha512(salt + password).digest()
+
+        for i in range(iterations):
+            hash = hashlib.sha512(hash + password).digest()
+
+        l = len(hash)
+
+        output = &#x27;&#x27;
+        i = 0
+
+        while i &lt; l:
+            value = ord(hash[i])
+            i = i + 1
+
+            output += _ITOA64[value &amp; 0x3f]
+            if i &lt; l:
+                value |= ord(hash[i]) &lt;&lt; 8
+
+            output += _ITOA64[(value &gt;&gt; 6) &amp; 0x3f]
+            if i &gt;= l:
+                break
+            i += 1
+
+            if i &lt; l:
+                value |= ord(hash[i]) &lt;&lt; 16
+
+            output += _ITOA64[(value &gt;&gt; 12) &amp; 0x3f]
+            if i &gt;= l:
+                break
+            i += 1
+
+            output += _ITOA64[(value &gt;&gt; 18) &amp; 0x3f]
+
+        longhashed = &quot;%s$%s%s%s&quot; % (self.algorithm, iter_code,
+                                    salt, output)
+        return longhashed[:54]
+
+    def verify(self, password, encoded):
+        hash = encoded.split(&quot;$&quot;)[1]
+        iter_code = hash[0]
+        salt = hash[1:1 + self.salt_length]
+        return encoded == self.encode(password, salt, iter_code)
+</pre>

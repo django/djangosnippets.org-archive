@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10558</title>
+<pre>&quot;&quot;&quot;
+Library for enable relative pathes in django template tags
+&#x27;extends&#x27; and &#x27;include&#x27;
+
+(C) 2016 by Vitaly Bogomolov mail@vitaly-bogomolov.ru
+Origin: https://github.com/vb64/django.templates.relative.path
+&quot;&quot;&quot;
+
+import posixpath
+
+from django import template
+from django.conf import settings
+from django.template.base import Template as TemplateParent
+from django.template.base import (Lexer, Parser, StringOrigin,
+                                  TemplateEncodingError, TemplateSyntaxError,
+                                  token_kwargs)
+from django.template.loader_tags import ExtendsNode as ExtendsNodeParent
+from django.template.loader_tags import IncludeNode
+from django.template.loaders import app_directories as ad
+from django.template.loaders import filesystem as fs
+from django.utils.encoding import smart_unicode
+
+# django 1.9
+try:
+    from django.template import (
+        TemplateDoesNotExist,
+        Template as Template19parent,
+    )
+    from django.utils.inspect import func_supports_parameter
+    from django.template.base import DebugLexer as DebugLexer19
+    from django.template.utils import get_app_template_dirs
+except:
+    pass
+
+################################################
+# template loaders
+################################################
+
+
+def compile_string(template_string, origin, name):
+    &quot;&quot;&quot;
+    Set template name to Parser instance
+    &quot;&quot;&quot;
+    if settings.TEMPLATE_DEBUG:
+        from django.template.debug import DebugLexer, DebugParser
+        lexer_class, parser_class = DebugLexer, DebugParser
+    else:
+        lexer_class, parser_class = Lexer, Parser
+    lexer = lexer_class(template_string, origin)
+    parser = parser_class(lexer.tokenize())
+    parser.template_name = name
+    return parser.parse()
+
+
+class Template(TemplateParent):
+    &quot;&quot;&quot;
+    Pass template name to Parser
+    &quot;&quot;&quot;
+
+    def __init__(self, template_string, origin=None, name=None, engine=None):
+        try:
+            template_string = smart_unicode(template_string)
+        except UnicodeDecodeError:
+            raise TemplateEncodingError(&quot;Templates can only be constructed &quot;
+                                        &quot;from unicode or UTF-8 strings.&quot;)
+        if settings.TEMPLATE_DEBUG and origin is None:
+            origin = StringOrigin(template_string)
+        self.nodelist = compile_string(template_string, origin, name)
+        self.name = name
+        self.origin = origin
+
+        # !!! ATTENTION !!!
+        # always use default engine for render
+        try:
+            from django.template.engine import Engine
+            self.engine = Engine.get_default()
+        except Exception:
+            self.engine = None
+
+
+class FileSystem(fs.Loader):
+    &quot;&quot;&quot;
+    Use modified Template class
+    &quot;&quot;&quot;
+    is_usable = True
+
+    def load_template(self, template_name, template_dirs=None):
+        &quot;&quot;&quot;
+        Use modified Template class and pass template name
+        &quot;&quot;&quot;
+        source, origin = self.load_template_source(
+            template_name,
+            template_dirs
+        )
+
+        template = Template(
+            source,
+            name=template_name
+        )
+
+        return template, origin
+
+
+class AppDirectories(ad.Loader):
+    &quot;&quot;&quot;
+    Use modified Template class
+    &quot;&quot;&quot;
+    is_usable = True
+
+    def load_template(self, template_name, template_dirs=None):
+        &quot;&quot;&quot;
+        Use modified Template class and pass template name
+        &quot;&quot;&quot;
+        source, origin = self.load_template_source(
+            template_name, template_dirs
+        )
+        template = Template(source, name=template_name)
+        return template, origin
+
+
+class Template19(Template19parent):
+    &quot;&quot;&quot;
+    Pass template name to Parser into Django 1.9
+    &quot;&quot;&quot;
+
+    def compile_nodelist(self):
+        &quot;&quot;&quot;
+        Pass template name to parser instance
+        &quot;&quot;&quot;
+
+        if self.engine.debug:
+            lexer = DebugLexer19(self.source)
+        else:
+            lexer = Lexer(self.source)
+
+        tokens = lexer.tokenize()
+        parser = Parser(
+            tokens,
+            self.engine.template_libraries,
+            self.engine.template_builtins,
+        )
+
+        parser.template_name = self.origin.template_name
+
+        try:
+            return parser.parse()
+        except Exception as e:
+            if self.engine.debug:
+                e.template_debug = self.get_exception_info(e, e.token)
+            raise
+
+
+class FileSystem19(fs.Loader):
+    &quot;&quot;&quot;
+    Use modified Template19 class
+    &quot;&quot;&quot;
+
+    def get_template(self, template_name, template_dirs=None, skip=None):
+        &quot;&quot;&quot;
+        Use modified Template19 class and
+        pass template name to instance
+        &quot;&quot;&quot;
+        tried = []
+
+        args = [template_name]
+        if func_supports_parameter(self.get_template_sources, &#x27;template_dirs&#x27;):
+            args.append(template_dirs)
+
+        for origin in self.get_template_sources(*args):
+            if skip is not None and origin in skip:
+                tried.append((origin, &#x27;Skipped&#x27;))
+                continue
+
+            try:
+                contents = self.get_contents(origin)
+            except TemplateDoesNotExist:
+                tried.append((origin, &#x27;Source does not exist&#x27;))
+                continue
+            else:
+                return Template19(
+                    contents, origin, origin.template_name, self.engine,
+                )
+
+        raise TemplateDoesNotExist(template_name, tried=tried)
+
+
+class AppDirectories19(FileSystem19):
+    &quot;&quot;&quot;
+    Use modified Template19 class
+    &quot;&quot;&quot;
+
+    def get_dirs(self):
+        &quot;&quot;&quot;
+        Same as core function
+        &quot;&quot;&quot;
+        return get_app_template_dirs(&#x27;templates&#x27;)
+
+################################################
+# template tags &#x27;extends&#x27; and &#x27;include&#x27;
+################################################
+
+register = template.Library()
+
+
+class ExtendsNode(ExtendsNodeParent):
+    &quot;&quot;&quot;
+    !!! ATTENTION !!!
+    it disable rule, that &#x27;extends&#x27; must be first tag in template
+    this need for first {% load relative_path %} tag
+    &quot;&quot;&quot;
+    must_be_first = False
+
+
+def construct_relative_path(name, relative_name):
+    &quot;&quot;&quot;
+    Construct new path from saved into parser instance name and given
+    relative path in extends/include handlers with posixpath functions,
+    then handle new path by standard extends/include rules.
+    &quot;&quot;&quot;
+
+    if not relative_name.startswith(&#x27;&quot;./&#x27;):
+        # argument is variable or literal, that not contain relative path
+        return relative_name
+
+    new_name = posixpath.normpath(
+        posixpath.join(
+            posixpath.dirname(name.lstrip(&#x27;/&#x27;)),
+            relative_name.strip(&#x27;&quot;&#x27;)
+        )
+    )
+
+    if new_name.startswith(&#x27;../&#x27;):
+        raise TemplateSyntaxError(
+            &quot;Relative name &#x27;%s&#x27; have more parent folders, then given template name &#x27;%s&#x27;&quot;
+            % (relative_name, name)
+        )
+
+    if name.lstrip(&#x27;/&#x27;) == new_name:
+        raise TemplateSyntaxError(
+            &quot;Circular dependencies: relative path &#x27;%s&#x27; was translated to template name &#x27;%s&#x27;&quot;
+            % (relative_name, name)
+        )
+
+    return &#x27;&quot;%s&quot;&#x27; % new_name
+
+
+@register.tag(&#x27;extends&#x27;)
+def do_extends(parser, token):
+    &quot;&quot;&quot;
+    Same as core function, with construct_relative_path call
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) != 2:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; takes one argument&quot; % bits[0])
+
+    bits[1] = construct_relative_path(parser.template_name, bits[1])
+    parent_name = parser.compile_filter(bits[1])
+    nodelist = parser.parse()
+    if nodelist.get_nodes_by_type(ExtendsNode):
+        raise TemplateSyntaxError(
+            &quot;&#x27;%s&#x27; cannot appear more than once in the same template&quot;
+            % bits[0]
+            )
+    return ExtendsNode(nodelist, parent_name)
+
+
+@register.tag(&#x27;include&#x27;)
+def do_include(parser, token):
+    &quot;&quot;&quot;
+    Same as core function, with construct_relative_path call
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) &lt; 2:
+        raise TemplateSyntaxError(
+            &quot;%r tag takes at least one argument: &quot;
+            &quot;the name of the template to be included.&quot;
+            % bits[0]
+        )
+    options = {}
+    remaining_bits = bits[2:]
+    while remaining_bits:
+        option = remaining_bits.pop(0)
+        if option in options:
+            raise TemplateSyntaxError(&#x27;The %r option was specified more &#x27;
+                                      &#x27;than once.&#x27; % option)
+        if option == &#x27;with&#x27;:
+            value = token_kwargs(remaining_bits, parser, support_legacy=False)
+            if not value:
+                raise TemplateSyntaxError(&#x27;&quot;with&quot; in %r tag needs at least &#x27;
+                                          &#x27;one keyword argument.&#x27; % bits[0])
+        elif option == &#x27;only&#x27;:
+            value = True
+        else:
+            raise TemplateSyntaxError(&#x27;Unknown argument for %r tag: %r.&#x27; %
+                                      (bits[0], option))
+        options[option] = value
+    isolated_context = options.get(&#x27;only&#x27;, False)
+    namemap = options.get(&#x27;with&#x27;, {})
+    bits[1] = construct_relative_path(parser.template_name, bits[1])
+
+    return IncludeNode(parser.compile_filter(bits[1]), extra_context=namemap,
+                       isolated_context=isolated_context)
+</pre>

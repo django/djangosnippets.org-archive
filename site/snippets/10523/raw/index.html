@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10523</title>
+<pre># Auxiliar functions
+def normalize(cadena):
+    return &#x27;&#x27;.join([x for x in normalize(&#x27;NFD&#x27;, cadena) if category(x) != &#x27;Mn&#x27;])
+
+def to_normal_text(cadena):
+    return normalize(cadena.lower().strip().replace(&#x27; &#x27;, &#x27;_&#x27;).replace(&#x27;/&#x27;,  &#x27;_&#x27;))
+
+# Snippet functions
+def add_form_field(form_map, form_list, name, form_type, post, initial=None):
+    if not initial:
+        initial = {}
+    initial.update({&#x27;label&#x27;: name})
+    form_id = to_normal_text(name)
+    form = form_type(post, initial=initial, prefix=form_id)
+    form_map[form_id] = form
+    form_list.append(form)
+
+def form_map_is_valid(form_map):
+    valid = True
+    for form in form_map:
+        if form_map[form]:
+            valid = valid and form_map[form].is_valid()
+    return valid
+
+# Snippet: form.py
+
+class MainVariableForm(forms.Form):
+    #add this form for the csrf in case the form would be a post
+    def __init__(self, *args, **kwargs):
+        super(FormCompuestoPrincipal, self).__init__(*args, **kwargs)
+        self.helper = FormHelper()
+        self.helper.form_tag = False
+
+class FieldForm(forms.Form):
+    def get_filter(self):
+        if self.cleaned_data[&#x27;field&#x27;]:
+            return {&#x27;key&#x27;: self.fields[&#x27;field&#x27;].label, &#x27;value&#x27;: self.cleaned_data[&#x27;field&#x27;]}
+        return None
+
+    def __init__(self, *args, **kwargs):
+        super(FieldForm, self).__init__(*args, **kwargs)
+        self.fields[&#x27;field&#x27;].label = kwargs.get(&#x27;initial&#x27;).get(&#x27;label&#x27;)
+        self.helper = FormHelper()
+        self.helper.form_tag = False
+        self.helper.disable_csrf = True
+
+# Examples: forms.py
+
+class SpecificFieldForm1(FieldForm):
+    field = forms.ChoiceField(choices=[(&#x27;choice_1&#x27;, &#x27;1&#x27;),
+                                       (&#x27;choice_2&#x27;, &#x27;2&#x27;))
+
+    def get_filter(self):
+        if self.cleaned_data[&#x27;field&#x27;]:
+            return {&#x27;key&#x27;: self.fields[&#x27;field&#x27;].label,
+                    &#x27;value&#x27;: dict(self.fields[&#x27;field&#x27;].choices)[self.cleaned_data[&#x27;field&#x27;]]}
+        return None
+
+class SpecificFieldForm2(FieldForm):
+    field = forms.CharField(required=False)
+
+# Example: view.py
+
+def some_view(request):
+    form_list = []
+    form_map = {}
+    add_form_field(form_map, form_list, &#x27;Field 1 Label&#x27;, SpecificFieldForm1, request.GET)
+    add_form_field(form_map, form_list, &#x27;Field 2 Label&#x27;, SpecificFieldForm2, request.GET)
+    add_form_field(form_map, form_list, &#x27;Field 3 Label&#x27;, SpecificFieldForm1, request.GET)
+
+    filters= None
+    if form_map_is_valid(form_map):
+        # do stuff, use form_map[&#x27;field_1_label&#x27;].cleaned_data[&#x27;field&#x27;] for field reference.
+        filters= [form.get_filter() for form in form_list]
+    template = loader.get_template(&#x27;some_template.html&#x27;)
+    context = RequestContext(request, {
+        &#x27;forms&#x27;: form_list,
+        &#x27;filtros&#x27;: filtros,
+    })
+    return HttpResponse(template.render(context))
+
+# Example: some_template.html
+
+&lt;form method=&quot;get&quot;&gt;
+    {% csrf_token %}
+    {% for form in forms %}
+    {% if form %}
+    {% crispy form %}
+    {% endif %}
+    {% endfor %}
+    &lt;div style=&quot;text-align: right&quot;&gt;
+        &lt;input type=&quot;submit&quot; name=&quot;submit&quot; value=&quot;Filter&quot; class=&quot;btn btn-primary&quot; id=&quot;submit-id-submit&quot;&gt;
+    &lt;/div&gt;
+&lt;/form&gt;
+    &lt;ul class=&quot;list-group&quot;&gt;
+        {% for filter in filtros %}
+        {% if filter %}
+        &lt;li&gt;&lt;strong&gt;{{filter.key}}: &lt;/strong&gt;{{filter.value}}&lt;/li&gt;
+        {% endif %}
+        {% endfor %}
+    &lt;/ul&gt;
+    # Show some data</pre>

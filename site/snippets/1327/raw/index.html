@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1327</title>
+<pre>from django import template
+from django.template import Variable, VariableDoesNotExist
+
+register = template.Library()
+
+class IfContainsNode(template.Node):
+	def __init__(self, iterable_name, val, nodelist_true, nodelist_false, negate):
+		self.iterable, self.val = Variable(iterable_name), val
+		self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+		self.negate = negate
+	
+	def __repr__(self):
+		return &quot;&lt;IfContainsNode&gt;&quot;
+		
+	def render(self, context):
+		try:
+			iterable = self.iterable.resolve(context)
+		except VariableDoesNotExist:
+			iterable = []
+		
+		if (self.negate and self.val in iterable) or \
+			(not self.negate and self.val in iterable):
+			return self.nodelist_true.render(context)
+		return self.nodelist_false.render(context)
+
+
+@register.tag
+def ifcontains(parser, token):
+	return do_ifcontains(parser, token, False)
+
+@register.tag
+def ifnotcontains(parser, token):
+	return do_ifcontains(parser, token, True)
+
+def do_ifcontains(parser, token, negate):
+	bits = list(token.split_contents())
+	if len(bits) != 3:
+		raise template.TemplateSyntaxError, &quot;%r takes two arguments&quot; % bits[0]
+	end_tag = &#x27;end&#x27; + bits[0]
+	nodelist_true = parser.parse((&#x27;else&#x27;, end_tag))
+	token = parser.next_token()
+	if token.contents == &#x27;else&#x27;:
+		nodelist_false = parser.parse((end_tag,))
+		parser.delete_first_token()
+	else:
+		nodelist_false = template.NodeList()
+	
+	if not bits[2][0] == bits[2][-1] and bits[2][0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+		raise template.TemplateSyntaxError, \
+			&quot;%r tag&#x27;s third argument should be in quotes&quot; % bits[0]
+
+	return IfContainsNode(bits[1], bits[2][1:-1], nodelist_true, nodelist_false, negate)</pre>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2702</title>
+<pre>import mailbox, imaplib, re, email
+from mailreactor.app import markup, MailArchive
+
+class ImapCheck:
+  def __init__(self):
+      self.IMAP_SERVER=&#x27;IP.IP.IP.IP&#x27;
+      self.IMAP_PORT=993
+      self.M = None
+      self.response = None
+      self.mailboxes = []
+
+  def login(self, username, password):
+      self.M = imaplib.IMAP4_SSL(self.IMAP_SERVER, self.IMAP_PORT)
+      rc, self.response = self.M.login(username, password)
+      return rc
+
+  def logout(self):
+      self.M.logout()
+
+  def content_email(self, num):
+      &quot;&quot;&quot; Email header
+      &quot;&quot;&quot;
+      self.head = []
+      typ, msg_data = self.M.fetch(num, &#x27;(BODY.PEEK[HEADER])&#x27;)
+      for response_part in msg_data:
+          if isinstance(response_part, tuple):
+              self.header_view = response_part[1]
+              msg = email.message_from_string(response_part[1])
+              for header in [ &#x27;subject&#x27;, &#x27;to&#x27;, &#x27;from&#x27;, &#x27;date&#x27;, &#x27;Message-ID&#x27;]:
+                  self.head.append(msg[header])
+
+      &quot;&quot;&quot; Email content
+      &quot;&quot;&quot;
+      self.messagePlainText = &#x27;&#x27;
+      self.messageHTML = &#x27;&#x27;
+      self.messageAttachments = []
+      typ, msg_data = self.M.fetch(num, &#x27;(RFC822)&#x27;)
+      for response_part in msg_data:
+          if isinstance(response_part, tuple):
+              self.body = response_part[1]
+              msg = email.message_from_string(response_part[1])
+              for part in msg.walk():   #http://docs.python.org/library/email.message.html
+                if str(part.get_content_type()) == &#x27;text/plain&#x27;:
+                    self.messagePlainText = self.messagePlainText + str(part.get_payload())
+                if str(part.get_content_type()) == &#x27;text/html&#x27;:
+                    self.messageHTML = self.messageHTML + str(part.get_payload())
+                if part.get_filename():
+                    self.messageAttachments.append((part.get_filename(), part.get_payload(decode=true)))
+
+      &quot;&quot;&quot; Email flag
+      &quot;&quot;&quot;
+      typ, msg_data = self.M.fetch(num, &#x27;(FLAGS)&#x27;)
+      for response_part in msg_data:
+          self.flag = imaplib.ParseFlags(response_part)
+
+      context = {
+        &#x27;header_view&#x27;: self.header_view,
+        &#x27;head&#x27;: self.head,
+        &#x27;body&#x27;: self.body,
+        &#x27;messagePlainText&#x27;: self.messagePlainText,
+        &#x27;messageHTML&#x27;: self.messageHTML,
+        &#x27;messageAttachments&#x27;: self.messageAttachments,
+        &#x27;flag&#x27;: self.flag,
+      }
+      return context
+
+  def get_mails(self, folder=&#x27;INBOX&#x27;):
+      status, count = self.M.select(folder, readonly=1)
+      status, response = self.M.search(&#x27;UTF-8&#x27;, &#x27;Unseen&#x27;)
+      for num in response[0].split():
+            entry = MailArchive()
+            data = self.content_email(num)
+
+            import uuid
+            entry[&#x27;_id&#x27;] = unicode(uuid.uuid4())
+
+            entry[&#x27;header&#x27;] = unicode(data[&#x27;header_view&#x27;])
+            entry[&#x27;head_subject&#x27;] = unicode(data[&#x27;head&#x27;][0])
+            entry[&#x27;head_to&#x27;] = unicode(data[&#x27;head&#x27;][1])
+            entry[&#x27;head_from&#x27;] = unicode(data[&#x27;head&#x27;][2])
+            entry[&#x27;head_date&#x27;] = unicode(data[&#x27;head&#x27;][3])
+            entry[&#x27;message_id&#x27;] = unicode(data[&#x27;head&#x27;][4])
+
+            entry[&#x27;body&#x27;] = markup(unicode(data[&#x27;body&#x27;]), escape=True, small_headings=False)
+            entry[&#x27;body_text&#x27;] = unicode(data[&#x27;messagePlainText&#x27;])
+            entry[&#x27;body_html&#x27;] = unicode(data[&#x27;messageHTML&#x27;])
+
+            entry[&#x27;flag&#x27;] = unicode(data[&#x27;flag&#x27;][0])
+
+            entry.save()
+
+            doc = data[&#x27;messageAttachments&#x27;]
+            for k, v in doc:
+                entry.put_attachment(v, unicode(k))
+
+
+            typ, response = self.M.store(num, &#x27;+FLAGS&#x27;, &#x27;\Seen&#x27;)
+
+      return
+
+def read_mailbox():
+    entry = MailArchive()
+    c = ImapCheck()
+    c.login(&#x27;name@email.com&#x27;, &#x27;passwd&#x27;)
+    email = c.get_mails()
+    c.logout()
+
+    return email
+</pre>

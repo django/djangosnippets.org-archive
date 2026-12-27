@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1961</title>
+<pre>from ipaddr import _IPAddrBase, IPAddress, IPNetwork
+
+from django.forms import ValidationError as FormValidationError
+from django.core.exceptions import ValidationError
+from django.forms import fields, widgets
+from django.db import models
+
+class IPNetworkWidget(widgets.TextInput):
+    def render(self, name, value, attrs=None):
+        if isinstance(value, _IPAddrBase):
+            value = u&#x27;%s&#x27; % value
+        return super(IPNetworkWidget, self).render(name, value, attrs)
+
+class IPNetworkManager(models.Manager):
+    use_for_related_fields = True
+
+    def __init__(self, qs_class=models.query.QuerySet):
+        self.queryset_class = qs_class
+        super(IPNetworkManager, self).__init__()
+
+    def get_query_set(self):
+        return self.queryset_class(self.model)
+
+    def __getattr__(self, attr, *args):
+        try:
+            return getattr(self.__class__, attr, *args)
+        except AttributeError:
+            return getattr(self.get_query_set(), attr, *args)
+
+class IPNetworkQuerySet(models.query.QuerySet):   
+
+    net = None
+
+    def network(self, key, value):
+        if not isinstance(value, _IPAddrBase):
+            value = IPNetwork(value)
+        self.net = (key, value)
+        return self
+
+    def iterator(self):
+        for obj in super(IPNetworkQuerySet, self).iterator():
+            try:
+                net = IPNetwork(getattr(obj, self.net[0]))   
+            except (ValueError, TypeError):
+                pass
+            else:
+                if not self.net[1] in net:
+                   continue
+            yield obj
+            
+    @classmethod
+    def as_manager(cls, ManagerClass=IPNetworkManager):
+        return ManagerClass(cls)
+
+class IPNetworkField(models.Field):
+    __metaclass__ = models.SubfieldBase
+    description = &quot;IP Network Field with CIDR support&quot;
+    empty_strings_allowed = False
+    
+    def db_type(self, connection):
+        return &#x27;varchar(45)&#x27;
+
+    def to_python(self, value):
+        if not value:
+            return None
+
+        if isinstance(value, _IPAddrBase):
+            return value
+
+        try:
+            return IPNetwork(value.encode(&#x27;latin-1&#x27;))
+        except Exception, e:
+            raise ValidationError(e)
+
+    def get_prep_lookup(self, lookup_type, value):
+        if lookup_type == &#x27;exact&#x27;:
+            return self.get_prep_value(value)
+        elif lookup_type == &#x27;in&#x27;:
+            return [self.get_prep_value(v) for v in value]           
+        else:
+            raise TypeError(&#x27;Lookup type %r not supported.&#x27; \
+                % lookup_type)
+
+    def get_prep_value(self, value):
+        if isinstance(value, _IPAddrBase):
+            value = &#x27;%s&#x27; % value
+        return unicode(value)
+      
+    def formfield(self, **kwargs):
+        defaults = {
+            &#x27;form_class&#x27; : fields.CharField,
+            &#x27;widget&#x27;: IPNetworkWidget,
+        }
+        defaults.update(kwargs)
+        return super(IPNetworkField, self).formfield(**defaults)
+ 
+class IPAddressField(models.Field):
+    __metaclass__ = models.SubfieldBase
+    description = &quot;IP Address Field with IPv6 support&quot;
+    
+    def db_type(self, connection):
+        return &#x27;varchar(42)&#x27;
+
+    def to_python(self, value):
+        if not value:
+            return None
+
+        if isinstance(value, _IPAddrBase):
+            return value
+
+        try:
+            return IPAddress(value.encode(&#x27;latin-1&#x27;))
+        except Exception, e:
+            raise ValidationError(e)
+
+    def get_prep_lookup(self, lookup_type, value):
+        if lookup_type == &#x27;exact&#x27;:
+            return self.get_prep_value(value)
+        elif lookup_type == &#x27;in&#x27;:
+            return [self.get_prep_value(v) for v in value]           
+        else:
+            raise TypeError(&#x27;Lookup type %r not supported.&#x27; \
+                % lookup_type)
+
+    def get_prep_value(self, value):
+        if isinstance(value, _IPAddrBase):
+            value = &#x27;%s&#x27; % value
+        return unicode(value)
+      
+    def formfield(self, **kwargs):
+        defaults = {
+            &#x27;form_class&#x27; : fields.CharField,
+            &#x27;widget&#x27;: IPNetworkWidget,
+        }
+        defaults.update(kwargs)
+        return super(IPAddressField, self).formfield(**defaults)
+ 
+</pre>

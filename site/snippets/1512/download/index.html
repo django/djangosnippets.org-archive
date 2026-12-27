@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1512</title>
+<pre>from django import forms
+from django.forms.widgets import HiddenInput
+import re
+
+EMPTY_VALUES = (None, &#x27;&#x27;)
+
+VAT_CHOICES = (
+(&#x27;&#x27;,&#x27;----------&#x27;),
+(&#x27;AT&#x27;,&#x27;AT-Austria&#x27;),
+(&#x27;BE&#x27;,&#x27;BE-Belgium&#x27;),
+(&#x27;BG&#x27;,&#x27;BG-Bulgaria&#x27;),
+(&#x27;CY&#x27;,&#x27;CY-Cyprus&#x27;),
+(&#x27;CZ&#x27;,&#x27;CZ-Czech Republic&#x27;),
+(&#x27;DE&#x27;,&#x27;DE-Germany&#x27;),
+(&#x27;DK&#x27;,&#x27;DK-Denmark&#x27;),
+(&#x27;EE&#x27;,&#x27;EE-Estonia&#x27;),
+(&#x27;EL&#x27;,&#x27;EL-Greece&#x27;),
+(&#x27;ES&#x27;,&#x27;ES-Spain&#x27;),
+(&#x27;FI&#x27;,&#x27;FI-Finland&#x27;),
+(&#x27;FR&#x27;,&#x27;FR-France &#x27;),
+(&#x27;GB&#x27;,&#x27;GB-United Kingdom&#x27;),
+(&#x27;HU&#x27;,&#x27;HU-Hungary&#x27;),
+(&#x27;IE&#x27;,&#x27;IE-Ireland&#x27;),
+(&#x27;IT&#x27;,&#x27;IT-Italy&#x27;),
+(&#x27;LT&#x27;,&#x27;LT-Lithuania&#x27;),
+(&#x27;LU&#x27;,&#x27;LU-Luxembourg&#x27;),
+(&#x27;LV&#x27;,&#x27;LV-Latvia&#x27;),
+(&#x27;MT&#x27;,&#x27;MT-Malta&#x27;),
+(&#x27;NL&#x27;,&#x27;NL-The Netherlands&#x27;),
+(&#x27;PL&#x27;,&#x27;PL-Poland&#x27;),
+(&#x27;PT&#x27;,&#x27;PT-Portugal&#x27;),
+(&#x27;RO&#x27;,&#x27;RO-Romania&#x27;),
+(&#x27;SE&#x27;,&#x27;SE-Sweden&#x27;),
+(&#x27;SI&#x27;,&#x27;SI-Slovenia&#x27;),
+(&#x27;SK&#x27;,&#x27;SK-Slovakia&#x27;),
+)
+
+class VatWidget(forms.MultiWidget):
+    &quot;&quot;&quot;docstring for VatWidget&quot;&quot;&quot;
+    def __init__(self,choices=VAT_CHOICES, attrs=None):
+        widgets = (
+            forms.Select(choices=choices),
+            forms.TextInput()
+            )
+        super(VatWidget, self).__init__(widgets, attrs)
+
+    def value_from_datadict(self, data, files, name):
+      	value = [widget.value_from_datadict(data, files, name + &#x27;_%s&#x27; % i) for i, widget in enumerate(self.widgets)]   
+    	try:
+    		country, code = value
+    		#the spaces and the dots are removed
+    		code=code.replace(&quot;.&quot;,&quot;&quot;).replace(&quot; &quot;,&quot;&quot;)
+    	except:
+        	return data.get(name, None)
+        if code not in EMPTY_VALUES:
+	    	if country in EMPTY_VALUES:
+	    		try:
+	    			# ex. code=&quot;FR09443710785&quot;, country=&quot;&quot;.
+	    			empty, country, code = re.split(&#x27;([a-zA-Z]+)&#x27;,code )
+	    		except:
+	    			return [&#x27;&#x27;, code] 
+	    	else:
+	    		#ex. code =&quot;FR09443710785&quot;, country=&quot;FR&quot;.
+	    		re_code = re.compile(r&#x27;^%s(\d+)$&#x27; % country)
+	    		if re_code.match(code):
+	    			code = code.replace(country,&quot;&quot;,1)
+		try: country = country.upper()
+		except:pass
+		return [country, code]
+
+    def format_output(self, rendered_widgets):
+        return &quot;%s&amp;nbsp;%s&quot; % (rendered_widgets[0], rendered_widgets[1])
+       
+    def decompress(self, value):
+        if value:
+        	try:country, code = value
+        	except:
+        		country = None
+        		code = value        	
+        	if country in EMPTY_VALUES:
+		    	try:empty, country, code = re.split(&#x27;([a-zA-Z]+)&#x27;, code)
+		    	except:pass
+	    	return [country, code]
+        return [None, None]
+
+class VatHiddenWidget(VatWidget):
+    &quot;&quot;&quot;
+    A Widget that splits vat input into two &lt;input type=&quot;hidden&quot;&gt; inputs.
+    &quot;&quot;&quot;
+    def __init__(self, attrs=None):
+        widgets = (HiddenInput(attrs=attrs), HiddenInput(attrs=attrs))
+        super(VatWidget, self).__init__(widgets, attrs)
+
+class VatField(forms.MultiValueField):
+    &quot;&quot;&quot;docstring for VatField&quot;&quot;&quot;
+    hidden_widget = VatHiddenWidget
+    def __init__(self, choices=VAT_CHOICES, *args, **kwargs):
+        # Set &#x27;required&#x27; to False on the individual fields, because the
+        # required validation will be handled by MultiValueField, not by those
+        # individual fields.
+        fields = (
+            forms.ChoiceField(required=True, choices=choices),
+            forms.CharField(required=True),
+        )
+        for f in fields:
+            f.required = False
+        widget = VatWidget(choices=choices)
+        super(VatField, self).__init__(widget=widget, fields=fields, *args, **kwargs)
+    def compress(self, data_list):
+    	if data_list:
+    	 	return &quot;&quot;.join(data_list)
+    	return None
+
+</pre>

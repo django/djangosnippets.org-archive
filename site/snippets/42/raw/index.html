@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 42</title>
+<pre>from docutils.core import publish_parts
+from docutils import nodes
+from docutils.parsers.rst import directives
+import re
+import threading
+
+g_data = threading.local()
+g_data.g_style = {}
+
+class highlight_block(nodes.General, nodes.Text):pass
+
+from docutils.writers.html4css1 import Writer, HTMLTranslator
+
+class SimpleWrite(Writer):
+    def __init__(self):
+        Writer.__init__(self)
+        self.translator_class = SimpleHTMLTranslator
+        
+class SimpleHTMLTranslator(HTMLTranslator):
+    def visit_highlight_block(self, node):
+        self.body.append(node.astext())
+    
+    def depart_highlight_block(self, node):
+        pass
+
+def r_space(m):
+    return len(m.group()) * &#x27;&amp;nbsp;&#x27;
+
+re_space = re.compile(r&#x27;^[ ]+&#x27;, re.MULTILINE)
+def code(name, arguments, options, content, lineno,
+          content_offset, block_text, state, state_machine):
+    global g_data
+    
+    if len(arguments) &gt; 0:
+        lang = arguments[0]
+    else:
+        lang = &#x27;&#x27;
+    style, text = highlight(&#x27;\n&#x27;.join(content), lang)
+    text = re_space.sub(r_space, text)
+    g_data.g_style[lang] = style
+    return [highlight_block(text)]
+
+code.content = 1
+code.arguments = (0, 1, 1)
+directives.register_directive(&#x27;code&#x27;, code)
+
+def to_html(text, level=2):
+    global g_data
+    g_data.g_style = {}
+    source = text
+    parts = publish_parts(source, writer=SimpleWrite(), settings_overrides={&#x27;initial_header_level&#x27;:level})
+    if g_data.g_style:
+        style = &#x27;&lt;style&gt;&#x27; + &#x27;\n&#x27;.join(g_data.g_style.values()) + &#x27;&lt;/style&gt;&#x27;
+    else:
+        style = &#x27;&#x27;
+    return  style + &#x27;\n&#x27; + parts[&#x27;body&#x27;]
+
+def parts(file):
+    fo = open(file, &#x27;r&#x27;)
+    source = fo.read()
+    fo.close()
+    parts = publish_parts(source, source_path=file, writer_name=&#x27;html&#x27;)
+    for k, v in parts.items():
+        parts[k] = (v)
+    return parts
+
+def highlight(code, lang):
+    from pygments import highlight
+    from pygments.lexers import get_lexer_by_name, guess_lexer, PythonLexer
+    from pygments.formatters import HtmlFormatter
+    try:
+        lexer = get_lexer_by_name(lang)
+    except:
+        try:
+            lexer = guess_lexer(code)
+            lang = lexer.aliases[0]
+        except:
+            lexer = PythonLexer()
+            lang = &#x27;python&#x27;
+    lang = lang.replace(&#x27;+&#x27;, &#x27;_&#x27;)
+    return HtmlFormatter().get_style_defs(&#x27;.highlight_&#x27;+lang), highlight(code, lexer, HtmlFormatter(cssclass=&#x27;highlight_&#x27;+lang))</pre>

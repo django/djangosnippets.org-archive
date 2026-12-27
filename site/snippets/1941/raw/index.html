@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1941</title>
+<pre>`# coding: utf-8
+# vim: ai ts=4 sts=4 et sw=4
+#from django.utils.translation import ugettext_lazy as _
+from django.contrib import admin
+from django.conf.urls.defaults import *
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import  get_object_or_404
+from django.conf import settings
+from django.utils.encoding import force_unicode
+from django.utils import simplejson
+from django import template
+from copy import deepcopy
+
+class MpttAdmin(admin.ModelAdmin):
+    &quot;&quot;&quot; Base class for mptt model admins, usage:
+        class ExampleAdmin(MpttAdmin):
+            tree_title_field = &#x27;name&#x27;
+            tree_display = (&#x27;name&#x27;,&#x27;slug&#x27;,&#x27;created|date&#x27;) # you can use filters here
+            prepopulated_fields = {&quot;slug&quot;: (&quot;name&quot;,)}
+            class Meta:
+                model = Example
+    &quot;&quot;&quot;
+    def __init__(self,*args,**kargs):
+        super(MpttAdmin,self).__init__(*args,**kargs)
+        if not hasattr(self,&#x27;tree_display&#x27;):
+            self.tree_display = ()
+        if self.tree_display and not hasattr(self,&#x27;tree_title_field&#x27;):
+            self.tree_title_field = self.tree_display[0]
+        if not hasattr(self,&#x27;tree_title_field&#x27;):
+            title_field = &#x27;&#x27;#self.tree_display[0]
+        else:
+            title_field = &#x27;.&#x27;+self.tree_title_field
+        extra_fields = &#x27;&amp;nbsp;&#x27;.join(&#x27;&lt;span title=&quot;%s&quot;&gt;{{ node.%s }}&lt;/span&gt;&#x27; % (field,field) for field in self.tree_display if not hasattr(self,&#x27;tree_title_field&#x27;) or field!=self.tree_title_field)
+        model = &#x27;%s.%s&#x27; % (self.Meta.model._meta.app_label, self.Meta.model._meta.object_name)
+        self._tree_tpl = template.Template(&quot;&quot;&quot;{% load mptt_tags %}{% full_tree_for_model &quot;&quot;&quot;+model+&quot;&quot;&quot; as nodes %}{% for node,structure in nodes|tree_info %}{% if structure.new_level %}{% if node.is_child_node %}&lt;ul&gt;{% endif %}&lt;li id=&quot;n{{node.pk}}&quot;&gt;{% else %}&lt;/li&gt;&lt;li id=&quot;n{{node.pk}}&quot;&gt;{% endif %}&lt;ins&gt; &lt;/ins&gt;&lt;a href=&quot;{{node.pk}}/&quot;&gt;{{ node&quot;&quot;&quot;+title_field+&quot;&quot;&quot; }}&lt;/a&gt;&quot;&quot;&quot;+extra_fields+&quot;&quot;&quot;{% for level in structure.closed_levels %}&lt;/li&gt;{% if node.is_child_node %}&lt;/ul&gt;{% endif %}{% endfor %}{% endfor %}&quot;&quot;&quot;)
+        self._changelist_tpl = template.Template(&quot;&quot;&quot;{% extends &quot;admin/change_list.html&quot; %}
+        {% load mptt_tags %}        
+        {% block extrahead %}
+        &lt;script&gt;var permissions={{permissions|safe}};&lt;/script&gt;
+        &lt;script src=&quot;{{ MEDIA_URL }}js/jstree_admin.js&quot;&gt;&lt;/script&gt;
+        {% endblock %}
+        {% block search %}{% endblock %}{% block date_hierarchy %}{% endblock %}
+        {% block result_list %}{% endblock %}{% block pagination %}{% endblock %}
+        {% block filters %}&lt;div id=&quot;tree&quot;&gt;&lt;ul&gt;{{tree}}&lt;/ul&gt;&lt;/div&gt;{% endblock %}&quot;&quot;&quot;)
+
+        #self.move_node = permission_required(&#x27;%s.change_%s&#x27; % (self.model._meta.app_label,self.model._meta.object_name))(self.move_node)
+        #self.rename = permission_required(&#x27;%s.change_%s&#x27; % (self.model._meta.app_label,self.model._meta.object_name))(self.rename)
+        #self.remove = permission_required(&#x27;%s.delete_%s&#x27; % (self.model._meta.app_label,self.model._meta.object_name))(self.remove)
+
+    def changelist_view(self, request, extra_context=None):
+        model = &#x27;%s.%s&#x27; % (self.Meta.model._meta.app_label, self.Meta.model._meta.object_name)
+        opts = self.model._meta
+        app_label = opts.app_label
+
+        media = deepcopy(self.media)
+        media.add_js([&#x27;js/lib/jquery-1.3.2.min.js&#x27;,
+            &#x27;js/lib/jquery.tree.min.js&#x27;,
+            &#x27;js/lib/plugins/jquery.tree.contextmenu.js&#x27;])
+
+        module_name = force_unicode(opts.verbose_name_plural)
+
+        permissions = simplejson.dumps({
+            &#x27;renameable&#x27; : self.has_change_permission(request, None) and hasattr(self,&#x27;tree_title_field&#x27;),
+		    &#x27;deletable&#x27;	: self.has_delete_permission(request, None),
+		    &#x27;creatable&#x27;	: self.has_add_permission(request),
+		    &#x27;draggable&#x27;	: self.has_change_permission(request, None),
+        })
+
+        context = {
+            &#x27;module_name&#x27;: module_name,
+            &#x27;title&#x27;: module_name,
+            &#x27;is_popup&#x27;: False,
+            &#x27;cl&#x27;: {&#x27;opts&#x27;:{&#x27;verbose_name_plural&#x27;: module_name}},
+            &#x27;media&#x27;: media,
+            &#x27;has_add_permission&#x27;: self.has_add_permission(request),
+            &#x27;root_path&#x27;: self.admin_site.root_path,
+            &#x27;app_label&#x27;: app_label,
+            &#x27;tree&#x27;:self._tree_tpl.render(template.Context()),
+            &#x27;permissions&#x27;: permissions,
+            &#x27;MEDIA_URL&#x27;: settings.MEDIA_URL,
+        }
+        context.update(extra_context or {})
+        context_instance = template.RequestContext(request, current_app=self.admin_site.name)
+        context_instance.update(context)
+        return HttpResponse(self._changelist_tpl.render(context_instance))
+
+    def get_urls(self):
+        urls = super(MpttAdmin, self).get_urls()
+
+        my_urls = patterns(&#x27;&#x27;,
+            (r&#x27;^tree/$&#x27;, self.get_tree),
+            (r&#x27;^move_node/$&#x27;, self.move_node),
+            (r&#x27;^rename/$&#x27;, self.rename),
+            (r&#x27;^remove/$&#x27;, self.remove),
+        )
+        return my_urls + urls
+
+    def get_tree(self,request):
+        return HttpResponse(self._tree_tpl.render(template.Context()))
+
+    def move_node(self,request):
+        if not self.has_change_permission(request, None):
+            raise PermissionDenied
+        node = get_object_or_404(self.Meta.model,pk=request.POST.get(&#x27;node&#x27;))
+        target = get_object_or_404(self.Meta.model,pk=request.POST.get(&#x27;target&#x27;))
+        position = request.POST.get(&#x27;position&#x27;)
+        if position not in (&#x27;left&#x27;,&#x27;right&#x27;,&#x27;last-child&#x27;,&#x27;first-child&#x27;):
+            return HttpResponseBadRequest(&#x27;bad position&#x27;)
+        self.Meta.model.tree.move_node(node,target,position)
+        return self.get_tree(request)
+
+    def rename(self,request):
+        if not self.has_change_permission(request, None):
+            raise PermissionDenied
+        node = get_object_or_404(self.Meta.model,pk=request.POST.get(&#x27;node&#x27;))
+        setattr(node,self.tree_title_field, request.POST.get(&#x27;name&#x27;))
+        print self.tree_title_field, request.POST.get(&#x27;name&#x27;)
+        node.save()
+        return self.get_tree(request)
+
+    def remove(self,request):
+        if not self.has_delete_permission(request, None):
+            raise PermissionDenied
+        node = get_object_or_404(self.Meta.model,pk=request.POST.get(&#x27;node&#x27;))
+        node.delete()
+        return self.get_tree(request)`
+
+jstree_admin.js:
+
+`$(document).ready(function() {
+    if (!$(&#x27;#tree&#x27;).length)
+        return false;
+
+    $(function() {
+        window.jtree = $(&quot;#tree&quot;).tree({
+            plugins: {
+                contextmenu: {
+                    items: {
+                        remove: true,
+                        create: {
+                            label: &quot;Create&quot;,
+                            icon: &quot;create&quot;,
+                            visible: function(node, treeobj) {
+                                if (node.length != 1)
+                                    return 0;
+                                return treeobj.check(&quot;creatable&quot;, node);
+                            },
+                            action: function(node, treeobj) {
+                                location.href = &#x27;add/?parent=&#x27; + node.attr(&#x27;id&#x27;).replace(&#x27;n&#x27;,&#x27;&#x27;);
+                                },
+                            separator_after: true
+                        },
+                        rename: {
+                            label: &quot;Rename&quot;,
+                            icon: &quot;rename&quot;,
+                            visible: function(node, treeobj) {
+                                if (node.length != 1)
+                                    return false;
+                                return treeobj.check(&quot;renameable&quot;, node);
+                            },
+                            action: function(node, treeobj) {
+                                treeobj.rename(node);
+                            }
+                        },
+                        edit: {
+                            label: &quot;Change&quot;,
+                            icon: &quot;rename&quot;,
+                            visible: function(node, treeobj) {
+                                if (node.length != 1)
+                                    return false;
+                                return true;
+                            },
+                            action: function(node, treeobj) {
+                                location.href = $(node).attr(&#x27;id&#x27;).replace(&#x27;n&#x27;,&#x27;&#x27;) + &#x27;/&#x27;;
+                            }
+                        },
+                        remove: {
+                            label: &quot;Remove&quot;,
+                            icon: &quot;remove&quot;,
+                            visible: function(node, treeobj) {
+                                if (node.length != 1)
+                                    return false;
+                                return treeobj.check(&quot;deletable&quot;, node);
+                            },
+                            action: function(node, treeobj) {
+
+                                treeobj.remove(node);
+                                
+                            }
+                        }
+
+                    }
+                }
+
+            },
+
+            callback: {
+                beforemove: function(node, ref_node, TYPE, treeobj) {
+                    if(treeobj._moving){
+                        treeobj._moving=false;
+                        return true;
+                    }else treeobj._moving=true;
+                    var position={&#x27;inside&#x27;:&#x27;last-child&#x27;,&#x27;before&#x27;:&#x27;left&#x27;,&#x27;after&#x27;:&#x27;right&#x27;}[TYPE];
+                    treeobj.settings.data.opts.url = &#x27;move_node/&#x27;;
+                    treeobj.settings.data.opts.method=&#x27;POST&#x27;;
+                    treeobj._params={node:node.id.replace(&#x27;n&#x27;,&#x27;&#x27;),target:ref_node.id.replace(&#x27;n&#x27;,&#x27;&#x27;),position:position};
+                    treeobj.refresh();
+                    return false;
+                },
+                ondblclk: function(node, treeobj) {
+                    location.href = $(node).attr(&#x27;id&#x27;).replace(&#x27;n&#x27;,&#x27;&#x27;);
+                },
+                onload: function(treeobj) {
+                    treeobj.open_all();
+                },
+                onrename: function(node, treeobj, RB) {
+                    //treeobj.settings.data._node=node;
+                    var new_name=$(node).children(&#x27;a:first&#x27;).text();//.replace(/^\s\s*/, &#x27;&#x27;);
+                    treeobj._params={node:node.id.replace(&#x27;n&#x27;,&#x27;&#x27;),name:new_name};
+                    treeobj.settings.data.opts.url = &#x27;rename/&#x27;;
+                    treeobj.settings.data.opts.method = &#x27;POST&#x27;;
+                    treeobj.refresh();
+                    return false;
+                },
+                beforedelete: function(node, treeobj) {
+                    treeobj._params={node:node.id.replace(&#x27;n&#x27;,&#x27;&#x27;)};
+                    treeobj.settings.data.opts.url = &#x27;remove/&#x27;;
+                    treeobj.settings.data.opts.method = &#x27;POST&#x27;;
+                    treeobj.refresh();
+                    return false;
+                },
+                onsearch : function (n,t) {
+		    t.container.find(&#x27;.search&#x27;).removeClass(&#x27;search&#x27;);
+		    n.addClass(&#x27;search&#x27;);
+		},
+                ondata: function(data, treeobj) {
+                    if(typeof(treeobj._params)!=&#x27;undefined&#x27;){
+                    treeobj._params={};
+                    treeobj.settings.data.opts.url=&#x27;tree/&#x27;;
+                    treeobj.settings.data.opts.method=&#x27;POST&#x27;;}
+                    return data;
+                },
+                beforedata: function(node, treeobj) {
+                    return typeof(treeobj._params)!=&#x27;undefined&#x27; &amp;&amp; treeobj._params || {};
+                },
+                onchange : function (node) {
+                    document.location.href = $(node).children(&quot;a:eq(0)&quot;).attr(&quot;href&quot;);
+                }
+
+            },
+            data: {
+                type: &quot;html&quot;,async: false
+            },
+            &quot;types&quot;: {
+                &quot;default&quot;: permissions
+            }
+        });
+    });
+    $(&#x27;#changelist&#x27;).removeClass(&#x27;module&#x27;);
+
+});`
+
+</pre>

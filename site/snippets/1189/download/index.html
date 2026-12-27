@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1189</title>
+<pre>from django import forms
+from django.utils.translation import ugettext_lazy as _
+
+class UploadedFileInMemoryError(Exception):
+	pass
+	
+class DocField(forms.FileField):
+	&quot;&quot;&quot;
+	This is form field for PDF or Microsoft Word Document (both .doc and .docx)
+	It will validate the file uploaded as a valid PDF and MS Word Document.
+	~~~~~~~~~
+	Usage:
+	import DocField
+	doc = models.DocField()	
+	~~~~~~~~~
+	It extends a forms.FileField, so you can put all the arguments relevant to FileField.
+	
+	IMPORTANT NOTE: The method of validation is actually run thru *nix OS shell command &#x27;file&#x27;, 
+				    therefore, 1. only *nix system can use this class. 
+				               2. The file uploaded must be saved on disk, meaning you need to set your upload handler to use TempoaryFileUploadHandler Only.
+ 	
+    # (i.e. put this in your settings.py) 
+	FILE_UPLOAD_HANDLERS = (
+ 		&quot;django.core.files.uploadhandler.TemporaryFileUploadHandler&quot;,
+ 	)
+	
+	&quot;&quot;&quot;
+	default_error_messages = {
+		&#x27;invalid&#x27;: _(u&quot;No file was submitted. Check the encoding type on the form.&quot;),
+		&#x27;missing&#x27;: _(u&quot;No file was submitted.&quot;),
+		&#x27;empty&#x27;: _(u&quot;The submitted file is empty.&quot;),
+		&#x27;not_doc&#x27;: _(u&quot;Upload a valid document. The file you uploaded was not a acceptable document or a corrupted document.&quot;),
+	}
+
+	def clean(self, data, initial=None):
+		super(DocField, self).clean(initial or data)
+
+		#before save check if the writing sample is valid
+		import os, re
+		from django.forms.util import ValidationError
+
+		match = r&#x27;PDF document|Microsoft Office Document|Zip archive data&#x27;
+
+		if hasattr(data, &#x27;temporary_file_path&#x27;):
+			file = data.temporary_file_path()
+		else:
+			# throw an error because uploaded file in memory 
+			raise UploadedFileInMemoryError(&#x27;The file uploaded is stored in memory instead of disk and the validation cannot be performed.&#x27;)
+						
+		out = os.popen(&#x27;file %s&#x27; % file)
+		ck = re.search(match, out.read())
+		if ck == None:
+			raise ValidationError(self.error_messages[&#x27;not_doc&#x27;])
+		#  check further for docx file as it&#x27;s zip file
+		if ck.group(0)[0] == &#x27;Z&#x27;:
+			import zipfile
+			docx = &#x27;word/document.xml&#x27;
+			if not zipfile.is_zipfile(file):
+				raise ValidationError(self.error_messages[&#x27;not_doc&#x27;])
+
+			zf = zipfile.ZipFile(file)
+			if not docx in zf.namelist():
+				raise ValidationError(self.error_messages[&#x27;not_doc&#x27;])
+		return data
+</pre>

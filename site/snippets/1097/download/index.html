@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1097</title>
+<pre># fields.py
+
+
+# -*- coding: utf-8 -*-
+from django import forms
+from django.utils.safestring import mark_safe
+from django.utils.encoding import force_unicode 
+from django.core.urlresolvers import reverse
+from django.forms.util import ErrorList, ValidationError
+CLIENT_CODE = &quot;&quot;&quot;
+&lt;input type=&quot;text&quot; name=&quot;%s_text&quot; id=&quot;%s_text&quot;/&gt;
+&lt;input type=&quot;hidden&quot; name=&quot;%s&quot; id=&quot;%s&quot; value=&quot;&quot; /&gt;
+&lt;script type=&quot;text/javascript&quot;&gt;
+     $(function(){
+	function formatItem(row) {
+		return row[1] ;
+	}
+	function formatResult(row) {
+                return row[1];
+	}
+	$(&quot;#%s_text&quot;).autocomplete(&#x27;%s&#x27;, {
+                mustMatch: true,
+		formatItem: formatItem,
+		formatResult: formatResult
+	});
+	$(&quot;#%s_text&quot;).result(function(event, data, formatted) {
+              $(&quot;#%s&quot;).val(data[0]);                         
+
+	});
+
+     });
+&lt;/script&gt;
+&quot;&quot;&quot;
+
+class ModelAutoCompleteWidget(forms.widgets.TextInput):
+    &quot;&quot;&quot; widget autocomplete for text fields
+    &quot;&quot;&quot;
+    html_id = &#x27;&#x27;
+    def __init__(self, 
+                 lookup_url=None, 
+                 *args, **kw):
+        super(forms.widgets.TextInput, self).__init__(*args, **kw)
+        # url for Datasource
+        self.lookup_url = lookup_url
+       
+
+    def render(self, name, value, attrs=None):
+        if value == None:
+            value = &#x27;&#x27;
+        html_id = attrs.get(&#x27;id&#x27;, name)
+        self.html_id = html_id
+
+        lookup_url = self.lookup_url
+        detail_url = reverse(&#x27;ajax_platos_detail&#x27;)
+        return mark_safe(CLIENT_CODE % (name, html_id, name, html_id, html_id,
+                                       lookup_url, html_id, html_id, detail_url))
+
+
+    def value_from_datadict(self, data, files, name):
+        &quot;&quot;&quot;
+        Given a dictionary of data and this widget&#x27;s name, returns the value
+        of this widget. Returns None if it&#x27;s not provided.
+        &quot;&quot;&quot;
+
+        return data.get(name, None)
+
+
+
+        
+class ModelAutoCompleteField(forms.fields.CharField):
+    &quot;&quot;&quot;
+    Autocomplete form field for Model Model
+    &quot;&quot;&quot;
+    model = None
+    url = None
+
+
+    def __init__(self, model,  lookup_url, *args, **kwargs):
+        self.model, self.url = model, lookup_url
+        super(ModelAutoCompleteField, self).__init__(
+            widget = ModelAutoCompleteWidget(lookup_url=self.url),
+            max_length=255,
+            *args, **kwargs)
+
+    def clean(self, value):
+
+        try: 
+            obj = self.model.objects.get(pk=value)
+        except self.model.DoesNotExist:
+            raise ValidationError(u&#x27;Invalid item selected&#x27;)            
+        return obj     
+
+
+
+
+
+# urls.py
+from django.conf.urls.defaults import *
+
+urlpatterns = patterns(&#x27;mymodel.views&#x27;,
+    # ajax
+   url(r&#x27;^ajax/list/$&#x27;, &#x27;ajax_mymodel_list&#x27;,
+        name=&#x27;ajax_mymodel_list&#x27;),                           
+
+)
+
+
+# views.py
+from django.http import HttpResponse
+from django.template import RequestContext
+from mymodel.models import MyModel
+
+def ajax_mymodel_list(request):
+    &quot;&quot;&quot; returns data displayed at autocomplete list - 
+    this function is accessed by AJAX calls
+    &quot;&quot;&quot;
+    limit = 10
+    query = request.GET.get(&#x27;q&#x27;, None)
+    # it is up to you how query looks
+    if query:
+        qargs = [django.db.models.Q(name__istartswith=query)]
+        
+    instances = MyModel.objects.filter(django.db.models.Q(*qargs))[:limit]
+
+    results = &quot;&quot;
+    for item in instances:
+        results += &quot;%s|%s \n&quot; %(item.pk,item.name)
+
+    return HttpResponse(results)
+
+
+# forms.py
+from django import forms
+from django.core.urlresolvers import reverse
+from mymodel.models import MyModel
+from utils.fields import ModelAutoCompleteField
+
+class TestForm(forms.Form):
+    theField = ModelAutoCompleteField(lookup_url = reverse(&#x27;ajax_mymodel_list&#x27;),
+                                   model = MyModel, required=True)
+
+
+</pre>

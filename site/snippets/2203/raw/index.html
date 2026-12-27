@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2203</title>
+<pre>#!/usr/bin/env python
+# encoding: utf-8
+&quot;&quot;&quot;
+backupmodelstofixtures.py
+
+TARBALL DATABASE FIXTURE DUMPER.
+
+Created by FI$H 2000 on 2010-04-18.
+Copyright (c) 2010 OST, LLC.
+MIT License. It works, bitches.
+
+Usage: fill in the blanks, run it, and collect your tarballed fixtures.
+
+Tested by me on Debian and Mac OS -- it works in Textmate or from
+the prompt. It will tell you what it is doing. On the Mac, it will
+use /usr/bin/open -R to courteously reveal the finished tarball
+in the Finder once it is done. 
+
+An enterprising Django fan could easily kill five minutes making it
+into a management command.
+&quot;&quot;&quot;
+
+from __future__ import with_statement
+
+import sys
+from django.core.management import setup_environ
+import settings
+setup_environ(settings)
+
+import os, tarfile, shutil
+from datetime import datetime
+from tempfile import mkdtemp, gettempdir
+from django.core.management.commands.dumpdata import Command as Dumper
+from django.core.management.base import CommandError
+
+# some typical off-the-shelf models:
+from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
+from tagging.models import Tag, TaggedItem
+
+# fill your models in here.
+from your_project.some_app import AModel, AnotherModel
+from your_project.some_other_app import AndStillYetAnotherModel
+
+# format the models as a dict, 
+# to match up with the management
+# command &#x27;app.model&#x27; syntax
+appstogo = dict(
+	auth=(User,),
+	sessions=(Session,),
+	admin=(ContentType,LogEntry),
+	some_app=(AModel,AnotherModel),
+	some_other_app=(AndStillYetAnotherModel,)
+	# etc.
+)
+
+# it comes out like: 20100923-052013.tgz --
+# they will chronologically sort themselves in a file listing.
+timestamp = datetime.strftime(
+	datetime.now(),
+	&quot;%Y%m%d-%H%M%S&quot;,
+)
+
+# change this to what you prefer and/or what your OS demands
+#finaldestination = &quot;/home/you&quot;
+finaldestination = &quot;/Users/you/Desktop&quot;
+
+fixdir = mkdtemp(prefix=&#x27;&#x27;, suffix=timestamp)
+fixtarfilename = &quot;%s.tar.gz&quot; % timestamp
+fixtarname = os.path.join(gettempdir(), fixtarfilename)
+fixtar = tarfile.open(fixtarname, &quot;w:gz&quot;)
+os.chdir(fixdir)
+
+print &quot;&gt; Dumping model fixtures to temporary directory %s&quot; % fixdir
+
+print &quot;&quot;
+for app, modls in appstogo.items():
+	for modl in modls:
+		try:
+			fix = Dumper.handle(Dumper(), &quot;%s.%s&quot; % (app, modl.__name__.lower()), format=&#x27;json&#x27;, indent=4)
+		except CommandError, message:
+			print &quot;# dumpdata raised a CommandError: %s&quot; % message
+		else:
+			fixname = &quot;%s_%s.json&quot; % (app, modl.__name__.lower())
+			print &quot;+ Dumping all instances of %s to %s...&quot; % (modl.__name__, fixname)
+			with open(os.path.join(fixdir, fixname), &quot;w+&quot;) as fixh:
+				fixh.write(fix)
+
+print &quot;&quot;
+print &quot;&gt; Creating fixture archive in %s...&quot; % fixtarname
+for fixxx in os.listdir(fixdir):
+	fixtar.add(fixxx, recursive=False)
+fixtar.close()
+
+print &quot;&quot;
+print &quot;&gt; Cleaning up...&quot;
+for dirty in os.listdir(fixdir):
+	os.remove(dirty)
+os.rmdir(fixdir)
+
+
+print &quot;&gt; Moving fixture archive to %s...&quot; % finaldestination
+shutil.move(fixtarname, finaldestination)
+
+if os.path.exists(&#x27;/usr/bin/open&#x27;):
+	print &quot;&gt; Revealing...&quot;
+	os.system(&#x27;/usr/bin/open -R %s&#x27; % os.path.join(finaldestination, fixtarfilename))
+
+
+print &quot;&gt; Done.&quot;
+
+
+sys.exit(0)</pre>

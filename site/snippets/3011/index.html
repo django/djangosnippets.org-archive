@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Lazy context processor.</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Lazy context processor.</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Lazy context processor.</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/spookylukey/">spookylukey</a></dd>
+    <dt>Posted:</dt>
+    <dd>December 12, 2013</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>Not specified</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/template/">template</a> <a href="/tags/contextprocessor/">contextprocessor</a> <a href="/tags/lazy/">lazy</a> <a href="/tags/context-processor/">context-processor</a> <a href="/tags/memoize/">memoize</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/3011/download.txt" download="3011.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/3011/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Sometimes you have context variables that are needed on many pages in a site, but not all. You only want them to be evaluated when actually needed, especially if they are expensive calculations that do DB queries etc. The pattern to use is shown: put a callable into the context, not the final value, and also wrap the callable with memoize_nullary.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># Sometimes you have context variables that are needed on many pages in a site, </span>
+<span class="c"># but not all. You only want them to be evaluated when actually needed, especially </span>
+<span class="c"># if they are expensive calculations that do DB queries etc. The pattern to use is </span>
+<span class="c"># shown: put a callable into the context, not the final value, and also wrap the </span>
+<span class="c"># callable with memoize_nullary.</span>
+<span class="c"># </span>
+<span class="c"># This solution uses the fact that the Django template language will detect and </span>
+<span class="c"># call any callables when they are referred to. So, if a template contains:</span>
+<span class="c"># </span>
+<span class="c">#     {{ foo }}</span>
+<span class="c"># </span>
+<span class="c"># then it will look up &#39;foo&#39;. If &#39;foo&#39; is callable, the result will be the output </span>
+<span class="c"># of foo().</span>
+<span class="c"># </span>
+<span class="c"># So, we can pass in a function or lambda to the template context instead of a </span>
+<span class="c"># final value.</span>
+<span class="c"># </span>
+<span class="c"># For expensive calculations, however, we need to ensure that the callable will </span>
+<span class="c"># only be called once. The template language doesn&#39;t ensure this. So if you have:</span>
+<span class="c"># </span>
+<span class="c">#    {% if permissions %}</span>
+<span class="c">#        {% for p in permissions %}</span>
+<span class="c">#           ...</span>
+<span class="c">#        {% endfor %}</span>
+<span class="c">#    {% endif %}</span>
+<span class="c"># </span>
+<span class="c"># and &#39;permissions&#39; is callable, then &#39;permissions&#39; will be called twice.</span>
+<span class="c"># </span>
+<span class="c"># This can be fixed using the &#39;memoize_nullary&#39; utility. Note that this is </span>
+<span class="c"># applied inside the my_context_processor function, so that every time </span>
+<span class="c"># &#39;my_context_processor&#39; is called, memoize_nullary gets called, and returns </span>
+<span class="c"># fresh function objects. If you applied memoize_nullary at the module level, </span>
+<span class="c"># subsequent calls to my_context_processor from subsequent requests would end up </span>
+<span class="c"># outputting values from the previous request.</span>
+
+<span class="c"># Utility needed:</span>
+
+<span class="k">def</span> <span class="nf">memoize_nullary</span><span class="p">(</span><span class="n">f</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Memoizes a function that takes no arguments.  The memoization lasts only as</span>
+<span class="sd">    long as we hold a reference to the returned function.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">func</span><span class="p">():</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">func</span><span class="p">,</span> <span class="s">&#39;retval&#39;</span><span class="p">):</span>
+            <span class="n">func</span><span class="o">.</span><span class="n">retval</span> <span class="o">=</span> <span class="n">f</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">func</span><span class="o">.</span><span class="n">retval</span>
+    <span class="k">return</span> <span class="n">func</span>
+
+
+<span class="c"># Example:</span>
+
+<span class="k">def</span> <span class="nf">expensive_calculation</span><span class="p">():</span>
+    <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1000000</span><span class="p">))</span>
+
+<span class="k">def</span> <span class="nf">expensive_calc_2</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">permission_set</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+    
+
+<span class="k">def</span> <span class="nf">my_context_processor</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s">&#39;numbers&#39;</span><span class="p">:</span> <span class="n">memoize_nullary</span><span class="p">(</span><span class="n">expensive_calculation</span><span class="p">),</span>
+        <span class="s">&#39;permissions&#39;</span><span class="p">:</span> <span class="n">memoize_nullary</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">expensive_calc_2</span><span class="p">(</span><span class="n">request</span><span class="p">)),</span>
+
+        <span class="c"># Could also do it inline like this:</span>
+        <span class="c"># &#39;permissions&#39;: memoize_nullary(request.user.permission_set.all)</span>
+        <span class="c"># or</span>
+        <span class="c"># &#39;permissions&#39;: memoize_nullary(lambda: request.user.permission_set.all())</span>
+    <span class="p">}</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

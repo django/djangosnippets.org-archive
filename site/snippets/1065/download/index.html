@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1065</title>
+<pre># forms #
+class WriteEmailForm(forms.Form):
+    to = forms.CharField(widget=forms.TextInput(), label=_(&#x27;To&#x27;), help_text=&#x27;&lt;a href=&quot;javascript:;&quot; id=&quot;add_reciepment&quot;&gt;add&lt;/a&gt;&#x27;)
+    subject = forms.CharField(widget=forms.TextInput(), label=_(&#x27;Subject&#x27;))
+    body = forms.CharField(widget=forms.Textarea(), label=_(&#x27;Body&#x27;))
+
+# views #
+def write_message(request):
+    template = &#x27;your_template/write_message.html&#x27;
+    if request.POST:
+        mail_data = request.POST.copy()
+        mail_data.update(request.FILES)
+        form = WriteEmailForm(request.POST)
+        if form.is_valid():
+            from_email = request.user.email
+            subject = form.cleaned_data[&#x27;subject&#x27;]
+            to = form.cleaned_data[&#x27;to&#x27;].split(&#x27;;&#x27;)
+            body = form.cleaned_data[&#x27;body&#x27;]
+            msg = EmailMessage(subject, body, from_email, to)
+            for field, value in mail_data.items():
+                if field.__contains__(&#x27;attachment&#x27;) and value != u&#x27;&#x27;:
+                    msg.attach(value.name, value.read(), value.content_type)
+            msg.content_subtype = &quot;html&quot;
+            try:
+                msg.send()
+            except:
+                return render_to_response(&#x27;your_template/send_message_err.html&#x27;, { &#x27;to&#x27;: to }, RequestContext(request))
+            else:
+                return render_to_response(&#x27;your_template/send_message_ok.html&#x27;, { &#x27;to&#x27;: to }, RequestContext(request))
+        else:
+            return render_to_response(template, { &#x27;form&#x27;: form }, RequestContext(request))
+    else:
+        form = WriteEmailForm()
+        return render_to_response(template, { &#x27;form&#x27;: form }, RequestContext(request))
+
+# your_template #
+{% extends &#x27;base.html&#x27; %}
+{% load i18n %}
+{% block scripts %}
+&lt;script src=&quot;{{ MEDIA_URL }}js/addition_fields.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt;
+&lt;script language=&quot;javascript&quot; type=&quot;text/javascript&quot; src=&quot;{{ MEDIA_URL }}js/tiny_mce/tiny_mce.js&quot;&gt;&lt;/script&gt;
+&lt;script language=&quot;javascript&quot; type=&quot;text/javascript&quot;&gt;
+	tinyMCE.init({
+		mode : &quot;textareas&quot;,
+		theme : &quot;advanced&quot;
+	});
+&lt;/script&gt;
+{% endblock %}
+
+{% block content %}
+	&lt;h3&gt;{% trans &#x27;Write message&#x27; %}&lt;/h3&gt;
+	&lt;br /&gt;
+	&lt;form method=&quot;post&quot; action=&quot;./&quot; enctype=&quot;multipart/form-data&quot; class=&quot;message_form&quot;&gt;
+		&lt;table align=&quot;left&quot; cellspacing=&quot;1&quot; cellpadding=&quot;3&quot; border=&quot;0&quot;&gt;
+			&lt;tr&gt;&lt;th&gt;From:&lt;/th&gt;&lt;td&gt;&lt;span id=&quot;from_email&quot;&gt;{{ request.user.username }}&amp;nbsp;&amp;#60;{{ request.user.email }}&amp;#62;&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+			{{ form }}
+&lt;tr&gt;&lt;td colspan=&quot;2&quot;&gt;&lt;a href=&quot;javascript:;&quot; id=&quot;add_attachment&quot;&gt;{% trans &quot;Attach file&quot; %}&lt;/a&gt;&lt;/td&gt;&lt;/tr&gt;
+			&lt;tr&gt;&lt;td colspan=&quot;2&quot;&gt;&lt;input type=&quot;submit&quot; value=&quot;{% trans &#x27;Send letter&#x27; %}&quot;&gt;&lt;/td&gt;&lt;/tr&gt;
+		&lt;/table&gt;
+	&lt;/form&gt;
+{% endblock %}
+
+# addition_fields.js jquery code #
+var attachment_count = 1;
+
+function delNewFormItem(i, n, t) {
+	$(&#x27;tr#&#x27;+n+i).remove();
+	if ( t == &#x27;attachment&#x27;) attachment_count--
+};
+
+$(document).ready(function() {
+    $(&#x27;a#add_attachment&#x27;).click(function(){
+		if ( attachment_count &lt; 6 ) {
+			$(this).parent().parent().after(&quot;&lt;tr id=&#x27;3&quot;+attachment_count+&quot;&#x27;&gt;&lt;th&gt;File &quot;+attachment_count+&quot;&lt;/th&gt;&lt;td&gt;&lt;input id=&#x27;id_attachment&quot;+attachment_count+&quot;&#x27; name=&#x27;attachment&quot;+attachment_count+&quot;&#x27; type=&#x27;file&#x27;&gt;&lt;a href=&#x27;javascript:;&#x27; onclick=&#x27;delNewFormItem(&quot;+attachment_count+&quot;, &quot;+&#x27;3&#x27;+&#x27;,&#x27;+&#x27;&quot;attachment&quot;&#x27;+&quot;);&#x27;&gt;&amp;nbsp;Remove&lt;/a&gt;&lt;/td&gt;&quot;);
+			attachment_count++;
+		} else {
+			alert(&#x27;Max attachment count is 5!&#x27;)
+		};
+	});
+});
+</pre>

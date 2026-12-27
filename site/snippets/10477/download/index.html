@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10477</title>
+<pre># tested with django 1.6.10
+
+# 1. Activate pg_trgm
+# Create an empty migration (South) and add:
+    def forwards(self, orm):
+        db.execute(&quot;CREATE EXTENSION IF NOT EXISTS pg_trgm&quot;)
+        db.execute(&quot;CREATE INDEX model_field_trgm_idx ON app_model USING gin (field gin_trgm_ops)&quot;)
+
+    def backwards(self, orm):
+        db.execute(&quot;DROP INDEX IF EXISTS model_field_trgm_idx&quot;)
+# Of course, replace *app*, *model* and *field* by your application, modelname and fieldname
+
+# 2. Add the following code in your application __init__
+    # -*- coding: utf-8 -*-
+    from django.db.backends.postgresql_psycopg2.operations import DatabaseOperations
+
+    def trgm_search(self, fieldname):
+        t = &quot;{0} %% %s&quot;.format(fieldname)
+        return t
+
+    DatabaseOperations.fulltext_search_sql = trgm_search
+
+# 3. Now, you can simply use:
+model.objects.filter(field__search=&quot;abc&quot;)</pre>

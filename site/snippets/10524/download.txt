@@ -1,0 +1,62 @@
+# forms.py
+
+class FormsetForm(forms.Form):
+    delete= forms.BooleanField(required=False, initial=False)
+    # some other fields with data
+
+# views.py
+
+def some_view(request):
+    if request.method == 'POST':
+        if request.POST['action'] == "+":
+            extra = int(float(request.POST['extra'])) + 1
+            form = SpecificForm(initial=request.POST)
+            formset = formset_factory(FormsetForm, extra=extra)
+        else:
+            extra = int(float(request.POST['extra']))
+            form = SpecificForm(request.POST)
+            formset = formset_factory(FormsetForm, extra=extra)(request.POST)
+
+            if form.is_valid() and formset.is_valid():
+                if request.POST['action'] == "Create":
+                    for form_c in formset:
+                        if not form_c.cleaned_data['delete']:
+                            # create data
+                elif request.POST['action'] == "Edit":
+                    for form_c in formset:
+                        if form_c.cleaned_data['delete']:
+                            # delete data
+                        else:
+                            # create data
+                return HttpResponseRedirect('abm_usuarios')
+    form = SpecificForm()
+    extra = 1
+    formset = formset_factory(FormsetForm, extra=extra)
+
+    template = loader.get_template('some_template.html')
+    context = RequestContext(request, {
+       # some context
+    })
+    return HttpResponse(template.render(context))
+
+# some_template.html
+
+    <form method="post" action="{{ action }}" enctype="multipart/form-data">
+        {% csrf_token %}
+            {% crispy form %}
+            {{ formset.management_form|crispy }}
+            <input type="hidden" name="extra" value="{{extra}}">
+            <fieldset>
+                {% for form in formset %}
+                    {% crispy form %}
+                {% endfor %}
+                <input type="submit" name="action" value="+">
+            </fieldset>
+        <div style="text-align: right">
+        {% if not edit%}
+            <input type="submit" name="action" value="Create">
+        {% else %}
+            <input type="submit" name="action" value="Edit">
+        {% endif %}
+        </div>
+    </form>

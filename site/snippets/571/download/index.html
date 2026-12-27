@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 571</title>
+<pre>import sys
+from django.db import connection
+from time import *
+
+class ColorSQLMiddleware:
+    &quot;&quot;&quot;
+    Color SQL logging middleware.
+    Prints a short summary (number of database queries and
+    total time) for each request. Additionally it will print
+    the raw SQL if any of the configurable tresholds are
+    exceeded, in order to draw your attention to pages
+    that trigger slow or too many queries.
+
+    The available tresholds are:
+    * Query count
+    * Total Time (for all SQL queries)
+    * Query Time (for individual SQL queries)
+
+    We&#x27;re trying to keep the output readable by modest use of ANSI color.  
+
+    Example output
+    ==============
+
+    This is what you get for normal page views where
+    no treshold was exceeded:
+    ---------------------------------------------------------------------- 
+     0.006s | 3 queries
+    ---------------------------------------------------------------------- 
+
+    This is what you get for page views where one or more 
+    tresholds have been exceeded. Please note that in reality the
+    SQL is *not* truncated. I did that by hand to keep this comment
+    readable:
+    ---------------------------------------------------------------------- 
+    SELECT &quot;django_session&quot;.&quot;session_key&quot;,&quot;django_session&quot;.&quot;session_data&quot;,
+    FROM &quot;django_session&quot;
+    WHERE (&quot;django_session&quot;.&quot;session_key&quot; = &#x27;6495c82cf81b34dc0c4dbb91fc641
+    
+    SELECT &quot;core_userprofile&quot;.&quot;id&quot;,&quot;core_userprofile&quot;.&quot;user_id&quot;,&quot;core_user
+    FROM &quot;core_userprofile&quot; INNER JOIN &quot;auth_user&quot; AS &quot;core_userprofile__u
+    WHERE (&quot;core_userprofile__user&quot;.&quot;username&quot; = &#x27;sook&#x27;) 
+    
+    SELECT &quot;auth_user&quot;.&quot;id&quot;,&quot;auth_user&quot;.&quot;username&quot;,&quot;auth_user&quot;.&quot;first_name
+    f&quot;,&quot;auth_user&quot;.&quot;is_active&quot;,&quot;auth_user&quot;.&quot;is_superuser&quot;,&quot;auth_user&quot;.&quot;las
+    FROM &quot;auth_user&quot;
+    WHERE (&quot;auth_user&quot;.&quot;id&quot; = 55) 
+    
+    SELECT &quot;auth_user&quot;.&quot;id&quot;,&quot;auth_user&quot;.&quot;username&quot;,&quot;auth_user&quot;.&quot;first_name
+    f&quot;,&quot;auth_user&quot;.&quot;is_active&quot;,&quot;auth_user&quot;.&quot;is_superuser&quot;,&quot;auth_user&quot;.&quot;las
+    FROM &quot;auth_user&quot;
+    WHERE (&quot;auth_user&quot;.&quot;id&quot; = 55) 
+    
+    SELECT &quot;auth_message&quot;.&quot;id&quot;,&quot;auth_message&quot;.&quot;user_id&quot;,&quot;auth_message&quot;.&quot;me
+    FROM &quot;auth_message&quot;
+    WHERE (&quot;auth_message&quot;.&quot;user_id&quot; = 55) 
+    ---------------------------------------------------------------------- 
+     0.176s | 5 queries
+    ---------------------------------------------------------------------- 
+
+
+    Installation
+    ============
+
+    Simply put this into your middleware/ directory,
+    into a file called &quot;colorsql.py&quot;.
+
+    Then edit your settings.py to enable the middleware:
+
+    MIDDLEWARE_CLASSES = (
+        ...
+        &#x27;YOURPATH.colorsql.ColorSQLMiddleware&#x27;,
+        ...
+    )
+
+    Finally you may tweak the various options in
+    settings.py, see below.
+
+
+    Options in settings.py (with defaults)
+    ======================================
+
+    LOG_COLORSQL_ENABLE = True (boolean)
+    -------------------
+    True  == Enable the middleware (default)
+    False == Disable the middleware, nothing will be printed
+
+    LOG_COLORSQL_VERBOSE = False (boolean)
+    --------------------
+    True  == The SQL will always be printed.
+    False == The SQL will only be printed if one of the tresholds is
+             exceeded
+
+    LOG_COLORSQL_WARN_TOTALTIME = 0.5 (float)
+    ---------------------------
+    If the total time for all db queries exceeds
+    this value (in seconds) then the SQL will
+    be printed and the measured time in the summary-
+    line will be printed in YELLOW.
+
+    LOG_COLORSQL_ALERT_TOTALTIME = 1.0 (float)
+    ----------------------------
+    If the total time for all db queries exceeds
+    this value (in seconds) then the SQL will
+    be printed and the measured time in the summary-
+    line will be printed in RED.
+
+    LOG_COLORSQL_WARN_TOTALCOUNT = 6 (integer)
+    ----------------------------
+    If the number of db queries exceeds this value
+    then the SQL will be printed and the query-count
+    in the summary line will be printed in YELLOW.
+
+    LOG_COLORSQL_ALERT_TOTALCOUNT = 10 (integer)
+    -----------------------------
+    If the number of db queries exceeds this value
+    then the SQL will be printed and the query-count
+    in the summary line will be printed in RED.
+
+    LOG_COLORSQL_WARN_TIME = 0.05 (float)
+    ----------------------
+    If the time for any individual db query exceeds
+    this value (in seconds) then the SQL will be
+    printed and the offending query be highlighted
+    in YELLOW.
+
+    LOG_COLORSQL_ALERT_TIME = 0.20 (float)
+    -----------------------
+    If the time for any individual db query exceeds
+    this value (in seconds) then the SQL will be
+    printed and the offending query be highlighted
+    in RED.
+
+    &quot;&quot;&quot;
+    def process_response ( self, request, response ):
+        from django.conf import settings
+        enable  = getattr( settings, &#x27;LOG_COLORSQL_ENABLE&#x27;, True )
+
+        if False == enable:
+            return response
+
+        verbose = getattr( settings, &#x27;LOG_COLORSQL_VERBOSE&#x27;, False )
+
+        timewarn  = getattr( settings, &#x27;LOG_COLORSQL_WARN_TOTALTIME&#x27;, 0.5 )
+        timealert = getattr( settings, &#x27;LOG_COLORSQL_ALERT_TOTALTIME&#x27;, 1.0 )
+
+        countwarn  = getattr( settings, &#x27;LOG_COLORSQL_WARN_TOTALCOUNT&#x27;, 6 )
+        countalert = getattr( settings, &#x27;LOG_COLORSQL_ALERT_TOTALCOUNT&#x27;, 10 )
+
+        qtimewarn = getattr( settings, &#x27;LOG_COLORSQL_WARN_TIME&#x27;, 0.05 )
+        qtimealert = getattr( settings, &#x27;LOG_COLORSQL_ALERT_TIME&#x27;, 0.20 )
+
+        # sanity checks...
+        if qtimealert &lt; qtimewarn:
+            qtimewarn = qtimealert
+
+        if countalert &lt; countwarn:
+            countwarn = countalert
+
+        if timealert &lt; timewarn:
+            timewarn = timealert
+
+        ttime = 0.0
+        for q in connection.queries:
+            time = float(q[&#x27;time&#x27;])
+            ttime = ttime + time
+            if qtimewarn &lt; time:
+                verbose = True
+
+        count = len(connection.queries)
+        if timewarn &lt;= ttime or countwarn &lt;= count:
+            verbose = True
+
+        if verbose:
+            print &quot;\033[0;30;1m&quot;
+            print &quot;-&quot; * 70,
+            print &quot;\033[0m&quot;
+
+        i = 0
+        for q in connection.queries:
+            time = float(q[&#x27;time&#x27;])
+
+            if verbose or timewarn &lt;= ttime or countwarn &lt;= count:
+                sql = q[&#x27;sql&#x27;]
+                sql = sql.replace( &#x27; FROM &#x27;, &#x27;\nFROM &#x27; ).replace( &#x27; WHERE &#x27;, &#x27;\nWHERE &#x27; )
+
+                tcolor = &quot;\033[31m&quot;
+                ptime = &quot;\033[7m %ss \033[0m&quot; % ( time )
+                if qtimealert &gt; time:
+                    tcolor = &quot;\033[33m&quot;
+                if qtimewarn &gt; time:
+                    tcolor = &quot;\033[30;1m&quot;
+                    ptime = &quot;&quot;
+
+                print &quot;%s%s&quot; % ( tcolor, sql ),
+                print &quot;%s\033[1m%s\033[0m&quot; % ( tcolor, ptime )
+                i = i + 1
+                if i &lt; len(connection.queries):
+                    print
+
+        sys.stdout.write( &quot;\033[0;30;1m&quot; )
+        print &quot;-&quot; * 70,
+        print &quot;\033[35;1m&quot;
+
+        time = ttime
+
+        tcolor = &quot;\033[31;1m&quot;
+        if timealert &gt; time:
+            tcolor = &quot;\033[33;1m&quot;
+        if timewarn &gt; time:
+            tcolor = &quot;\033[30;1m&quot;
+
+        ccolor = &quot;\033[31;1m&quot;
+        if countalert &gt; count:
+            ccolor = &quot;\033[33;1m&quot;
+        if countwarn &gt; count:
+            ccolor = &quot;\033[30;1m&quot;
+
+        print &quot;%s %.3fs \033[30;1m| %s%d queries\033[0m&quot; % ( tcolor, time, ccolor, count )
+        sys.stdout.write( &quot;\033[0;30;1m&quot; )
+        print &quot;-&quot; * 70,
+        print &quot;\033[0m&quot;
+
+        return response
+</pre>

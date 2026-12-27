@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10637</title>
+<pre>/* models.py */
+from django.db import models
+from django.utils.text import slugify
+# Create your models here.
+
+
+def get_unique_slug(model,field_name,value):
+    max_length = model._meta.get_field(field_name).max_length
+    slug = slugify(value)
+    num = 1
+    unique_slug = &#x27;{}-{}&#x27;.format(slug[:max_length - len(str(num)) - 1], num)
+    while model.objects.filter(** {field_name: unique_slug}).exists():
+        unique_slug = &#x27;{}-{}&#x27;.format(slug[:max_length - len(str(num)) - 1], num)
+        num += 1
+    return unique_slug
+
+class Post(models.Model):
+    name = models.CharField(max_length=255)
+    description = models.TextField()
+
+    slug = models.SlugField(max_length=5, unique=True, blank=True, editable=False)
+
+    slug2 = models.SlugField(max_length=10, blank=True, editable=False)
+
+    def __str__(self):
+        return self.slug
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = get_unique_slug(self.__class__,&#x27;slug&#x27;,self.name)
+        if not self.slug2:
+            self.slug2 = get_unique_slug(self.__class__,&#x27;slug2&#x27;,self.name)
+        super().save(*args, **kwargs)
+
+
+class Image(models.Model):
+    post = models.ForeignKey(Post, related_name=&#x27;images&#x27;)
+    file = models.ImageField(upload_to=&#x27;upload&#x27;)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = [&#x27;position&#x27;]
+
+    def __str__(self):
+        return &#x27;%s - %s &#x27; % (self.post, self.file)
+
+
+/* admin.py */
+from django.contrib import admin
+from django import forms
+from .widgets import AdminImageWidget
+from .inputs import AdvancedImageInput
+from .models import *
+# Register your models here.
+
+admin.site.register(Image)
+
+class ImageForm(forms.ModelForm):
+    # file = AdvancedImageInput()
+    class Meta:
+        model = Image
+        widgets = {
+            &#x27;file&#x27;: AdminImageWidget
+        }
+
+        fields = &#x27;__all__&#x27;
+
+class ImageInline(admin.StackedInline):
+    form = ImageForm
+    model = Image
+    extra = 0
+
+class PostForm(forms.ModelForm):
+    model = Post
+    class Media:
+        js = (
+            &#x27;/static/js/jquery.min.js&#x27;,
+            &#x27;/static/js/jquery-ui.min.js&#x27;,
+            &#x27;/static/js/inline-sort.js&#x27;,
+        )
+
+class PostAdmin(admin.ModelAdmin):
+    form = PostForm
+    inlines = [ImageInline]
+
+    def save_model(self, request, obj, form, change):
+        super(PostAdmin,self).save_model(request, obj, form, change)
+        # obj.save()
+
+        for afile in request.FILES.getlist(&#x27;photos_multiple&#x27;):
+            obj.images.create(file=afile)
+
+admin.site.register(Post, PostAdmin)
+
+&quot;&quot;&quot;
+/* menu-sort.js */
+jQuery(function($) {
+    $(&#x27;div.inline-group&#x27;).sortable({
+        /*containment: &#x27;parent&#x27;,
+        zindex: 10, */
+        items: &#x27;div.inline-related&#x27;,
+        handle: &#x27;h3:first&#x27;,
+        update: function() {
+            $(this).find(&#x27;div.inline-related&#x27;).each(function(i) {
+                if ($(this).find(&#x27;input[id$=position]&#x27;).val()) {
+                    $(this).find(&#x27;input[id$=position]&#x27;).val(i+1);
+                }
+            });
+        }
+    });
+
+    $(&#x27;div.inline-group&#x27;).find(&#x27;div.inline-related&#x27;).each(function(i) {
+        if ($(this).find(&#x27;input[id$=position]&#x27;).val()) {
+            $(this).find(&#x27;input[id$=position]&#x27;).val(i+1);
+        }
+    });
+
+    $(&#x27;div.inline-related h3&#x27;).css(&#x27;cursor&#x27;, &#x27;move&#x27;);
+    // $(&#x27;div.inline-related&#x27;).find(&#x27;input[id$=position]&#x27;).parent(&#x27;div&#x27;).hide();
+});
+
+&quot;&quot;&quot;</pre>

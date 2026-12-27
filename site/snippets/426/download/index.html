@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 426</title>
+<pre>from django import newforms as forms
+from django.conf import settings
+from django.newforms.fields import EMPTY_VALUES
+from django.utils.translation import ugettext as _, ungettext
+
+from utils.BeautifulSoup import BeautifulSoup, Comment
+
+
+class CleanCharField(forms.CharField):
+	valid_tags= settings.VALID_TAGS.split()
+	valid_attrs= settings.VALID_ATTRS.split()
+
+	def clean(self, value):
+		&quot;&quot;&quot;
+			Checks that the given string has no profanities in it. This does a simple
+			check for whether each profanity exists within the string, so &#x27;fuck&#x27; will
+			catch &#x27;motherfucker&#x27; as well. Raises a ValidationError such as:
+			Watch your mouth! The words &quot;f--k&quot; and &quot;s--t&quot; are not allowed here.
+		&quot;&quot;&quot;
+		value= value.lower() # normalize
+		words_seen= [w for w in settings.PROFANITIES_LIST if w in value]
+		if words_seen:
+			from django.utils.text import get_text_list
+			plural= len(words_seen)
+			raise forms.ValidationError, ungettext(&quot;Watch your mouth! The word %s is not allowed here.&quot;,
+				&quot;Watch your mouth! The words %s are not allowed here.&quot;, plural) % \
+				get_text_list([&#x27;&quot;%s%s%s&quot;&#x27; % (i[0], &#x27;-&#x27;*(len(i)-2), i[-1]) for i in words_seen], _(&#x27;and&#x27;))
+		&quot;&quot;&quot;
+			Cleans non-allowed HTML from the input
+		&quot;&quot;&quot;
+		value= super(CleanCharField, self).clean(value)
+		soup= BeautifulSoup(value)
+		for comment in soup.findAll(text=lambda text: isinstance(text, Comment)):
+			comment.extract()
+		for tag in soup.findAll(True):
+			if tag.name not in self.valid_tags:
+				tag.hidden= True
+				tag.attrs= [(attr, val) for attr, val in tag.attrs if attr in self.valid_attrs]
+		return soup.renderContents().decode(&#x27;utf8&#x27;)
+
+
+settings.py:
+PROFANITIES_LIST = (&#x27;asshat&#x27;, &#x27;asshead&#x27;, &#x27;asshole&#x27;, &#x27;cunt&#x27;, &#x27;fuck&#x27;, &#x27;gook&#x27;, &#x27;nigger&#x27;, &#x27;shit&#x27;,)
+VALID_TAGS= &#x27;p i strong b u a h1 h2 h3 pre br img&#x27;
+VALID_ATTRS= &#x27;href src&#x27;</pre>

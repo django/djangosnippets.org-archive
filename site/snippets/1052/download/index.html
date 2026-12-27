@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1052</title>
+<pre>#core/history.py
+from django.contrib.auth.models import User
+
+from middleware import threadlocals
+from django.contrib.contenttypes.models import ContentType
+from django.contrib.admin.models import ADDITION
+from django.contrib.admin.models import CHANGE
+from django.contrib.admin.models import LogEntry
+from django.db import models
+from django.contrib.admin.models import DELETION
+from django.db.models import signals
+from django.db.models.base import ModelBase
+import datetime
+
+def prepare_fields(instance):
+    output = {}
+    class_fields = instance.__class__._meta.fields
+    instance._history_fields = {}
+    all = dict([(f.name, f) for f in class_fields])
+    for field_name in instance._history[&#x27;fields&#x27;]:
+        modelfield = all[field_name]
+        value = getattr(instance, modelfield.attname)
+        if value is None: value = &#x27;&#x27;
+        output[field_name] = unicode(value)
+    return output
+
+def add_signals(cls):
+    def post_delete(instance, **_kwargs):
+        if instance._history.get(&#x27;model&#x27;, False):
+            instance._create_log_entry(DELETION)
+
+    def pre_save(instance, **_kwargs):
+        if instance._history.get(&#x27;fields&#x27;, []):
+            if instance.pk is None:
+                instance._history_fields = {}
+                for field_name in instance._history[&#x27;fields&#x27;]:
+                    instance._history_fields[field_name] = &#x27;&#x27;
+            else:
+                try:
+                    db_instance = instance.__class__.objects.get(pk=instance.pk)
+                except instance.__class__.DoesNotExist:
+                    db_instance = instance
+                instance._history_fields = prepare_fields(db_instance)
+        if instance._history.get(&#x27;model&#x27;, False):
+            if instance.pk == None:
+                instance._history_action = ADDITION
+            else:
+                instance._history_action = CHANGE
+    
+    def post_save(instance, **_kwargs):
+        if instance._history.get(&#x27;fields&#x27;, []):
+            pre_fields = instance._history_fields 
+            post_fields = prepare_fields(instance)
+            for name, after in post_fields.iteritems():
+                #print &#x27;looking if&#x27;, name, &#x27;changed...&#x27;
+                before = pre_fields[name] 
+                if before != after:
+                    # field has been changed
+                    #print &#x27;changed&#x27;, name, &#x27;from&#x27;, before, &#x27;to&#x27;, after
+                    instance._create_field_log_entry(name, after)
+            #print &#x27;checking done.&#x27;
+            
+        if instance._history.get(&#x27;model&#x27;, False):
+            instance._create_log_entry(instance._history_action)
+
+    signals.pre_save.connect(pre_save, sender=cls, weak=False)
+    signals.post_save.connect(post_save, sender=cls, weak=False)
+    signals.post_delete.connect(post_delete, sender=cls, weak=False)
+
+class ModelWithHistoryBase(ModelBase):
+    def __new__(cls, name, bases, attrs):
+        Model = ModelBase.__new__(cls, name, bases, attrs)
+        history = getattr(Model, &#x27;History&#x27;, None)
+        if history:
+            history = history.__dict__
+            if not &#x27;model&#x27; in history:
+                history[&#x27;model&#x27;] = False 
+            if not &#x27;fields&#x27; in history:
+                history[&#x27;fields&#x27;] = []
+        else:
+            #raise &quot;Please add History subclass to your model&quot;
+            history = {
+                &#x27;model&#x27;: False,
+                &#x27;fields&#x27;: []
+            }
+        Model._history = history
+        add_signals(Model)
+        return Model
+
+class ModelWithHistory(models.Model):
+    __metaclass__ = ModelWithHistoryBase
+    class Meta:
+        abstract = True
+        
+    def _create_log_entry(self, action):
+        if threadlocals.get_current_user().is_anonymous():
+            user = User.objects.get(pk=0)
+        else:
+            user = threadlocals.get_current_user()
+        history = LogEntry(user=user, object_id = self.pk, action_flag = action,
+                            content_type = ContentType.objects.get_for_model(self))
+        try:
+            history.object_repr = repr(self)
+        except Exception:
+            history.object_repr = &quot;(unknown)&quot;
+        history.save()
+
+    def _create_field_log_entry(self, name, value):
+        if threadlocals.get_current_user().is_anonymous():
+            user = User.objects.get(pk=0)
+        else:
+            user = threadlocals.get_current_user()
+        from core.models import AttributeLogEntry
+        history = AttributeLogEntry(user=user, object_id = self.pk, field_name=name, field_value = value,
+                            content_type = ContentType.objects.get_for_model(self))
+        try:
+            history.object_repr = repr(self)
+        except Exception:
+            history.object_repr = &quot;(unknown)&quot;
+        history.save()
+
+    def get_history(self):
+        content_type = ContentType.objects.get_for_model(self)
+        return LogEntry.objects.filter(object_id=self.pk, content_type=content_type)
+
+    def has_history(self):
+        return bool(self.__class__._history.get(&#x27;model&#x27;, False)) 
+        
+    def last_edited_at(self):
+        history = list(self.get_history()[:1])
+        if not history:
+            return datetime.datetime(2000, 1, 1, 0, 0, 0)
+        else:
+            return history[0].action_time
+        
+    def last_edited_by(self):
+        history = list(self.get_history()[:1])
+        if not history:
+            return User.objects.get(pk=1)
+        else:
+            return history[0].user
+
+#core/models.py
+from django.db import models
+from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
+from django.utils.safestring import mark_safe
+from django.contrib.admin.util import quote
+from django.utils.encoding import smart_unicode
+from django.utils.translation import ugettext_lazy as _
+from django.utils.datetime_safe import strftime
+import datetime
+
+#almost dupe of LogEntry model
+class AttributeLogEntry(models.Model):
+    class Meta:
+        verbose_name = _(&#x27;attribute log entry&#x27;)
+        verbose_name_plural = _(&#x27;attribute log entries&#x27;)
+        db_table = &#x27;django_attribute_log&#x27;
+        ordering = (&#x27;-action_time&#x27;,)
+
+    action_time = models.DateTimeField(_(&#x27;action time&#x27;), auto_now=True)
+    user = models.ForeignKey(User)
+    content_type = models.ForeignKey(ContentType, blank=True, null=True)
+    object_id = models.IntegerField(_(&#x27;object id&#x27;), blank=True, null=True)
+    field_name = models.CharField(_(&#x27;field name&#x27;), max_length=200, blank=True, null=True)
+    field_value = models.TextField(_(&#x27;field value&#x27;), null=True, blank=True)
+    
+    def __repr__(self):
+        return smart_unicode(self.action_time)
+
+    @staticmethod
+    def get_history(obj, field):
+        content_type = ContentType.objects.get_for_model(obj)
+        return AttributeLogEntry.objects.filter(object_id=obj.pk, field_name=field, content_type=content_type)
+
+    def get_edited_object(self):
+        &quot;Returns the edited object represented by this log entry&quot;
+        return self.content_type.get_object_for_this_type(pk=self.object_id)
+
+    def get_admin_url(self):
+        &quot;&quot;&quot;
+        Returns the admin URL to edit the object represented by this log entry.
+        This is relative to the Django admin index page.
+        &quot;&quot;&quot;
+        return mark_safe(u&quot;%s/%s/%s/&quot; % (self.content_type.app_label, self.content_type.model, quote(self.object_id)))
+
+    @staticmethod
+    def last_edited_at(obj, field):
+        history = list(AttributeLogEntry.get_history(obj, field)[:1])
+        if not history:
+            return None
+        else:
+            return strftime(history[0].action_time, &quot;%Y-%m-%d %H:%M&quot;)
+        
+    @staticmethod
+    def last_edited_by(obj, field):
+        history = list(AttributeLogEntry.get_history(obj, field)[:1])
+        if not history:
+            return None
+        else:
+            return history[0].user
+
+</pre>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2970</title>
+<pre>import gviz_api
+from django.db.models.query import ValuesQuerySet
+ 
+# mapping of model field types to google vizualization column types (all not 
+# in list are &#x27;string&#x27; type) valid google viz data types are:  &#x27;string&#x27; 
+# &#x27;number&#x27; &#x27;boolean&#x27; &#x27;date&#x27; &#x27;datetime&#x27; &#x27;timeofday&#x27;
+fieldmap = {&#x27;DateField&#x27;:&#x27;date&#x27;,&#x27;DateTimeField&#x27;:&#x27;datetime&#x27;,&#x27;BooleanField&#x27;:&#x27;boolean&#x27;,
+    &#x27;IntegerField&#x27;:&#x27;number&#x27;,&#x27;DecimalField&#x27;:&#x27;number&#x27;,&#x27;BigIntegerField&#x27;:&#x27;number&#x27;,
+    &#x27;FloatField&#x27;:&#x27;number&#x27;,&#x27;TimeField&#x27;:&#x27;timeofday&#x27;,&#x27;NullBooleanField&#x27;:&#x27;boolean&#x27;}
+ 
+# { &#x27;queryname&#x27; : [query object, { field_name : (datatype, descriptive_name) }, 
+# { name of field with choices : { choices } }] }
+queries = {}
+ 
+def add_query(qry, qryName, makeStr=set()):
+    &quot;&quot;&quot;Takes a Django QuerySet or ValuesQuerySet and an (arbitrary, unique) name for it,
+    and adds it to the collection of queries to use in Google Visualization DataTables.  Also
+    takes an optional third argument of a set of column names to be put in the DataTable as 
+    strings, ignoring their data type in the model.&quot;&quot;&quot;
+    
+    if type(qry) is ValuesQuerySet:
+        add_values_qry(qry, qryName, makeStr)
+    else:
+        add_full_qry(qry, qryName, makeStr)
+    
+ 
+def get_viz_json(qryName):
+    &quot;&quot;&quot;Takes a previously added query name and returns JSon representation of a 
+    Google Visualization DataTable.&quot;&quot;&quot;
+    tbl = gviz_api.DataTable(queries[qryName][1])
+    
+    if type(queries[qryName][0]) is ValuesQuerySet:
+        tbl.LoadData(get_viz_data_values(qryName))
+    else:
+        tbl.LoadData(get_viz_data_full(qryName))
+    
+    json = tbl.ToJSon()
+    return json
+ 
+def add_values_qry(qry, qryName, makeStr):
+    model = qry.model
+    desc = {} # { field_name : (datatype, descriptive_name) }
+    choices = {}
+    
+    flds = qry.field_names
+    for f in flds:
+        fld = model._meta.get_field(f)
+        t = fld.get_internal_type() # returns Django model field type as string
+        gt = &#x27;string&#x27; # default to string type
+        
+        if (not f in makeStr) and fieldmap.has_key(t):
+            gt = fieldmap[t]
+        
+        if fld.choices:
+            choices[f] = dict(fld.choices)
+            desc[f] = (&#x27;string&#x27;, fld.verbose_name)
+        else:
+            desc[f] = (gt, fld.verbose_name)
+        
+    
+    if qry.aggregate_names:
+        flds_agg = qry.aggregate_names # if query has annotations, add them as &#x27;number&#x27; type
+        for fa in flds_agg:
+            descriptive_name = fa.replace(&#x27;_&#x27;, &#x27; &#x27;)
+            desc[fa] = (&#x27;number&#x27;, descriptive_name)
+        
+    
+    queries[qryName] = [qry, desc, choices]
+ 
+def add_full_qry(qry, qryName, makeStr):
+    model = qry.model
+    desc = {} # { field_name : (datatype, descriptive_name) }
+    choices = {}
+    model_name = model.__name__
+    flds = model._meta.get_all_field_names()
+    
+    for f in flds:
+        try:
+            fld = model._meta.get_field(f)
+        except:
+            continue # in case of FK field
+        
+        t = fld.get_internal_type() # returns Django model field type as string
+        if t == &#x27;ForeignKey&#x27;:
+            continue
+        
+        gt = &#x27;string&#x27; # default to string
+        
+        if (not f in makeStr) and fieldmap.has_key(t):
+            gt = fieldmap[t]
+            
+        desc[f] = (gt, fld.verbose_name)
+        
+        if fld.choices:
+            choices[f] = dict(fld.choices)
+            desc[f] = (&#x27;string&#x27;, fld.verbose_name)
+        else:
+            desc[f] = (gt, fld.verbose_name)
+        
+    
+    try:
+        flds_agg = qry.query.aggregates.keys()
+        for fa in flds_agg:
+            descriptive_name = fa.replace(&#x27;_&#x27;, &#x27; &#x27;)
+            desc[fa] = (&#x27;number&#x27;, descriptive_name)
+        
+    except:
+        pass
+    
+    queries[qryName] = [qry, desc, choices]
+ 
+def get_viz_data_full(qryName):
+    &quot;&quot;&quot;Takes a QuerySet name and returns a dataset to load into a Google Visualization DataTable.&quot;&quot;&quot;
+    data = []
+    qry = queries[qryName][0]
+    qry.update() # force query to re-evaluate
+    flds = queries[qryName][1].keys()
+    choices = queries[qryName][2]
+    
+    for itm in qry:
+        row = {}
+        for fld in flds:
+            if choices.has_key(fld):
+                row[fld] = choices[fld][itm.__getattribute__(fld)]
+            else:
+                row[fld] = itm.__getattribute__(fld)
+            
+        
+        data.append(row)
+    
+    return data
+ 
+def get_viz_data_values(qryName):
+    &quot;&quot;&quot;Takes a ValuesQuerySet name and returns a dataset to load into a Google Visualization DataTable.&quot;&quot;&quot;
+    data = []
+    qry = queries[qryName][0]
+    qry.update() # force query to re-evaluate
+    flds = queries[qryName][1].keys()
+    choices = queries[qryName][2]
+    
+    for itm in qry:
+        row = {}
+        for fld in flds:
+            if choices.has_key(fld):
+                row[fld] = choices[fld][itm[fld]]
+            else:
+                row[fld] = itm[fld]
+            
+                  
+        data.append(row)
+    
+    return data
+</pre>

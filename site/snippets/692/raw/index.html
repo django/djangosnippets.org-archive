@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 692</title>
+<pre>### urls.py:
+
+urlpatterns = patterns(&#x27;&#x27;,
+  (r&#x27;^admin/(.*?)/(.*?)/edit/(.*?)/$&#x27;, &#x27;myproj.myapp.views.admin_edit_callback&#x27;),
+
+  # note -- the pattern for the overall admin must come after
+  (r&#x27;^admin/(.*)&#x27;, admin.site.root),
+)
+
+### views.py:
+
+from django.contrib import admin
+from django.http import HttpResponseRedirect
+from django.contrib.admin.views.decorators import staff_member_required
+
+CALLBACK_URL_VAR = &#x27;callback_url&#x27;
+
+@staff_member_required
+def admin_edit_callback(request, app, model, id):
+    # GET == the initial request -- save the referer in the session,
+    # then call admin.site.model_page to render the form
+    if request.method == &#x27;GET&#x27;:
+        request.session[CALLBACK_URL_VAR] = request.META[&#x27;HTTP_REFERER&#x27;]
+        # force it into &quot;popup&quot; mode to hide breadcrumbs, etc
+        # (since they&#x27;ll all be aimed at incorrect URLs otherwise)
+        if &#x27;_popup&#x27; not in request.GET:
+            gtmp = request.GET.copy()
+            gtmp[&#x27;_popup&#x27;] = 1
+            request.GET = gtmp
+        return admin.site.model_page(request, app, model, id)
+    # POST == call model and, if we get a valid HttpResponseRedirect,
+    # override it with a redirect to the callback URL we saved earlier
+    elif request.method == &#x27;POST&#x27;:
+        response = admin.site.model_page(request, app, model, id)
+        if isinstance(response, HttpResponseRedirect) and \
+           CALLBACK_URL_VAR in request.session:
+            response[&#x27;Location&#x27;] = request.session[CALLBACK_URL_VAR]
+            del request.session[CALLBACK_URL_VAR]
+        return response
+
+
+### my_template.html:
+
+&lt;a href=&quot;/admin/foo/bar/edit/12345/&quot;&gt;Edit, and return!&lt;/a&gt;
+&lt;a href=&quot;/admin/pages/article/edit/12345&quot;&gt;Edit, then come back&lt;/a&gt;</pre>

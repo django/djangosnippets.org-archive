@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1587</title>
+<pre># models.py
+# - - - - - - - - 
+from django.conf.urls.defaults import patterns, url
+
+class Accessor(object):
+    @classmethod
+    def get_url_patterns(cls):
+        model = cls._meta.object_name.lower()
+        acc = []
+        if &#x27;get&#x27; in cls.access:
+            acc.append((r&#x27;^%s/(?P&lt;id&gt;\d+)/get/$&#x27; %model, &#x27;%s_get&#x27; % model))
+            acc.append((r&#x27;^%s/page/(?P&lt;page&gt;\d+)/get/$&#x27; % model, &#x27;%s_page_get&#x27; % model))
+        if &#x27;new&#x27; in cls.access:
+            acc.append((r&#x27;^%s/new/post/$&#x27; % model, &#x27;%s_new_post&#x27; % model))
+            acc.append((r&#x27;^%s/new/get/$&#x27; % model, &#x27;%s_new_get&#x27; % model))
+        return [url(*p) for p in acc]
+
+    @classmethod
+    def get_default_page(cls):
+        app = cls._meta.app_label.lower()
+        model = cls._meta.object_name.lower()
+        return &#x27;/%s/%s/page/1/get/&#x27; %(app, model)
+
+class Private(Accessor):
+    access = ()
+
+class All(Accessor):
+    access = (&#x27;get&#x27;, &#x27;new&#x27;)
+
+class ReadOnly(Accessor):
+    access = (&#x27;get&#x27;,)
+
+class Admin(Accessor):
+    access = All.access + (&#x27;admin&#x27;,)
+
+# - - - - - - - - 
+utils.py
+# - - - - - - - - 
+from django.contrib.contenttypes.models import ContentType
+from django.conf.urls.defaults import patterns
+
+
+def get_model_paths(app_label):
+    urls = []
+    for content in ContentType.objects.filter(app_label=app_label):
+        model = models.get_model(app_label=content.app_label, model_name=content.model)
+        if hasattr(model, &#x27;get_url_patterns&#x27;):
+            urls.extend(model.get_url_patterns())
+    return patterns(&#x27;myapp.Main.views&#x27;, *urls)
+
+</pre>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 852</title>
+<pre>from django import template
+import feedparser
+
+register = template.Library()
+
+class RssParserNode(template.Node):
+    def __init__(self, var_name, url=None, url_var_name=None):
+        self.url = url
+        self.url_var_name = url_var_name
+        self.var_name = var_name
+
+    def render(self, context):
+        if self.url:
+            context[self.var_name] = feedparser.parse(self.url)
+        else:
+            try:
+                context[self.var_name] = feedparser.parse(context[self.url_var_name])
+            except KeyError:
+                raise template.TemplateSyntaxError, &quot;the variable \&quot;%s\&quot; can&#x27;t be found in the context&quot; % self.url_var_name
+        return &#x27;&#x27;
+
+import re
+
+@register.tag(name=&quot;get_rss&quot;)
+def get_rss(parser, token):
+    # This version uses a regular expression to parse tag contents.
+    try:
+        # Splitting by None == splitting by spaces.
+        tag_name, arg = token.contents.split(None, 1)
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires arguments&quot; % token.contents.split()[0]
+    
+    m = re.search(r&#x27;(.*?) as (\w+)&#x27;, arg)
+    if not m:
+        raise template.TemplateSyntaxError, &quot;%r tag had invalid arguments&quot; % tag_name
+    url, var_name = m.groups()
+    
+    if url[0] == url[-1] and url[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+        return RssParserNode(var_name, url=url[1:-1])
+    else:
+        return RssParserNode(var_name, url_var_name=url)
+    
+&quot;&quot;&quot;
+example usage:
+
+{% load cache %}
+{% load rss %}
+
+{% cache 500 rss_display %}
+	{% get_rss &quot;http://www.freesound.org/blog/?feed=rss2&quot; as rss %}
+	{% for entry in rss.entries %}
+		&lt;h1&gt;{{entry.title}}&lt;/h1&gt;
+		&lt;p&gt;
+			{{entry.summary|safe}}
+		&lt;/p&gt;
+		&lt;p&gt;
+			&lt;a href=&quot;{{entry.link}}&quot;&gt;read more...&lt;/a&gt;
+		&lt;/p&gt;
+	{% endfor %}
+{% endcache %}
+&quot;&quot;&quot;</pre>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2697</title>
+<pre>###### Put this in some file in your python path
+
+from M2Crypto import BIO, SMIME, X509
+from django.conf import settings
+	
+def paypal_encrypt(attributes):
+    plaintext = &#x27;&#x27;
+
+    for key, value in attributes.items():
+        plaintext += u&#x27;%s=%s\n&#x27; % (key, value)
+    plaintext = plaintext.encode(&#x27;utf-8&#x27;)
+
+    # Instantiate an SMIME object.
+    s = SMIME.SMIME()
+
+    # Load signer&#x27;s key and cert. Sign the buffer.
+    s.load_key_bio(BIO.openfile(settings.MY_KEYPAIR), BIO.openfile(settings.MY_CERT))
+
+    p7 = s.sign(BIO.MemoryBuffer(plaintext), flags=SMIME.PKCS7_BINARY)
+
+    # Load target cert to encrypt the signed message to.
+    x509 = X509.load_cert_bio(BIO.openfile(settings.PAYPAL_CERT))
+    sk = X509.X509_Stack()
+    sk.push(x509)
+    s.set_x509_stack(sk)
+
+    # Set cipher: 3-key triple-DES in CBC mode.
+    s.set_cipher(SMIME.Cipher(&#x27;des_ede3_cbc&#x27;))
+
+    # Create a temporary buffer.
+    tmp = BIO.MemoryBuffer()
+
+    # Write the signed message into the temporary buffer.
+    p7.write_der(tmp)
+
+    # Encrypt the temporary buffer.
+    p7 = s.encrypt(tmp, flags=SMIME.PKCS7_BINARY)
+
+    # Output p7 in mail-friendly format.
+    out = BIO.MemoryBuffer()
+    p7.write(out)
+
+    return out.read() 
+
+##### In your settings.py you need
+
+MY_KEYPAIR = os.path.join(ROOT_PATH,&#x27;cert/my-prvkey.pem&#x27;) #$ openssl genrsa -out my-prvkey.pem 1024
+MY_CERT = os.path.join(ROOT_PATH,&#x27;cert/my-pubcert.pem&#x27;) #$ openssl req -new -key my-prvkey.pem -x509 -days 365 -out my-pubcert.pem
+PAYPAL_CERT = os.path.join(ROOT_PATH,&#x27;cert/paypal_cert.pem&#x27;)
+MY_CERT_ID = &#x27;this paypal will give it to you when you upload your my-pubcert.pem&#x27;
+## https://cms.paypal.com/us/cgi-bin/?cmd=_render-content&amp;content_ID=developer/e_howto_html_encryptedwebpayments 
+
+
+
+##### In your view you need to build the encrypted code for the form
+notify_url = &#x27;http://www.yourdomain.com/yournotifyurl&#x27;
+return_url = &#x27;http://www.yourdomain.com/yourreturnurl&#x27;
+cancel_url = &#x27;http://www.yourdomain.com/yourcancelurl&#x27;
+
+
+paypal_dict = {}
+paypal_dict[&#x27;item_id_1&#x27;] = &#x27;666&#x27;
+paypal_dict[&#x27;item_name_1&#x27;] = &#x27;evil book&#x27;
+paypal_dict[&#x27;amount_1&#x27;] = &#x27;666&#x27;
+paypal_dict[&#x27;item_id_2&#x27;] = &#x27;333&#x27;
+paypal_dict[&#x27;item_name_2&#x27;] = &#x27;holly book&#x27;
+paypal_dict[&#x27;amount_2&#x27;] = &#x27;333&#x27;
+paypal_dict[&#x27;business&#x27;] = your@email.paypal.com
+paypal_dict[&#x27;currency_code&#x27;] = &#x27;US&#x27; #dollars
+paypal_dict[u&#x27;invoice&#x27;] = random.random() #it has to be unique for each purchase
+paypal_dict[u&#x27;custom&#x27;] = &#x27;pass here whatever you want, paypal will return it, max_length=256&#x27;
+paypal_dict[u&#x27;cert_id&#x27;] = settings.MY_CERT_ID
+paypal_dict[&#x27;upload&#x27;] = 1
+paypal_dict[&#x27;notify_url&#x27;] = notify_url
+paypal_dict[&#x27;return_url&#x27;] = return_url
+paypal_dict[&#x27;cancel_url&#x27;] = cancel_url
+paypal_dict[&#x27;cmd&#x27;] = &#x27;_cart&#x27;
+context[&#x27;encrypted&#x27;] = paypal_encrypt(paypal_dict)
+context.update(paypal_dict)
+
+########## In your template
+
+  &lt;form class=&quot;checkout&quot; action=&quot;http://www.paypal.com/cgi-bin/webscr&quot;&gt;
+    {% csrf_token %}
+    &lt;input type=&quot;hidden&quot; name=&quot;cmd&quot; value=&quot;_s-xclick&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; name=&quot;encrypted&quot; value=&quot;{{encrypted}}&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; name=&quot;upload&quot; value=&quot;1&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; name=&quot;notify_url&quot; value=&quot;{{notify_url}}&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; name=&quot;return_url&quot; value=&quot;{{return_url}}&quot; /&gt;
+    &lt;input type=&quot;hidden&quot; name=&quot;cancel_url&quot; value=&quot;{{cancel_url}}&quot; /&gt;
+    &lt;input type=&quot;submit&quot; class=&quot;pay&quot; value=&quot;Paga a trav&amp;Atilde;&amp;copy;s de PayPal&quot; name=
+    &quot;paypal_submit&quot; /&gt;
+  &lt;/form&gt;</pre>

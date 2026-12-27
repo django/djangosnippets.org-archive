@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 828</title>
+<pre>from django.conf import settings
+from django.core.management.base import CommandError
+import logging
+from django.core.management.base import BaseCommand
+from django.db import connection
+        
+class Command(BaseCommand):
+    help = &quot;Resets a database.&quot;
+
+    def handle(self, *args, **options):
+        &quot;&quot;&quot;
+        Resets a database.
+    
+        Note: Transaction wrappers are in reverse as a work around for
+        autocommit, anybody know how to do this the right way?
+        &quot;&quot;&quot;
+    
+        engine = settings.DATABASE_ENGINE
+    
+        if engine == &#x27;sqlite3&#x27;:
+            import os
+            try:
+                logging.info(&quot;Unlinking sqlite3 database&quot;)
+                os.unlink(settings.DATABASE_NAME)
+            except OSError:
+                pass
+        elif engine == &#x27;mysql&#x27;:
+            import MySQLdb as Database
+            kwargs = {
+                &#x27;user&#x27;: settings.DATABASE_USER,
+                &#x27;passwd&#x27;: settings.DATABASE_PASSWORD,
+            }
+            if settings.DATABASE_HOST.startswith(&#x27;/&#x27;):
+                kwargs[&#x27;unix_socket&#x27;] = settings.DATABASE_HOST
+            else:
+                kwargs[&#x27;host&#x27;] = settings.DATABASE_HOST
+            if settings.DATABASE_PORT:
+                kwargs[&#x27;port&#x27;] = int(settings.DATABASE_PORT)
+            connection = Database.connect(**kwargs)
+            drop_query = &#x27;DROP DATABASE IF EXISTS %s&#x27; % settings.DATABASE_NAME
+            create_query = &#x27;CREATE DATABASE %s&#x27; % settings.DATABASE_NAME
+            logging.info(&#x27;Executing... &quot;&#x27; + drop_query + &#x27;&quot;&#x27;)
+            connection.query(drop_query)
+            logging.info(&#x27;Executing... &quot;&#x27; + create_query + &#x27;&quot;&#x27;)
+            connection.query(create_query)
+        elif engine == &#x27;postgresql&#x27; or engine == &#x27;postgresql_psycopg2&#x27;:
+            if engine == &#x27;postgresql&#x27;:
+                import psycopg as Database
+            elif engine == &#x27;postgresql_psycopg2&#x27;:
+                import psycopg2 as Database
+    
+            if settings.DATABASE_NAME == &#x27;&#x27;:
+                from django.core.exceptions import ImproperlyConfigured
+                raise ImproperlyConfigured, &quot;You need to specify DATABASE_NAME in your Django settings file.&quot;
+            if settings.DATABASE_USER:
+                conn_string = &quot;user=%s&quot; % (settings.DATABASE_USER)
+            if settings.DATABASE_PASSWORD:
+                conn_string += &quot; password=&#x27;%s&#x27;&quot; % settings.DATABASE_PASSWORD
+            if settings.DATABASE_HOST:
+                conn_string += &quot; host=%s&quot; % settings.DATABASE_HOST
+            if settings.DATABASE_PORT:
+                conn_string += &quot; port=%s&quot; % settings.DATABASE_PORT
+            connection = Database.connect(conn_string)
+            connection.set_isolation_level(0) #autocommit false
+            cursor = connection.cursor()
+            drop_query = &#x27;DROP DATABASE %s&#x27; % settings.DATABASE_NAME
+            logging.info(&#x27;Executing... &quot;&#x27; + drop_query + &#x27;&quot;&#x27;)
+    
+            try:
+                cursor.execute(drop_query)
+            except Database.ProgrammingError, e:
+                logging.info(&quot;Error: &quot;+str(e))
+    
+            # Encoding should be SQL_ASCII (7-bit postgres default) or prefered UTF8 (8-bit)
+            create_query = (&quot;&quot;&quot;
+CREATE DATABASE %s
+    WITH OWNER = %s
+        ENCODING = &#x27;UTF8&#x27;
+        TABLESPACE = pg_default;
+&quot;&quot;&quot; % (settings.DATABASE_NAME, settings.DATABASE_USER))
+            logging.info(&#x27;Executing... &quot;&#x27; + create_query + &#x27;&quot;&#x27;)
+            cursor.execute(create_query)
+    
+        else:
+            raise CommandError, &quot;Unknown database engine %s&quot;, engine
+    
+        logging.info(&quot;Reset success&quot;)
+        
+
+</pre>

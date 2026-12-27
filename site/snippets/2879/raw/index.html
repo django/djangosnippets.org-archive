@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2879</title>
+<pre>from django import template
+from django.template import Node, Variable
+from django.template.base import TemplateSyntaxError
+from itertools import cycle as itertools_cycle
+
+&quot;&quot;&quot;{% safe_cycle %}
+
+This tag is equivalent to {% cycle %} but resets when we exit the
+containing loop.
+
+See Django ticket &quot;Cycle tag should reset after it steps out of scope&quot;
+https://code.djangoproject.com/ticket/5908
+
+This code is a lightly modified version of Simon Litchfield&#x27;s
+attachment on that ticket.
+
+&quot;&quot;&quot;
+
+register = template.Library()
+
+   
+class SafeCycleNode(Node):
+    def __init__(self, cyclevars, variable_name=None):
+        self.cyclevars = cyclevars
+        self.cycle_iter = itertools_cycle(cyclevars)
+        self.variable_name = variable_name
+
+    def render(self, context):
+        if context.has_key(&#x27;forloop&#x27;):
+            if not context.get(self):
+                context[self] = True
+                self.cycle_iter = itertools_cycle(self.cyclevars)
+        value = self.cycle_iter.next()
+        value = Variable(value).resolve(context)
+        if self.variable_name:
+            context[self.variable_name] = value
+        return value
+
+
+@register.tag
+def safe_cycle(parser, token):
+    &quot;&quot;&quot;
+    Cycles among the given strings each time this tag is encountered.
+
+    Within a loop, cycles among the given strings each time through
+    the loop::
+
+        {% for o in some_list %}
+            &lt;tr class=&quot;{% cycle &#x27;row1&#x27; &#x27;row2&#x27; %}&quot;&gt;
+                ...
+            &lt;/tr&gt;
+        {% endfor %}
+
+    Outside of a loop, give the values a unique name the first time you call
+    it, then use that name each sucessive time through::
+
+            &lt;tr class=&quot;{% cycle &#x27;row1&#x27; &#x27;row2&#x27; &#x27;row3&#x27; as rowcolors %}&quot;&gt;...&lt;/tr&gt;
+            &lt;tr class=&quot;{% cycle rowcolors %}&quot;&gt;...&lt;/tr&gt;
+            &lt;tr class=&quot;{% cycle rowcolors %}&quot;&gt;...&lt;/tr&gt;
+
+    You can use any number of values, seperated by spaces. Commas can also
+    be used to separate values; if a comma is used, the cycle values are
+    interpreted as literal strings.
+    &quot;&quot;&quot;
+
+    # Note: This returns the exact same node on each {% cycle name %} call;
+    # that is, the node object returned from {% cycle a b c as name %} and the
+    # one returned from {% cycle name %} are the exact same object.  This
+    # shouldn&#x27;t cause problems (heh), but if it does, now you know.
+    #
+    # Ugly hack warning: this stuffs the named template dict into parser so
+    # that names are only unique within each template (as opposed to using
+    # a global variable, which would make cycle names have to be unique across
+    # *all* templates.
+
+    args = token.split_contents()
+
+    if len(args) &lt; 2:
+        raise TemplateSyntaxError(&quot;&#x27;cycle&#x27; tag requires at least two arguments&quot;)
+
+    if &#x27;,&#x27; in args[1]:
+        # Backwards compatibility: {% cycle a,b %} or {% cycle a,b as foo %}
+        # case.
+        args[1:2] = [&#x27;&quot;%s&quot;&#x27; % arg for arg in args[1].split(&quot;,&quot;)]
+
+    if len(args) == 2:
+        # {% cycle foo %} case.
+        name = args[1]
+        if not hasattr(parser, &#x27;_namedCycleNodes&#x27;):
+            raise TemplateSyntaxError(&quot;No named cycles in template.&quot;
+                                      &quot; &#x27;%s&#x27; is not defined&quot; % name)
+        if not name in parser._namedCycleNodes:
+            raise TemplateSyntaxError(&quot;Named cycle &#x27;%s&#x27; does not exist&quot; % name)
+        return parser._namedCycleNodes[name]
+
+    if len(args) &gt; 4 and args[-2] == &#x27;as&#x27;:
+        name = args[-1]
+        node = SafeCycleNode(args[1:-2], name)
+        if not hasattr(parser, &#x27;_namedCycleNodes&#x27;):
+            parser._namedCycleNodes = {}
+        parser._namedCycleNodes[name] = node
+    else:
+        node = SafeCycleNode(args[1:])
+    return node
+</pre>

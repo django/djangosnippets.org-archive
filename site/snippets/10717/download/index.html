@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10717</title>
+<pre># ----------------------------------
+# middleware.py
+# ----------------------------------
+
+import json
+import copy
+
+from django.utils.deprecation import MiddlewareMixin
+from django.utils.translation import ugettext_lazy as _
+from django.core.serializers.json import DjangoJSONEncoder
+
+from rest_framework import status
+
+
+class BaseAPIResponseMiddleware(MiddlewareMixin):
+
+    def render_response(self, response):
+        &quot;&quot;&quot;
+        function to fixed the response API following with this format:
+
+        [1] success single
+            {
+             &quot;status&quot;: 200,
+             &quot;success&quot;: true,
+             &quot;message&quot;: &quot;The success message&quot;,
+             &quot;result&quot;: {}
+            }
+
+        [2] success list
+            {
+               &quot;status&quot;: 200,
+               &quot;success&quot;: true,
+               &quot;message&quot;: null,
+               &quot;results&quot;: [],
+
+               &quot;count&quot;: 2,
+               &quot;page_size&quot;: 5,
+               &quot;current_page&quot;: 1,
+               &quot;next&quot;: &quot;http://127.0.0.1:8000/api/page/?page=2&amp;search=a&quot;,
+               &quot;previous&quot;: null
+            }
+
+        [3] failed
+            {
+               &quot;status&quot;: 400,
+               &quot;success&quot;: false,
+               &quot;message&quot;: &quot;The failed message&quot;,
+               &quot;result&quot;: {}
+            }
+        &quot;&quot;&quot;
+        default_response_keys = (&#x27;status&#x27;, &#x27;status_http&#x27;, &#x27;detail&#x27;, &#x27;message&#x27;,
+                                 &#x27;success&#x27;, &#x27;non_field_errors&#x27;, &#x27;count&#x27;,
+                                 &#x27;page_size&#x27;, &#x27;current_page&#x27;, &#x27;next&#x27;,
+                                 &#x27;previous&#x27;, &#x27;result&#x27;, &#x27;results&#x27;)
+        response_data = copy.deepcopy(response.data)
+
+        # setup default result if doesn&#x27;t exist
+        if not any([&#x27;result&#x27; in response_data, &#x27;results&#x27; in response_data]):
+            response_data.update({&#x27;result&#x27;: {}})
+
+        # setup default message into response data
+        if &#x27;message&#x27; not in response_data:
+            response_data.update({&#x27;message&#x27;: None})
+
+        # store the status_code into response data
+        if &#x27;status&#x27; not in response_data:
+            response_data.update({&#x27;status&#x27;: response.status_code})
+
+        # store the status_http into response data
+        if &#x27;status_http&#x27; not in response_data:
+            response_data.update({&#x27;status_http&#x27;: response.status_code})
+
+        # updating the response message
+        if &#x27;detail&#x27; in response_data:
+            response_data.update({&#x27;message&#x27;: response_data.get(&#x27;detail&#x27;)})
+            del response_data[&#x27;detail&#x27;]
+
+        elif &#x27;non_field_errors&#x27; in response_data:
+            response_errors = &#x27;&lt;br /&gt;&#x27;.join(response_data.get(&#x27;non_field_errors&#x27;))
+            response_data.update({&#x27;message&#x27;: response_errors})
+            del response_data[&#x27;non_field_errors&#x27;]
+
+        # store the success boolean into response data
+        if response.status_code &gt;= 400:
+            response_errors = []
+            response_errors_keys = []
+
+            for (key, value) in response_data.items():
+                if key not in default_response_keys:
+                    errors = &#x27; &#x27;.join([str(v) for v in value])
+                    errors = &#x27;%s: %s&#x27; % (key, errors)
+                    response_errors.append(errors)
+                    response_errors_keys.append(key)
+
+            if len(response_errors) &gt; 0:
+                response_errors = &#x27;&lt;br /&gt;&#x27;.join(response_errors)
+                response_data.update({&#x27;message&#x27;: response_errors})
+
+            # deleting the errors in the field keys.
+            if len(response_errors_keys) &gt; 0:
+                list(map(response_data.pop, response_errors_keys))
+
+            if not response_data.get(&#x27;message&#x27;):
+                response_data.update({&#x27;message&#x27;: _(&#x27;Failed&#x27;)})
+
+            response_data.update({&#x27;success&#x27;: False,
+                                  &#x27;status_http&#x27;: status.HTTP_200_OK})
+
+        elif response.status_code &gt;= 100:
+            if not response_data.get(&#x27;message&#x27;):
+                response_data.update({&#x27;message&#x27;: _(&#x27;Success&#x27;)})
+
+            if &#x27;success&#x27; not in response_data:
+                response_data.update({&#x27;success&#x27;: True})
+
+        return response_data
+
+    def process_response(self, request, response):
+        if hasattr(response, &#x27;data&#x27;) and isinstance(response.data, dict):
+            try:
+                response_data = self.render_response(response)
+                response.status_code = response_data.get(&#x27;status_http&#x27;)
+
+                if &#x27;status_http&#x27; in response_data:
+                    del response_data[&#x27;status_http&#x27;]
+
+                response.data = response_data
+                response.content = json.dumps(response_data, cls=DjangoJSONEncoder)
+            except Exception:
+                pass
+        return response
+
+
+
+
+# --------------------------------------------------------------------
+# paginator.py
+# --------------------------------------------------------------------
+
+from __future__ import unicode_literals
+
+from collections import OrderedDict
+
+from django.conf import settings
+from django.core.paginator import (Paginator, EmptyPage, PageNotAnInteger)
+from django.utils.translation import ugettext_lazy as _
+
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.pagination import (PageNumberPagination, LimitOffsetPagination)
+
+
+class RestPagination(PageNumberPagination, LimitOffsetPagination):
+    &quot;&quot;&quot;
+    class FoobarPagiantion(RestPagination):
+        page_size = 10
+
+
+    class FoobarView(ListAPIView):
+        pagination_class = FoobarPagiantion
+    &quot;&quot;&quot;
+
+    def paginate_queryset(self, queryset, request, view=None):
+        queryset = super().paginate_queryset(queryset, request, view=view)
+        limit = request.query_params.get(&#x27;limit&#x27;)
+        if str(limit).isdigit():
+            return queryset[:int(limit)]
+        return queryset
+
+    def get_paginated_response(self, results):
+        next_link = self.get_next_link() if self.get_next_link() is not None else &#x27;&#x27;
+        prev_link = self.get_previous_link() if self.get_previous_link() is not None else &#x27;&#x27;
+
+        if settings.USE_SSL:
+            next_link = next_link.replace(&#x27;http:&#x27;, &#x27;https:&#x27;)
+            prev_link = prev_link.replace(&#x27;http:&#x27;, &#x27;https:&#x27;)
+
+        return Response(OrderedDict([
+            (&#x27;count&#x27;, self.page.paginator.count),
+            (&#x27;page_size&#x27;, self.page_size),
+            (&#x27;current_page&#x27;, self.page.number),
+            (&#x27;next&#x27;, next_link if next_link != &#x27;&#x27; else None),
+            (&#x27;previous&#x27;, prev_link if prev_link != &#x27;&#x27; else None),
+            (&#x27;status&#x27;, status.HTTP_200_OK),
+            (&#x27;message&#x27;, _(&#x27;Success&#x27;)),
+            (&#x27;success&#x27;, True),
+            (&#x27;results&#x27;, results)
+        ]))
+
+
+
+
+# --------------------------------------------------------------------
+# settings.py
+# --------------------------------------------------------------------
+
+&quot;&quot;&quot;
+MIDDLEWARE = [
+    ....
+
+    &#x27;path.to.middleware.BaseAPIResponseMiddleware&#x27;
+]
+
+
+REST_FRAMEWORK = {
+    ....
+
+    &#x27;DEFAULT_PAGINATION_CLASS&#x27;: &#x27;path.to.paginator.RestPagination&#x27;
+}
+&quot;&quot;&quot;</pre>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10332</title>
+<pre>import xlwt
+import datetime
+
+from django.forms.forms import pretty_name
+from django.core.exceptions import ObjectDoesNotExist
+
+HEADER_STYLE = xlwt.easyxf(&#x27;font: bold on&#x27;)
+DEFAULT_STYLE = xlwt.easyxf()
+CELL_STYLE_MAP = (
+    (datetime.date, xlwt.easyxf(num_format_str=&#x27;DD/MM/YYYY&#x27;)),
+    (datetime.time, xlwt.easyxf(num_format_str=&#x27;HH:MM&#x27;)),
+    (bool,          xlwt.easyxf(num_format_str=&#x27;BOOLEAN&#x27;)),
+)
+
+def multi_getattr(obj, attr, default=None):
+    attributes = attr.split(&quot;.&quot;)
+    for i in attributes:
+        try:
+            obj = getattr(obj, i)
+        except AttributeError:
+            if default:
+                return default
+            else:
+                raise
+    return obj
+
+def get_column_head(obj, name):
+    name = name.rsplit(&#x27;.&#x27;, 1)[-1]
+    return pretty_name(name)
+
+def get_column_cell(obj, name):
+    try:
+        attr = multi_getattr(obj, name)
+    except ObjectDoesNotExist:
+        return None
+    if hasattr(attr, &#x27;_meta&#x27;):
+        # A Django Model (related object)                                                                                                                                                                          
+        return unicode(attr).strip()
+    elif hasattr(attr, &#x27;all&#x27;):
+        # A Django queryset (ManyRelatedManager)                                                                                                                                                                   
+        return &#x27;, &#x27;.join(unicode(x).strip() for x in attr.all())
+    return attr
+
+def queryset_to_workbook(queryset, columns, header_style=None,
+                         default_style=None, cell_style_map=None):
+    workbook = xlwt.Workbook()
+    report_date = datetime.date.today()
+    sheet_name = &#x27;Export {0}&#x27;.format(report_date.strftime(&#x27;%Y-%m-%d&#x27;))
+    sheet = workbook.add_sheet(sheet_name)
+
+    if not header_style:
+        header_style = HEADER_STYLE
+    if not default_style:
+        default_style = DEFAULT_STYLE
+    if not cell_style_map:
+        cell_style_map = CELL_STYLE_MAP
+
+    obj = queryset.first()
+    for y, column in enumerate(columns):
+        value = get_column_head(obj, column)
+        sheet.write(0, y, value, header_style)
+
+    for x, obj in enumerate(queryset, start=1):
+        for y, column in enumerate(columns):
+            value = get_column_cell(obj, column)
+            style = default_style
+            for value_type, cell_style in cell_style_map:
+                if isinstance(value, value_type):
+                    style = cell_style
+            sheet.write(x, y, value, style)
+
+    return workbook
+</pre>

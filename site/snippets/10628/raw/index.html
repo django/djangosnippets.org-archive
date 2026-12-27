@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10628</title>
+<pre>from __future__ import unicode_literals
+
+import re
+from html import unescape, escape, entities
+from django.template.library import Library
+from django.utils.safestring import SafeString
+from django.conf import settings
+from hyphen import hyphenator, dictools
+
+register = Library()
+
+OUTSIDE_TAGS_RE = re.compile(r&#x27;([^&lt;]*)(&lt;[^&gt;]*&gt;)?&#x27;, re.MULTILINE)
+WORD_RE = re.compile(r&#x27;\w{5,}&#x27;)
+SHY = entities.html5[&#x27;shy;&#x27;]
+
+
+@register.filter
+def hyphen(txt, arg=None):
+    &quot;&quot;&quot;
+    Hyphenate a text by automatically adding `&amp;shy;` characters inside the
+    words. This will prompt the browser to add an hyphen at those locations if
+    needed.
+
+    Usage: `&lt;h1&gt;{{ page.title | hyphen }}&lt;/h1&gt;`
+
+    Inspired by https://djangosnippets.org/snippets/1446/
+
+    :param txt: string to hyphenate
+    :param arg: target language (in the `fr-fr` form)
+    :return: a hyphenated string
+    &quot;&quot;&quot;
+
+    if arg:
+        code = arg
+    else:
+        code = settings.LANGUAGE_CODE
+
+    s = code.split(&#x27;-&#x27;)
+    try:
+        lang = s[0].lower() + &#x27;_&#x27; + s[1].upper()
+    except IndexError:
+        lang = s[0].lower() + &#x27;_&#x27; + s[0].upper()
+
+    if not dictools.is_installed(lang):
+        dictools.install(lang)
+
+    h = hyphenator.Hyphenator(lang)
+
+    def hyphen_word(m):
+        return SHY.join(h.syllables(m.group(0)))
+
+    out = WORD_RE.sub(hyphen_word, txt)
+
+    return out
+
+
+@register.filter
+def hyphen_html(html, arg=None):
+    &quot;&quot;&quot;
+    Hyphenates the text inside HTML code using the `hyphen()` filter above.
+
+    Usage: `&lt;div class=&quot;content&quot;&gt;{{ page.body | hyphen_html }}&lt;/div&gt;`
+
+    :param html: HTML code to be hyphenated
+    :param arg: language code in the form `fr-fr`.
+    :return: a safe string with hyphenated HTML inside
+    &quot;&quot;&quot;
+
+    def hyphen_outside_tags(match):
+        return escape(hyphen(unescape(match.group(1)), arg)) + match.group(2)
+
+    out = OUTSIDE_TAGS_RE.sub(hyphen_outside_tags, str(html))
+
+    return SafeString(out)</pre>

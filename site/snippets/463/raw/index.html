@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 463</title>
+<pre>Models:
+
+class Delegate(models.Model):
+    username = models.ForeignKey(User,
+                                                        verbose_name=_(&quot;User Name&quot;),unique=True)
+    resume = models.TextField(_(&quot;Resume&quot;),blank=True,null=True)
+    location = models.TextField(_(&quot;City/Organisation&quot;),blank=True,null=True)
+    occupation = models.ForeignKey(Occupation,blank=True,null=True,
+                                                                verbose_name = _(&quot;Occupation&quot;))
+    photo = ImageField(_(&quot;Photo&quot;),upload_to=&quot;delphotos/&quot;,
+                                                                    blank=True,null=True)
+    class Admin:
+        pass
+    def __unicode__(self):
+            return _(u&quot;Username: %s&quot;) %(self.username)
+
+View:
+
+class Edituserform(forms.Form):
+    def __init__(self, *args, **kwargs):
+            super(Edituserform, self).__init__(*args, **kwargs)
+            # Generate choices
+            self.fields[&#x27;occupation&#x27;].choices = [(chld.id, 
+            chld.name) for chld in Occupation.objects.all()]
+ 
+    first_name = forms.CharField(max_length=30,
+                                            label=_(&quot;First Name or Initials&quot;),
+                                            required=False)
+    last_name = forms.CharField(max_length=30,
+                                            label=_(&quot;Last Name&quot;),
+                                            required=False)
+    occupation = forms.ChoiceField(label=_(&quot;Occupation&quot;),
+                                            choices=(),
+                                            required=False)
+    photo = forms.ImageField(label=_(&quot;Photo&quot;),
+                                            required=False)
+    resume = forms.CharField(max_length=1000,
+                                            label=_(&quot;Resume&quot;),
+                                            widget=forms.Textarea,
+                                            required=False)
+    location = forms.CharField(max_length=1000,
+                                            label=_(&quot;City/Organisation&quot;),
+                                            widget=forms.Textarea,
+                                            required=False)
+    pass1 = forms.CharField(max_length=50,widget=forms.PasswordInput,
+                                            label=_(&quot;Enter New Password&quot;),
+                                            required=False)
+    pass2 = forms.CharField(max_length=50,widget=forms.PasswordInput,
+                                            label=_(&quot;Enter New Password Again&quot;),
+                                            required=False)
+    # Hidden fields to store the url of photo for display
+    flname = forms.CharField(max_length=250,widget=forms.HiddenInput,
+                                            label=&#x27;&#x27;,
+                                            required=False)
+    flurl = forms.CharField(max_length=250,widget=forms.HiddenInput,
+                                            label=&#x27;&#x27;,
+                                            required=False)
+    def clean_pass2(self):
+        if self.cleaned_data[&#x27;pass1&#x27;] != self.cleaned_data[&#x27;pass2&#x27;]:
+                raise forms.ValidationError(&#x27;Passwords do not match&#x27;)
+        else:
+            if len(self.cleaned_data[&#x27;pass1&#x27;]) &lt; 6 and len(self.cleaned_data[&#x27;pass1&#x27;]) &gt;0:
+                raise forms.ValidationError(&#x27;Password must be at\
+            least 6 letters long&#x27;)
+            
+            
+@user_passes_test(lambda u: u.is_anonymous()==False ,login_url=&quot;/web/login/&quot;)    
+def edituser(request):
+    &quot;&quot;&quot;view to edit a user&#x27;s profile - this is saved in User and Delegate
+        &quot;&quot;&quot;
+    if request.POST:
+        form = Edituserform(request.POST,request.FILES)
+        if form.is_valid():
+                fm = form.cleaned_data
+                newuser = User.objects.get(pk=request.user.id)
+                newuser.first_name = fm[&#x27;first_name&#x27;]
+                newuser.last_name = fm[&#x27;last_name&#x27;]
+                if fm.get(&#x27;pass1&#x27;) and fm.get(&#x27;pass2&#x27;):
+                    newuser.set_password(fm[&#x27;pass1&#x27;])
+                newuser.save()
+                changed = False
+                newdel,created = Delegate.objects.get_or_create(username=request.user)
+                newdel.resume = fm[&#x27;resume&#x27;]
+                changed = True
+                newdel.occupation_id= int(fm[&#x27;occupation&#x27;])
+                changed = True
+                newdel.location = fm[&#x27;location&#x27;]
+                changed = True
+                newdel.save()
+                if request.FILES:
+                    # Delete the old photo
+                    pat = settings.MEDIA_ROOT+request.POST[&#x27;flname&#x27;]
+                    try:
+                        os.unlink(pat)
+                    except:
+                        pass
+                    newdel.save_photo_file(request.FILES[&#x27;photo&#x27;][&#x27;filename&#x27;],
+                                                                request.FILES[&#x27;photo&#x27;][&#x27;content&#x27;])
+                return HttpResponseRedirect(&quot;/web/&quot; )
+    else:
+        try:
+            id = request.user.id
+            usr = User.objects.get(pk=id)
+            data = {
+                            &#x27;username&#x27;: usr.username,
+                            &#x27;first_name&#x27;:usr.first_name,
+                            &#x27;last_name&#x27;: usr.last_name
+                            }
+            a = Delegate.objects.get(username=request.user)
+            data[&#x27;resume&#x27;] = a.resume
+            data[&#x27;occupation&#x27;] = a.occupation.id
+            data[&#x27;location&#x27;] = a.location
+            pat = settings.MEDIA_ROOT+a.photo
+            filedt = open(pat,&#x27;r&#x27;)
+            filedata = {
+                                &#x27;photo&#x27;:  {&#x27;filename&#x27;: a.get_photo_url(),&#x27;content&#x27;: filedt.read()}
+                                    }
+            try:
+                data[&#x27;flname&#x27;] = a.photo
+                data[&#x27;flurl&#x27;] = a.get_photo_url()
+            except:
+                pass
+            form = Edituserform(data,filedata)
+        except:
+            form = Edituserform(data)
+    return render_to_response(&quot;web/edituser.html&quot;,
+                              {&#x27;form&#x27;:form,
+                               &#x27;request&#x27;:request,
+                               })
+
+Template:
+
+{% extends &quot;base.html&quot; %}
+{% load i18n %}
+{% block centercontent %}
+&lt;h2&gt;{% trans &quot;Edit  profile for user:&quot; %} {{ form.data.username }}&lt;/h2&gt;
+&lt;p&gt;{% trans &quot;Edit your profile here. You can also change your password if you want&quot; %}&lt;/p&gt;
+&lt;p&gt;{% if form.errors %} Please correct the errors below {% endif %}&lt;/p&gt;
+&lt;form enctype=&quot;multipart/form-data&quot; method=&quot;POST&quot; action=&quot;.&quot;&gt;
+&lt;dl&gt;
+{% for field in form %}
+
+    &lt;dt&gt;{{ field.label_tag }}&lt;/dt&gt;
+
+{% ifequal field.name &#x27;photo&#x27; %}
+    &lt;a href=&quot;{{ form.data.flurl }}&quot;&gt;{{ form.data.flname }}&lt;/a&gt;&lt;/dd&gt;
+{% endifequal %}
+    &lt;dd&gt;{{ field }}&lt;/dd&gt;
+    {% if field.help_text %}&lt;dd&gt;{{ field.help_text }}&lt;/dd&gt;{% endif %}
+    {% if field.errors %}&lt;dd&gt;{{ field.errors }}&lt;/dd&gt;{% endif %}
+{% endfor %}
+&lt;/dl&gt;
+&lt;input type=&quot;submit&quot; name=&quot;Register&quot; value=&quot;{% trans &quot;Submit&quot; %}&quot;&gt;&lt;/p&gt;
+&lt;/form&gt;
+{% endblock %}</pre>

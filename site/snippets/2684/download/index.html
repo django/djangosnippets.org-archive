@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2684</title>
+<pre>from os import path
+from StringIO import StringIO
+from PIL import Image as PILImage
+
+from django.core.files.base import ContentFile
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+from fiber.models import Image
+
+
+@receiver(post_save, sender=Image)
+def resize_as_a_new_fiber_image(*args, **kwargs):
+    im = kwargs.get(&quot;instance&quot;, None)
+    max_width = 450
+    max_height = 300
+    if im.image.width &gt; max_width or im.image.height &gt; max_height:
+        size =  (max_width, max_height)
+        image = PILImage.open(im.image.path)
+        xxx, image_name = path.split(im.image.path)
+        if &quot;.&quot; in image_name:
+            image_name, extenstion = image_name.rsplit(&#x27;.&#x27;, 1)
+            name = &quot;%s_cropped.%s&quot; % (image_name, extenstion)
+        else:
+            name = &quot;%s_cropped&quot; % image_name
+        format = image.format
+        if image.mode not in (&quot;L&quot;, &quot;RGB&quot;):
+            image = image.convert(&quot;RGB&quot;)
+        resized_image = image.copy()
+        resized_image.thumbnail(size, PILImage.ANTIALIAS)
+        fp = StringIO()
+        resized_image.save(fp, format, quality=128)
+        cf = ContentFile(fp.getvalue())
+        fiber_image = Image(title=im.title)
+        fiber_image.image.save(name=name, content=cf, save=False)
+        fiber_image.save()</pre>

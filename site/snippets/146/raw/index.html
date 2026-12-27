@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 146</title>
+<pre># Author: aquila (tychen81@163.com)
+
+&quot;&quot;&quot;
+    Execute any python code.
+
+    Example:
+usage:
+1.
+{% exec %}
+class A:
+    def __call__(self):
+        print &quot;I Love Python!&quot;;
+{% endexec %}
+
+2.
+{% exec from django.conf import settings; %}
+
+3.
+{% exec %}
+try:
+	html = &#x27;&#x27;
+	if book:
+		html = book.TransToHtml().encode(&#x27;utf8&#x27;);
+except Exception,msg:
+	html = str(msg);
+	
+if settings.TEMPLATE_DEBUG:	
+	open(&#x27;c:/index.html&#x27;,&#x27;wb&#x27;).write(html);
+	
+{% endexec %}
+
+&quot;&quot;&quot;
+from django import template
+
+register = template.Library()
+
+class ExecNode(template.Node):
+    def __init__(self, arg, nodelist=None):
+        self._arg, self._nodelist = arg, nodelist;
+    
+    def render(self, context):
+        clist = list(context);
+        clist.reverse();
+
+        env = {}
+        for c in clist:
+            env.update(c)
+        
+        if self._nodelist!=None:
+            self._arg = self._nodelist.render(context);
+            
+        try:
+            exec self._arg.strip() in env;
+        except Exception,msg:
+            return str(msg);
+
+        for var in env.keys():
+            context[var] = env[var];            
+        return &#x27;&#x27;;
+    
+def do_exec(parser, token):
+    bits = token.contents.split()
+    code = &#x27;&#x27;;
+    if len(bits)==1:
+        nodelist = parser.parse((&#x27;endexec&#x27;,))
+        parser.delete_first_token();
+        return ExecNode(&#x27;&#x27;, nodelist);
+    else:
+        tagname, code = token.contents.split(None, 1);
+ 
+    return ExecNode(code);
+ 
+tag_exec = register.tag(&#x27;exec&#x27; , do_exec )
+</pre>

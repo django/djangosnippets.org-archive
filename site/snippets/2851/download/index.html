@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2851</title>
+<pre>def expand_patterns(urlpatterns):
+    new_patterns = []
+    def recursive_expand(patterns):
+        for p in patterns:
+            if getattr(p,&#x27;url_patterns&#x27;,False):
+                recursive_expand(p.url_patterns)
+            else:
+                new_patterns.append(p)
+    recursive_expand(patterns)
+    return new_patterns
+
+# Example usage, a Sitemap class
+class StaticSitemap(Sitemap):
+    &quot;&quot;&quot;Return the static sitemap items&quot;&quot;&quot;
+    priority = 0.4
+    changefreq = &#x27;yearly&#x27;
+
+    def __init__(self, patterns):
+        self.patterns = expand_patterns(patterns)
+        self._items = {}
+        self._initialize()
+
+    def _initialize(self):
+        do_not_show = [&#x27;logout&#x27;,&#x27;admin&#x27;,&#x27;login&#x27;]
+        for p in self.patterns:
+            if [url for url in do_not_show if url in p.regex.pattern]:
+                # do not show urls with this word in them
+                continue
+            if p.regex.groups:
+                # do not show dynamic urls, we handle those in another Sitemap class
+                continue
+            if &#x27;template_name&#x27; in p.default_args or &#x27;template&#x27; in p.default_args :
+                # only urls with templates, because we get mtime from the file
+               if getattr(p,&#x27;name&#x27;,False):
+                   # only views with names so reverse() can work on them
+                   self._items[p.name] = self._get_modification_date(p)
+
+    def _get_modification_date(self, p):
+        # We get the modification date from the template itself
+        if getattr(p,&#x27;default_args&#x27;,None):
+            if &#x27;template_name&#x27; in p.default_args:
+                template = p.default_args[&#x27;template_name&#x27;]
+            elif &#x27;template&#x27; in p.default_args:
+                template = p.default_args[&#x27;template&#x27;]
+            template_path = self._get_template_path(template)
+            mtime = os.stat(template_path).st_mtime
+            return datetime.datetime.fromtimestamp(mtime)
+
+    def _get_template_path(self, template_path):
+        for template_dir in settings.TEMPLATE_DIRS:
+            path = os.path.join(template_dir, template_path)
+            if os.path.exists(path):
+                return path
+        return None
+
+    def items(self):
+        return self._items.keys()
+
+    def changefreq(self, obj):
+        return &#x27;monthly&#x27; #Todo unhardcode this, somehow
+
+    def lastmod(self, obj):
+        return self._items[obj]
+
+    def location(self, obj):
+        return urlresolvers.reverse(obj)
+        </pre>

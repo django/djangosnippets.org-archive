@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 863</title>
+<pre>from django import newforms as forms
+from django.utils.encoding import StrAndUnicode, force_unicode
+from django.utils.safestring import mark_safe
+
+class ChoiceWithOtherRenderer(forms.RadioSelect.renderer):
+    &quot;&quot;&quot;RadioFieldRenderer that renders its last choice with a placeholder.&quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        super(ChoiceWithOtherRenderer, self).__init__(*args, **kwargs)
+        self.choices, self.other = self.choices[:-1], self.choices[-1]
+
+    def __iter__(self):
+        for input in super(ChoiceWithOtherRenderer, self).__iter__():
+            yield input
+        id = &#x27;%s_%s&#x27; % (self.attrs[&#x27;id&#x27;], self.other[0]) if &#x27;id&#x27; in self.attrs else &#x27;&#x27;
+        label_for = &#x27; for=&quot;%s&quot;&#x27; % id if id else &#x27;&#x27;
+        checked = &#x27;&#x27; if not force_unicode(self.other[0]) == self.value else &#x27;checked=&quot;true&quot; &#x27;
+        yield &#x27;&lt;label%s&gt;&lt;input type=&quot;radio&quot; id=&quot;%s&quot; value=&quot;%s&quot; name=&quot;%s&quot; %s/&gt; %s&lt;/label&gt; %%s&#x27; % (
+            label_for, id, self.other[0], self.name, checked, self.other[1])
+
+class ChoiceWithOtherWidget(forms.MultiWidget):
+    &quot;&quot;&quot;MultiWidget for use with ChoiceWithOtherField.&quot;&quot;&quot;
+    def __init__(self, choices):
+        widgets = [
+            forms.RadioSelect(choices=choices, renderer=ChoiceWithOtherRenderer),
+            forms.TextInput
+        ]
+        super(ChoiceWithOtherWidget, self).__init__(widgets)
+
+    def decompress(self, value):
+        if not value:
+            return [None, None]
+        return value
+
+    def format_output(self, rendered_widgets):
+        &quot;&quot;&quot;Format the output by substituting the &quot;other&quot; choice into the first widget.&quot;&quot;&quot;
+        return rendered_widgets[0] % rendered_widgets[1]
+
+class ChoiceWithOtherField(forms.MultiValueField):
+    &quot;&quot;&quot;
+    ChoiceField with an option for a user-submitted &quot;other&quot; value.
+
+    The last item in the choices array passed to __init__ is expected to be a choice for &quot;other&quot;. This field&#x27;s
+    cleaned data is a tuple consisting of the choice the user made, and the &quot;other&quot; field typed in if the choice
+    made was the last one.
+
+    &gt;&gt;&gt; class AgeForm(forms.Form):
+    ...     age = ChoiceWithOtherField(choices=[
+    ...         (0, &#x27;15-29&#x27;),
+    ...         (1, &#x27;30-44&#x27;),
+    ...         (2, &#x27;45-60&#x27;),
+    ...         (3, &#x27;Other, please specify:&#x27;)
+    ...     ])
+    ...
+    &gt;&gt;&gt; # rendered as a RadioSelect choice field whose last choice has a text input
+    ... print AgeForm()[&#x27;age&#x27;]
+    &lt;ul&gt;
+    &lt;li&gt;&lt;label for=&quot;id_age_0_0&quot;&gt;&lt;input type=&quot;radio&quot; id=&quot;id_age_0_0&quot; value=&quot;0&quot; name=&quot;age_0&quot; /&gt; 15-29&lt;/label&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;label for=&quot;id_age_0_1&quot;&gt;&lt;input type=&quot;radio&quot; id=&quot;id_age_0_1&quot; value=&quot;1&quot; name=&quot;age_0&quot; /&gt; 30-44&lt;/label&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;label for=&quot;id_age_0_2&quot;&gt;&lt;input type=&quot;radio&quot; id=&quot;id_age_0_2&quot; value=&quot;2&quot; name=&quot;age_0&quot; /&gt; 45-60&lt;/label&gt;&lt;/li&gt;
+    &lt;li&gt;&lt;label for=&quot;id_age_0_3&quot;&gt;&lt;input type=&quot;radio&quot; id=&quot;id_age_0_3&quot; value=&quot;3&quot; name=&quot;age_0&quot; /&gt; Other, please \
+specify:&lt;/label&gt; &lt;input type=&quot;text&quot; name=&quot;age_1&quot; id=&quot;id_age_1&quot; /&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+    &gt;&gt;&gt; form = AgeForm({&#x27;age_0&#x27;: 2})
+    &gt;&gt;&gt; form.is_valid()
+    True
+    &gt;&gt;&gt; form.cleaned_data
+    {&#x27;age&#x27;: (u&#x27;2&#x27;, u&#x27;&#x27;)}
+    &gt;&gt;&gt; form = AgeForm({&#x27;age_0&#x27;: 3, &#x27;age_1&#x27;: &#x27;I am 10 years old&#x27;})
+    &gt;&gt;&gt; form.is_valid()
+    True
+    &gt;&gt;&gt; form.cleaned_data
+    {&#x27;age&#x27;: (u&#x27;3&#x27;, u&#x27;I am 10 years old&#x27;)}
+    &gt;&gt;&gt; form = AgeForm({&#x27;age_0&#x27;: 1, &#x27;age_1&#x27;: &#x27;This is bogus text which is ignored since I didn\\&#x27;t pick &quot;other&quot;&#x27;})
+    &gt;&gt;&gt; form.is_valid()
+    True
+    &gt;&gt;&gt; form.cleaned_data
+    {&#x27;age&#x27;: (u&#x27;1&#x27;, u&#x27;&#x27;)}
+    &quot;&quot;&quot;
+    def __init__(self, *args, **kwargs):
+        fields = [
+            forms.ChoiceField(widget=forms.RadioSelect(renderer=ChoiceWithOtherRenderer), *args, **kwargs),
+            forms.CharField(required=False)
+        ]
+        widget = ChoiceWithOtherWidget(choices=kwargs[&#x27;choices&#x27;])
+        kwargs.pop(&#x27;choices&#x27;)
+        self._was_required = kwargs.pop(&#x27;required&#x27;, True)
+        kwargs[&#x27;required&#x27;] = False
+        super(ChoiceWithOtherField, self).__init__(widget=widget, fields=fields, *args, **kwargs)
+
+    def compress(self, value):
+        if self._was_required and not value or value[0] in (None, &#x27;&#x27;):
+            raise forms.ValidationError(self.error_messages[&#x27;required&#x27;])
+        if not value:
+            return [None, u&#x27;&#x27;]
+        return (value[0], value[1] if force_unicode(value[0]) == force_unicode(self.fields[0].choices[-1][0]) else u&#x27;&#x27;)</pre>

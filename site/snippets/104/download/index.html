@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 104</title>
+<pre>def apply_markup_filter(text):
+    &quot;&quot;&quot;
+    Applies a text-to-HTML conversion function to a piece of text and
+    returns the generated HTML.
+    
+    The function to use is derived from the value of the setting
+    ``MARKUP_FILTER``, which should be a 2-tuple:
+    
+        * The first element should be the name of a markup filter --
+          e.g.,&quot;markdown&quot; -- to apply. If no markup filter is desired,
+          set this to None.
+    
+        * The second element should be a dictionary of keyword
+          arguments which will be passed to the markup function. If no
+          extra arguments are desired, set this to an empty
+          dictionary; some arguments may still be inferred as needed,
+          however.
+    
+    So, for example, to use Markdown with safe mode turned on (safe
+    mode removes raw HTML), put this in your settings file::
+    
+        MARKUP_FILTER = (&#x27;markdown&#x27;, { &#x27;safe_mode&#x27;: True })
+    
+    Currently supports Textile, Markdown and reStructuredText, using
+    names identical to the template filters found in
+    ``django.contrib.markup``.
+    
+    &quot;&quot;&quot;
+    from django.conf import settings
+    markup_func_name, markup_kwargs = settings.MARKUP_FILTER
+    
+    if markup_func_name is None: # No processing is needed.
+        return text
+    
+    if markup_func_name not in (&#x27;textile&#x27;, &#x27;markdown&#x27;, &#x27;restructuredtext&#x27;):
+        raise ValueError(&quot;&#x27;%s&#x27; is not a valid value for the first element of MARKUP_FILTER; acceptable values are &#x27;textile&#x27;, &#x27;markdown&#x27;, &#x27;restructuredtext&#x27; and None&quot; % markup_func_name)
+    
+    if markup_func_name == &#x27;textile&#x27;:
+        import textile
+        if &#x27;encoding&#x27; not in markup_kwargs:
+            markup_kwargs.update(encoding=settings.DEFAULT_CHARSET)
+        if &#x27;output&#x27; not in markup_kwargs:
+            markup_kwargs.update(output=settings.DEFAULT_CHARSET)
+        return textile.textile(text, **markup_kwargs)
+    
+    elif markup_func_name == &#x27;markdown&#x27;:
+        import markdown
+        return markdown.markdown(text, **markup_kwargs)
+    
+    elif markup_func_name == &#x27;restructuredtext&#x27;:
+        from docutils import core
+        if &#x27;settings_overrides&#x27; not in markup_kwargs:
+            markup_kwargs.update(settings_overrides=getattr(settings, &quot;RESTRUCTUREDTEXT_FILTER_SETTINGS&quot;, {}))
+        if &#x27;writer_name&#x27; not in markup_kwargs:
+            markup_kwargs.update(writer_name=&#x27;html4css1&#x27;)
+        parts = core.publish_parts(source=text, **markup_kwargs)
+        return parts[&#x27;fragment&#x27;]</pre>

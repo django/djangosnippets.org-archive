@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 51</title>
+<pre>from django.db import models
+from django.utils import translation
+from django.utils.translation import gettext_lazy as _
+
+class XFieldList(list):
+    &quot;&quot;&quot; List for field names.
+    Changes &quot;*_&quot; to specific field names for the current language,
+    i.e.
+    &quot;sort_order&quot; =&gt; &quot;sort_order&quot;
+    &quot;title_&quot; =&gt; &quot;title&quot;, &quot;title_de&quot;, or &quot;title_es&quot;
+    &quot;__str__&quot; =&gt; &quot;__str__&quot;
+    &quot;&quot;&quot;
+    def __init__(self, sequence=[]):
+        self.sequence = sequence
+    def __iter__(self):
+        return iter(self._get_list())
+    def __getitem__(self, k):
+        return self._get_list()[k]
+    def __nonzero__(self):
+        return bool(self.sequence)
+    def __len__(self):
+        return len(self.sequence)
+    def __str__(self):
+        return str(self._get_list())
+    def __repr__(self):
+        return repr(self._get_list())
+    def _get_list(self):
+        language = translation.get_language()[:2]
+        result = []
+        for item in self.sequence:
+            if item[:1]==&quot;-&quot;:
+                order = &quot;-&quot;
+                item = item[1:]
+            else:
+                order = &quot;&quot;
+            if item[:2] == &quot;__&quot; or item[-1:] != &quot;_&quot;:
+                result.append(order + item)
+            else:
+                if language == &quot;en&quot;:
+                    result.append(order + item[:-1])
+                else:
+                    result.append(order + item + language)
+        return result
+
+class TranslatableContent(models.Model):
+    title = models.CharField(_(&quot;Title&quot;), maxlength=255)
+    title_de = models.CharField(_(&quot;Title (DE)&quot;), maxlength=255, blank=True)
+    title_lt = models.CharField(_(&quot;Title (LT)&quot;), maxlength=255, blank=True)
+    content = models.TextField(_(&quot;Content&quot;))
+    content_de = models.TextField(_(&quot;Content (DE)&quot;), blank=True)
+    content_lt = models.TextField(_(&quot;Content (LT)&quot;), blank=True)
+    is_published = models.BooleanField(_(&quot;Published&quot;))
+    class Admin:
+        list_display = XFieldList([&#x27;title_&#x27;, &#x27;content_&#x27;, &#x27;is_published&#x27;])
+    class Meta:
+        verbose_name = _(&quot;translatable content&quot;)
+        verbose_name_plural = _(&quot;translatable content&quot;)
+        ordering = XFieldList([&#x27;title_&#x27;, &#x27;is_published&#x27;])
+    def __str__(self):
+        return self.get_title()
+    def get_title(self, language=None):
+        return getattr(self, &quot;title_%s&quot; % (language or translation.get_language()[:2]), &quot;&quot;) or self.title
+    def get_content(self, language=None):
+        return getattr(self, &quot;content_%s&quot; % (language or translation.get_language()[:2]), &quot;&quot;) or self.content
+</pre>

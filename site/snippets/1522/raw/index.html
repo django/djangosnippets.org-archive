@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1522</title>
+<pre>import os,sys,shutil,pexpect
+sys.path.insert(0,os.path.abspath(&quot;.&quot;))
+from paver.easy import *
+import settings
+
+&quot;&quot;&quot;
+Pavement file to help with deploying django.
+&quot;&quot;&quot;
+
+@task
+@cmdopts([
+	(&quot;server=&quot;,&quot;s&quot;,&quot;The server to deploy to, this should be a key in the DEPLOYMENTS hash in django settings&quot;),
+	(&quot;config=&quot;,&quot;c&quot;,&quot;The config file to use as the settings.py, (any file in the ./configs/ folder)&quot;),
+	(&quot;password=&quot;,&quot;p&quot;,&quot;The password for the target servers&#x27; username, for scp file copying.&quot;),
+	(&quot;quiet&quot;,&quot;q&quot;,&quot;Whether or not the scp copy is quiet&quot;)
+])
+def deploy(options):
+	&quot;&quot;&quot;
+	Deploy this project using a deployment option from the settings file.
+	Your settings file needs to have a &quot;DEPLOYMENTS&quot; hash available, ex:
+	DEPLOYMENTS={
+		&#x27;slicehost&#x27;:{
+			&#x27;ip&#x27;:&#x27;67.23.1.83&#x27;,
+			&#x27;user&#x27;:&#x27;admin&#x27;,
+			&#x27;dir&#x27;:&#x27;/var/www/vhosts/aaron/cherokee/project/&#x27;
+		}
+	}
+	&quot;&quot;&quot;
+	if not hasattr(options,&quot;server&quot;):
+		print &quot;the server parameter is required, run &#x27;paver deploy help&#x27;.&quot;
+		exit()
+	if not settings.DEPLOYMENTS.get(options.server):
+		print &quot;The server you supplied does not exist in the DEPLOYMENT hash in your settings file.&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	server=settings.DEPLOYMENTS[options.server]
+	if not server.get(&quot;user&quot;,False):
+		print &quot;The target server doesn&#x27;t have a &#x27;user&#x27; key.&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	if not server.get(&quot;ip&quot;,False):
+		print &quot;The target server doesn&#x27;t have an &#x27;ip&#x27; key.&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	if not server.get(&quot;dir&quot;,False):
+		print &quot;The target server doesn&#x27;t have a &#x27;dir&#x27; key.&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	if not server.get(&quot;password&quot;,False) and not hasattr(options,&quot;password&quot;):
+		print &quot;The target server doesn&#x27;t have a &#x27;password&#x27; key, and you didn&#x27;t specify the &#x27;password&#x27; switch, I need the password from one or the other.&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	settingfile=os.path.abspath(&quot;settings.py&quot;)
+	tmp_setting=os.path.abspath(&quot;settings_tmp.py&quot;)
+	moved_tmp=False
+	if os.path.exists(settingfile):
+		moved_tmp=True
+		shutil.move(settingfile,tmp_setting)
+	preplibapps(options)
+	if moved_tmp: shutil.move(tmp_setting,settingfile)
+	mvconfig(options)
+	if hasattr(options,&quot;quiet&quot;): child=pexpect.spawn(&#x27;scp -r -q &#x27;+os.path.abspath(&quot;.&quot;)+&#x27; &#x27;+server.get(&quot;user&quot;)+&quot;@&quot;+server.get(&quot;ip&quot;)+&quot;:&quot;+server.get(&quot;dir&quot;))
+	else: child=pexpect.spawn(&#x27;scp -r &#x27;+thispath+&#x27; &#x27;+server.get(&quot;user&quot;)+&quot;@&quot;+server.get(&quot;ip&quot;)+&quot;:&quot;+server.get(&quot;dir&quot;))
+	child.expect(&#x27;.ssword:*&#x27;)
+	child.sendline(options.password)
+	child.interact()
+
+@task
+@cmdopts([
+	(&quot;config=&quot;,&quot;c&quot;,&quot;The config file to use as the settings.py, (any file in the ./configs/ folder)&quot;)
+])
+def mvconfig(options):
+	&quot;&quot;&quot;copy a saved config file from configs/ to settings.py&quot;&quot;&quot;
+	if not hasattr(options,&quot;config&quot;):
+		print &quot;The config parameter is required, run &#x27;paver help deploy&#x27;&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	setting=os.path.abspath(&quot;./configs/&quot;+options.config+&quot;.py&quot;)
+	if not os.path.exists(setting):
+		print &quot;The file &quot;+setting+&quot; doesn&#x27;t exist&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	copyto=os.path.abspath(&quot;settings.py&quot;)
+	print &quot;copying file &quot;+setting+&quot; to &quot;+copyto
+	shutil.copy(setting,copyto)
+
+@task
+def preplibapps():
+	&quot;&quot;&quot;
+	Move lib apps into libs folder. Your settings file should have a LIB_APPS tuple available. EX:
+	--
+	LIB_APPS=(
+		&#x27;dilla&#x27;,
+		&#x27;antaresia&#x27;,
+		&#x27;debug_toolbar&#x27;,
+	)
+	INSTALLED_APPS=(...)
+	INSTALLED_APPS+=LIB_APPS
+	--
+	Every library app needs to be discoverable in your python path.
+	&quot;&quot;&quot;
+	if not hasattr(settings,&quot;LIB_APPS&quot;):
+		print &quot;your settings module needs to have a LIB_APPS tuple, it wasn&#x27;t found.&quot;	
+		exit()
+	lib_apps=settings.LIB_APPS
+	paths=sys.path
+	found_apps={}
+	libappsdir=os.path.abspath(&quot;libs&quot;)
+	if os.path.exists(libappsdir): shutil.rmtree(libappsdir)
+	for path in paths:
+		for app in lib_apps:
+			if found_apps.get(app,None): continue
+			apppath=os.path.abspath(path+&quot;/&quot;+(app.replace(&quot;.&quot;,&quot;/&quot;))+&quot;/&quot;)
+			if os.path.exists(apppath):
+				found_apps[app]=True
+				shutil.copytree(apppath,(&quot;./libs/&quot;+app+&quot;/&quot;))
+	for app in lib_apps:
+		if not found_apps.get(app,None):
+			print &quot;App &quot;+app+&quot; was not found, and cannot be copied into the vedor/apps directory. Make sure it&#x27;s in your python path.&quot;
+	os.system(&quot;touch ./libs/__init__.py&quot;)
+
+@task
+@cmdopts([
+	(&quot;config=&quot;,&quot;c&quot;,&quot;The new name of the config file (without .py), which get&#x27;s stored in configs/&quot;)
+])
+def savesettingsas(options):
+	&quot;&quot;&quot;Save the current settings.py file as another config file in the configs/ directory.&quot;&quot;&quot;
+	if not hasattr(options,&quot;config&quot;):
+		print &quot;The config switch is required, run paver help savesettingsas for more info.&quot;
+		print &quot;Not doing anything.&quot;
+		exit()
+	setting=os.path.abspath(&quot;settings.py&quot;)
+	dest=os.path.abspath(&quot;./configs/&quot;+options.config+&quot;.py&quot;)
+	if not os.path.exists(setting):
+		print &quot;settings.py doesn&#x27;t exist, not doing anything.&quot;
+		exit()
+	shutil.copy(setting,dest)</pre>

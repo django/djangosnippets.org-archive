@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 36</title>
+<pre>from django import template
+from django.conf import settings
+
+from docutils import nodes
+from docutils.parsers.rst import directives
+from pygments import highlight
+from pygments.lexers import get_lexer_by_name
+from pygments.formatters import HtmlFormatter
+
+
+pygments_formatter = HtmlFormatter()
+
+def pygments_directive(name, arguments, options, content, lineno,
+                       content_offset, block_text, state, state_machine):
+    try:
+        lexer = get_lexer_by_name(arguments[0])
+    except ValueError:
+        # no lexer found - use the text one instead of an exception
+        lexer = get_lexer_by_name(&#x27;text&#x27;)
+    parsed = highlight(u&#x27;\n&#x27;.join(content), lexer, pygments_formatter)
+    return [nodes.raw(&#x27;&#x27;, parsed, format=&#x27;html&#x27;)]
+pygments_directive.arguments = (1, 0, 1) 
+pygments_directive.content = 1
+directives.register_directive(&#x27;code&#x27;, pygments_directive)
+
+
+register = template.Library()
+
+@register.filter
+def rest ( value, headerlevel=2 ): 
+    try:
+        from docutils.core import publish_parts
+    except ImportError:
+        if settings.DEBUG:
+            raise template.TemplateSyntaxError, &quot;Error in {% rest %} filter: The Python docutils library isn&#x27;t installed.&quot;
+        return value
+    else:
+        docutils_settings = getattr(settings, &quot;REST_FILTER_SETTINGS&quot;, {&#x27;initial_header_level&#x27;: int(headerlevel)})
+        parts = publish_parts(source=value, writer_name=&quot;html4css1&quot;, settings_overrides=docutils_settings)
+        return parts[&quot;html_body&quot;]</pre>

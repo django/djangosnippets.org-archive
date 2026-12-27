@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 648</title>
+<pre>#!/usr/bin/python
+import os
+import sys
+import pprint
+from django.core.management import setup_environ
+
+# personal data
+USER = &#x27;vyvyan&#x27;
+EMAIL = &#x27;Vyvyan Basterd@bbc.com&#x27;
+PASSWORD = &#x27;SPG&#x27;
+
+
+# preparing environment
+PROJECT = sys.argv[1]
+CWD = os.getcwd()
+
+PROJECT_ROOT = &#x27;%s/%s&#x27; % (CWD, PROJECT)
+PYTHON_PATH = &#x27;%s/%s/src&#x27; % (CWD, PROJECT)
+SRC_PATH = &#x27;%s/%s/src/%s&#x27; % (CWD, PROJECT, PROJECT)
+
+sys.path.append(PYTHON_PATH)
+
+
+# replacement values for settings 
+my_settings = dict(
+    ADMINS = ((USER, EMAIL),),
+    TIME_ZONE = &#x27;Europe/London&#x27;,
+    DATABASE_ENGINE = &#x27;sqlite3&#x27;,
+    DATABASE_NAME = &#x27;%s/%s.db&#x27; % (PROJECT_ROOT, PROJECT),
+    MEDIA_ROOT = &#x27;%s/media_root&#x27; % PROJECT_ROOT,
+    MEDIA_URL = &#x27;/media_root&#x27;,
+    TEMPLATE_DIRS = (&#x27;%s/templates&#x27; % PROJECT_ROOT,),
+    )
+
+
+# creating project dirctories
+os.mkdir(PROJECT_ROOT)
+sub_dir = (&#x27;src&#x27;, &#x27;site_media&#x27;, &#x27;templates&#x27;, &#x27;media_root&#x27;,
+    &#x27;site_media/images&#x27;, &#x27;site_media/css&#x27;, &#x27;site_media/js&#x27;)
+for d in sub_dir:
+    os.mkdir(&#x27;%s/%s&#x27; % (PROJECT_ROOT, d))
+
+
+# run startproject
+os.chdir(PYTHON_PATH)
+os.system(&#x27;django-admin.py startproject %s&#x27; % PROJECT)
+
+
+# rewrite settings.py
+settings = __import__(&#x27;%s/settings&#x27; % PROJECT)
+
+for k, v in my_settings.items():
+    setattr(settings, k, v)
+# enabling admin app 
+setattr(settings, &#x27;INSTALLED_APPS&#x27;, settings.INSTALLED_APPS + (&#x27;django.contrib.admin&#x27;,))
+
+
+settings_file = &#x27;%s/settings.py&#x27; % SRC_PATH
+pp = pprint.PrettyPrinter(indent=4, width=50)
+f = file(settings_file, &#x27;w&#x27;)
+for attr in dir(settings):
+    if not attr.startswith(&#x27;__&#x27;):
+        f.write(&#x27;%s = &#x27; % attr)
+        f.write(pp.pformat(getattr(settings, attr)))
+        f.write(&#x27;\n\n&#x27;)
+f.close()
+
+
+# running snycdb
+os.chdir(SRC_PATH)
+os.system(&#x27;python manage.py syncdb --noinput&#x27;)
+
+
+#setting up django env
+setup_environ(settings)
+
+
+# creating superuser
+from django.contrib.auth.models import User
+u = User.objects.create_user(USER, EMAIL, PASSWORD)
+u.is_staff = True
+u.is_active = True
+u.is_superuser = True
+u.save()
+print &quot;Superuser created successfully.&quot;
+
+
+# enabling admin in urls.py
+urls = &#x27;%s/urls.py&#x27; % SRC_PATH
+content = &#x27;&#x27;
+f = file(urls)
+for line in f:
+    if line.find(&#x27;admin/&#x27;) &gt;=0:
+        content += line[2:]
+    else:
+        content += line
+f.close()
+f = file(urls, &#x27;w&#x27;)
+f.write(content)
+f.close()</pre>

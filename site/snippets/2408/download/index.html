@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2408</title>
+<pre>from abc import abstractmethod
+from django.db import models
+from django.db.models import query
+
+
+class PolymorphicQuerySet(query.QuerySet):
+    
+    def get(self, *args, **kwargs):
+        if kwargs.has_key(&#x27;model_class&#x27;):
+            cls = kwargs.pop(&#x27;model_class&#x27;)
+            kwargs[&#x27;mod&#x27;] = cls.__module__
+            kwargs[&#x27;cls&#x27;] = cls.__name__
+        return super(PolymorphicQuerySet, self).get(*args, **kwargs)
+    
+    def filter(self, *args, **kwargs):
+        if kwargs.has_key(&#x27;model_class&#x27;):
+            cls = kwargs.pop(&#x27;model_class&#x27;)
+            kwargs[&#x27;mod&#x27;] = cls.__module__
+            kwargs[&#x27;cls&#x27;] = cls.__name__
+        return super(PolymorphicQuerySet, self).filter(*args, **kwargs)
+
+
+class PolymorphicManager(models.Manager):
+    
+    def get_query_set(self):
+        return PolymorphicQuerySet(self.model, using=self._db)
+    
+    def get(self, *args, **kwargs):
+        return self.get_query_set().get(*args, **kwargs)
+    
+    def filter(self, *args, **kwargs):
+        return self.get_query_set().filter(*args, **kwargs)
+
+
+class PolymorphicModel(models.Model):
+    
+    classes = dict()
+    mod = models.CharField(max_length=50)
+    cls = models.CharField(max_length=30)
+    
+    class Meta:
+        abstract = True
+    
+    @staticmethod
+    def __new__(cls, *args, **kwargs):
+        if len(args) &gt; len(cls._meta.fields):
+            raise IndexError(&quot;Number of args exceeds number of fields&quot;)
+        c = None
+        m = None
+        fields_iter = iter(cls._meta.fields)
+        for val, field in itertools.izip(args, fields_iter):
+            if field.name == &#x27;cls&#x27;:
+                c = val
+            elif field.name == &#x27;mod&#x27;:
+                m = val
+        if c is None:
+            c = kwargs.get(&#x27;cls&#x27;, None)
+        if m is None:
+            m = kwargs.get(&#x27;mod&#x27;, None)
+        if c is not None:
+            assert m is not None
+            m = str(m)
+            c = str(c)
+            if not Model.classes.has_key(c):
+                cls = getattr(__import__(m, globals(), locals(), [c]), c)
+                PolymorphicModel.classes[(m, c)] = cls
+            else:
+                cls = Model.classes[(m, c)]
+        return super(PolymorphicModel, cls).__new__(cls, *args, **kwargs)
+    
+    def save(self, *args, **kwargs):
+        if not self.cls:
+            self.mod = self.__class__.__module__
+            self.cls = self.__class__.__name__
+            super(PolymorphicModel, self).save(*args, **kwargs)
+
+
+class SomeBase(PolymorphicModel):
+
+    a = IntegerField(default=0)
+    b = IntegerField(default=0)
+    
+    @abstractmethod
+    def something(self): pass
+
+
+class SomeDerivedA(SomeBase):
+    
+    class Meta:
+        proxy = True
+
+    def something(self):
+        self.a += 1
+
+
+class SomeDerivedB(SomeBase):
+    
+    class Meta:
+        proxy = True
+
+    def something(self):
+        self.b += 1
+
+
+class SomeCollection(models.Model):
+    
+    values = models.ManyToManyField(SomeBase)
+
+
+&gt;&gt;&gt; a = SomeDerivedA()
+&gt;&gt;&gt; a.save()
+&gt;&gt;&gt; b = SomeDerivedB()
+&gt;&gt;&gt; b.save()
+&gt;&gt;&gt; x = SomeCollection()
+&gt;&gt;&gt; x.values = [a, b]
+&gt;&gt;&gt; x.save()
+
+&gt;&gt;&gt; y = SomeCollection.objects.get(pk=x.pk)
+&gt;&gt;&gt; y.values.objects[0].something()
+&gt;&gt;&gt; y.values.objects[0].a
+1
+&gt;&gt;&gt; y.values.objects[0].b
+0
+&gt;&gt;&gt; y.values.objects[1].something()
+&gt;&gt;&gt; y.values.objects[1].a
+0
+&gt;&gt;&gt; y.values.objects[1].b
+1
+</pre>

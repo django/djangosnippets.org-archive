@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2075</title>
+<pre>calbtn = u&#x27;&#x27;&#x27;&lt;img src=&quot;/static/images/cal.png&quot; alt=&quot;calendar&quot; id=&quot;%s_btn&quot; 
+style=&quot;cursor: pointer; width: 18px; height:18px; vertical-align:middle; float: none;&quot; title=&quot;Select date&quot; /&gt;
+&lt;script type=&quot;text/javascript&quot;&gt;
+    function onJalaliDateSelected(calendar, date) {
+        var e = document.getElementById(&quot;%s&quot;);
+        var str = calendar.date.getFullYear() + &quot;-&quot; + (calendar.date.getMonth() + 1) + &quot;-&quot; + calendar.date.getDate();
+        e.value = str;
+    }
+    Calendar.setup({
+        inputField     :    &quot;%s_display&quot;,   
+        button         :    &quot;%s_btn&quot;,
+        ifFormat       :    &quot;%s&quot;,
+        dateType       :    &quot;jalali&quot;,
+        weekNumbers    :     false,
+        onUpdate       :     onJalaliDateSelected
+    });
+&lt;/script&gt;&#x27;&#x27;&#x27;
+
+class DateTimeWidget(forms.widgets.TextInput):
+    class Media:
+        css = {
+            &#x27;all&#x27;: (&#x27;/static/styles/jscalendar/skins/calendar-system.css&#x27;,)
+        }
+        js = (
+              &#x27;/static/js/jscalendar/jalali.js&#x27;,
+              &#x27;/static/js/jscalendar/calendar.js&#x27;,
+              &#x27;/static/js/jscalendar/calendar-setup.js&#x27;,
+              &#x27;/static/js/jscalendar/lang/calendar-fa.js&#x27;,
+        )
+
+    dformat = &#x27;%Y-%m-%d&#x27;
+    def render(self, name, value, attrs=None):
+        if value is None: value = &#x27;&#x27;
+        final_attrs = self.build_attrs(attrs, type=self.input_type, name=name)
+        if value != &#x27;&#x27;:
+            try:
+                final_attrs[&#x27;value&#x27;] = \
+                                   force_unicode(value.strftime(self.dformat))
+            except:
+                final_attrs[&#x27;value&#x27;] = \
+                                   force_unicode(value)
+        if not final_attrs.has_key(&#x27;id&#x27;):
+            final_attrs[&#x27;id&#x27;] = u&#x27;%s_id&#x27; % (name)
+        id = final_attrs[&#x27;id&#x27;]
+
+        jsdformat = self.dformat #.replace(&#x27;%&#x27;, &#x27;%%&#x27;)
+        cal = calbtn % (id, id, id, id, jsdformat)
+        parsed_atts = forms.util.flatatt(final_attrs)
+        a = u&#x27;&lt;span&gt;&lt;input type=&quot;text&quot; id=&quot;%s_display&quot; /&gt;&lt;input type=&quot;hidden&quot; %s/&gt; %s%s&lt;/span&gt;&#x27; % (id, parsed_atts, self.media, cal)
+        return mark_safe(a)
+
+    def value_from_datadict(self, data, files, name):
+        dtf = forms.fields.DEFAULT_DATETIME_INPUT_FORMATS
+        empty_values = forms.fields.EMPTY_VALUES
+
+        value = data.get(name, None)
+        if value in empty_values:
+            return None
+        if isinstance(value, datetime.datetime):
+            return value
+        if isinstance(value, datetime.date):
+            return datetime.datetime(value.year, value.month, value.day)
+        for format in dtf:
+            try:
+                return datetime.datetime(*time.strptime(value, format)[:6])
+            except ValueError:
+                continue
+        return None
+
+    def _has_changed(self, initial, data):
+        &quot;&quot;&quot;
+        Return True if data differs from initial.
+        Copy of parent&#x27;s method, but modify value with strftime function before final comparsion
+        &quot;&quot;&quot;
+        if data is None:
+            data_value = u&#x27;&#x27;
+        else:
+            data_value = data
+
+        if initial is None:
+            initial_value = u&#x27;&#x27;
+        else:
+            initial_value = initial
+
+        try:
+            if force_unicode(initial_value.strftime(self.dformat)) != force_unicode(data_value.strftime(self.dformat)):
+                return True
+        except:
+            if force_unicode(initial_value) != force_unicode(data_value):
+                return True
+        return False
+</pre>

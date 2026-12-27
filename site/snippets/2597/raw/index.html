@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2597</title>
+<pre>import re
+import hashlib
+from django import template
+
+register = template.Library()
+
+class ToHexWebColorNode(template.Node):
+    def __init__(self, vartoconvert, varnametostoreas=False):
+        self.vartoconvert = template.Variable(vartoconvert)
+        self.varnametostoreas = varnametostoreas
+
+    def render(self, context):
+        try:
+            actual_vartoconvert = self.vartoconvert.resolve(context)
+        except template.VariableDoesNotExist:
+            raise Exception(self.vartoconvert)
+            return &#x27;&#x27;
+        
+        hexcolor = &#x27;#&#x27; + hashlib.md5(str(actual_vartoconvert)).hexdigest()[-6:]
+        
+        if self.varnametostoreas: 
+            context[self.varnametostoreas] = hexcolor
+            return &#x27;&#x27;
+        else:
+            return hexcolor
+
+def tohexwebcolor(parser, token):
+    &quot;&quot;&quot;
+    This tag will take a value (castable to string) and map it to a unique hex web color.
+    
+    Usage::
+        
+        {% load tohexwebcolor %} {% tohexwebcolor context-variable %} --- outputs a webhex color with the hash (#) prefix
+        {% load tohexwebcolor %} {% tohexwebcolor context-variable as &quot;variable-name&quot; %} --- puts the variable into template context
+    
+    Example::
+
+        Template context contains {{client}} model instance.
+        
+        {% load tohexwebcolor %}
+        &lt;span style=&#x27;background-color: {% tohexwebcolor client.id %}&#x27;&gt;{{client.name}}&lt;/span&gt;
+
+    &quot;&quot;&quot;
+    try:
+        # split_contents() knows not to split quoted strings.
+        tag_name, bits = token.split_contents()
+    except ValueError:
+        raise template.TemplateSyntaxError(&quot;Incorrect tag arguments. &quot;
+                                  &quot;Usage: {%% %r context-variable as \&quot;varname\&quot; %%} OR {%% %r context-variable %%}&quot; % token.contents.split()[0] )
+
+            
+    if (isinstance(bits, list) and (len(bits) &gt; 3 or (len(bits)== 3 and bits[1] != &#x27;as&#x27;))):
+        raise template.TemplateSyntaxError(&quot;Incorrect tag arguments. &quot;
+                                  &quot;Usage: {%% %s context-variable as \&quot;varname\&quot; %%} OR {%% %s context-variable %%}  %s &quot; % (tag_name,tag_name, bits) )
+    
+    if len(bits)== 3: # tag called in &#x27;as&#x27; mode we know bits[1] is as
+        var_name = bits(1)
+        return ToHexWebColorNode(bits[0], bits[2])
+    
+    return ToHexWebColorNode(bits) # only one variable passed
+    
+register.tag(&#x27;tohexwebcolor&#x27;, tohexwebcolor)</pre>

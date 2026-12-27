@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1397</title>
+<pre># ---------------------------------------- 
+#          ActiveDirectoryBackend
+# ---------------------------------------- 
+#
+# Created new snippet: 
+#       http://www.djangosnippets.org/snippets/edit/1397/
+# based on:
+#       http://www.djangosnippets.org/snippets/501/
+# similar snippet (ldaps:// - secured) is on: 
+#       http://www.djangosnippets.org/snippets/901/
+# 
+# ---------- settings.py -------------------
+# 
+#     # Active directory auth backend setup 
+#     # on win32 check env.vars:
+#     #   USERDNSDOMAIN=EXAMPLE.COM
+#     #   USERDOMAIN=EXAMPLE
+#     AD_DNS_NAME = &#x27;domaindnsname.local&#x27;
+#     AD_NT4_DOMAIN = &#x27;DOMAINNAME&#x27; # This is the NT4/Samba domain name
+#     AD_SEARCH_DN = &#x27;dc=domaindnsname,dc=local&#x27;
+#     AD_LDAP_PORT = 389
+# 
+#     AUTHENTICATION_BACKENDS = (
+#                               &#x27;company.django.auth.ActiveDirectoryBackend&#x27;,
+#                               # if you want to have default django backend too
+#                               &#x27;django.contrib.auth.backends.ModelBackend&#x27;,
+#                               )
+#     
+import ldap
+import logging
+from django.contrib.auth.models import User
+from django.contrib.auth.backends import ModelBackend
+from django.conf import settings
+
+logger = logging.getLogger()
+
+# -------------------------------------------
+
+# general function - belongs to utils
+def get_exc_str(bClear=False):
+   import sys, traceback
+   x=sys.exc_info()
+   if not x[0]:
+      return &quot;No py exception&quot;
+   out=&quot;%s/%s/%s&quot; % (str(x[0]), str(traceback.extract_tb(x[2])), str(x[1]))
+   if bClear:
+      sys.exc_clear()
+   return out
+
+# --------------------------------------------
+
+class ADUser(object):
+
+    # class level, makes &quot;operational error&quot; problem by search occurs less
+    ldap_connection = None 
+    AD_SEARCH_FIELDS = [&#x27;mail&#x27;,&#x27;givenName&#x27;,&#x27;sn&#x27;,&#x27;sAMAccountName&#x27;]
+
+    @classmethod
+    def get_ldap_url(cls):
+        return &#x27;ldap://%s:%s&#x27; % (settings.AD_DNS_NAME, settings.AD_LDAP_PORT)
+
+    def __init__(self, username):
+        self.username = username
+        self.user_bind_name = &quot;%s@%s&quot; % (self.username, settings.AD_NT4_DOMAIN)
+        self.is_bound = False
+        self.has_data = False
+
+        self.first_name = None
+        self.last_name = None
+        self.email = None
+
+    def connect(self, password):
+        had_connection = ADUser.ldap_connection is not None
+        ret = self._connect(password)
+        # WORKAROUND: for invalid connection
+        if not ret and had_connection and ADUser.ldap_connection is None: 
+            logger.warning(&quot;AD reset connection - invalid connection, try again with new connection&quot;)
+            ret = self._connect(password)
+        return ret
+
+    def _connect(self, password):
+        if not password:
+            return False # Disallowing null or blank string as password
+        try:
+            if ADUser.ldap_connection is None:
+                logger.info(&quot;AD auth backend ldap connecting&quot;)
+                ADUser.ldap_connection = ldap.initialize(self.get_ldap_url())
+                assert self.ldap_connection==ADUser.ldap_connection # python won&#x27;t do that ;)
+            self.ldap_connection.simple_bind_s(self.user_bind_name,password)
+            self.is_bound = True
+        except Exception, e:
+            if str(e.message).find(&quot;connection invalid&quot;)&gt;=0:
+                logger.warning(&quot;AD reset connection - it looks like invalid: %s (%s)&quot; % (str(e),  get_exc_str()))
+                ADUser.ldap_connection = None
+            else:
+                logger.error(&quot;AD auth backend ldap - probably bad credentials: %s (%s)&quot; % (str(e),  get_exc_str()))
+            return False
+        return True
+
+    def disconnect(self):
+        if self.is_bound:
+            logger.info(&quot;AD auth backend ldap unbind&quot;)
+            self.ldap_connection.unbind_s()
+            self.is_bound=False
+            
+    def get_data(self):
+        try:
+            assert self.ldap_connection
+            # NOTE: Something goes wrong in my case - ignoring this until solved :(
+            #       {&#x27;info&#x27;: &#x27;00000000: LdapErr: DSID-0C090627, comment: In order to perform this operation a successful bind must be completed on the connection., data 0, vece&#x27;, &#x27;desc&#x27;: &#x27;Operations error&#x27;}
+            res = self.ldap_connection.search_ext_s(settings.AD_SEARCH_DN,
+                                 ldap.SCOPE_SUBTREE, 
+                                 &quot;sAMAccountName=%s&quot; % self.username,
+                                 self.AD_SEARCH_FIELDS)
+            self.disconnect()
+            if not res:
+                logger.error(&quot;AD auth ldap backend error by searching %s. No result.&quot; % settings.AD_SEARCH_DN)
+                return False
+            assert len(res)&gt;=1, &quot;Result should contain at least one element: %s&quot; % res
+            result = res[0][1]
+        except Exception, e:
+            self.disconnect()
+            logger.error(&quot;AD auth backend error by fetching ldap data: %s (%s)&quot; % (str(e),  get_exc_str()))
+            return False
+
+        try:
+            self.first_name = None
+            if result.has_key(&#x27;givenName&#x27;):
+                self.first_name = result[&#x27;givenName&#x27;][0]
+
+            self.last_name = None
+            if result.has_key(&#x27;sn&#x27;):
+                self.last_name = result[&#x27;sn&#x27;][0]
+
+            self.email = None
+            if result.has_key(&#x27;mail&#x27;):
+                self.email = result[&#x27;mail&#x27;][0]
+            self.has_data = True        
+        except Exception, e:
+            logger.error(&quot;AD auth backend error by reading fetched data: %s (%s)&quot; % (str(e),  get_exc_str()))
+            return False
+
+        return True
+
+    def __del__(self):
+        try:
+            self.disconnect()
+        except Exception, e:
+            logger.error(&quot;AD auth backend error when disconnecting: %s (%s)&quot; % (str(e),  get_exc_str()))
+            return False
+
+    def __str__(self):
+        return &quot;AdUser(&lt;%s&gt;, connected=%s, is_bound=%s, has_data=%s)&quot; % (self.username, self.ldap_connection is not None, self.is_bound, self.has_data)
+
+# -------------------------------------------
+
+class ActiveDirectoryBackend(ModelBackend):
+
+    def authenticate(self,username=None,password=None):
+        logger.info(&quot;AD auth backend for %s&quot; % username)
+        aduser = ADUser(username)
+
+        if not aduser.connect(password):
+            return None
+
+        user = None
+        try:
+            user = User.objects.get(username=username)
+        except User.DoesNotExist:
+            user = User(username=username, is_staff = False, is_superuser = False)
+
+        if not aduser.get_data():
+            logger.warning(&quot;AD auth backend failed when reading data for %s. User detail data won&#x27;t be updated in User model.&quot; % username)
+        else:
+            # NOTE: update user data exchange to User model
+            assert user.username==aduser.username
+            user.first_name=aduser.first_name
+            user.last_name=aduser.last_name
+            user.email=aduser.email
+            #user.set_password(password)
+            logger.warning(&quot;AD auth backend overwriting auth.User data with data from ldap for %s.&quot; % username)
+        user.save()
+        logger.info(&quot;AD auth backend check passed for %s&quot; % username)
+        return user
+
+    # NOTE: no need to implement get_user - ModelBackend.get_user is all I need
+</pre>

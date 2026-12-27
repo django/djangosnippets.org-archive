@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 574</title>
+<pre>#
+# custom_adminapplist.py 
+# place to your templatetags folder
+#
+from django import template
+from django.db.models import get_models
+from django.utils.encoding import force_unicode
+from django.utils.safestring import mark_safe
+from django.conf import settings
+register = template.Library()
+
+class AdminApplistNode(template.Node):
+    def __init__(self, varname):
+        self.varname = varname
+        self.schema=hasattr(settings, &#x27;APP_SCHEMA&#x27;) and settings.APP_SCHEMA or []
+
+    def to_where(self, app, model):
+        for itm in self.schema:
+            if app==itm[1] and model in itm[0]:
+                if len(itm)==3: return itm[2]
+                else: return -1
+
+    def render(self, context):
+        from django.db import models
+        from django.utils.text import capfirst
+        app_list = []
+        user = context[&#x27;user&#x27;]
+        transporter={}
+
+        for app in models.get_apps():
+            # Determine the app_label.
+            app_models = get_models(app)
+            if not app_models:
+                continue
+            app_label = app_models[0]._meta.app_label
+
+            has_module_perms = user.has_module_perms(app_label)
+
+            if has_module_perms:
+                model_list = []
+                for m in app_models:
+                    if m._meta.admin:
+                        perms = {
+                            &#x27;add&#x27;: user.has_perm(&quot;%s.%s&quot; % (app_label, m._meta.get_add_permission())),
+                            &#x27;change&#x27;: user.has_perm(&quot;%s.%s&quot; % (app_label, m._meta.get_change_permission())),
+                            &#x27;delete&#x27;: user.has_perm(&quot;%s.%s&quot; % (app_label, m._meta.get_delete_permission())),
+                        }
+
+                        # Check whether user has any perm for this module.
+                        # If so, add the module to the model_list.
+                        if True in perms.values():
+                            model={
+                                &#x27;name&#x27;: force_unicode(capfirst(m._meta.verbose_name_plural)),
+                                &#x27;admin_url&#x27;: mark_safe(u&#x27;%s/%s/&#x27; % (force_unicode(app_label), m.__name__.lower())),
+                                &#x27;perms&#x27;: perms,
+                                &#x27;pname&#x27;: m.__name__,
+                            }
+                            _to=self.to_where(app_label.title(), m.__name__)
+                            if not _to:
+                                model_list.append(model)
+                            else:
+                                if _to not in transporter: transporter[_to]=[]
+                                transporter[_to].append(model)
+
+                if model_list:
+                    # Sort using verbose decorate-sort-undecorate pattern
+                    # instead of key argument to sort() for python 2.3 compatibility
+                    decorated = [(x[&#x27;name&#x27;], x) for x in model_list]
+                    decorated.sort()
+                    model_list = [x for key, x in decorated]
+
+                    app_list.append({
+                        &#x27;name&#x27;: app_label.title(),
+                        &#x27;has_module_perms&#x27;: has_module_perms,
+                        &#x27;models&#x27;: model_list,
+                    })
+        if transporter:
+            for app in app_list:
+                if app[&#x27;name&#x27;] in transporter:
+                    app_list[app_list.index(app)][&#x27;models&#x27;].extend(transporter[app[&#x27;name&#x27;]])
+        context[self.varname] = app_list
+        return &#x27;&#x27;
+
+def get_admin_app_list(parser, token):
+    &quot;&quot;&quot;
+    Returns a list of installed applications and models for which the current user
+    has at least one permission.
+
+    Syntax::
+
+        {% get_admin_app_list as [context_var_containing_app_list] %}
+
+    Example usage::
+
+        {% get_admin_app_list as admin_app_list %}
+    &quot;&quot;&quot;
+    tokens = token.contents.split()
+    if len(tokens) &lt; 3:
+        raise template.TemplateSyntaxError, &quot;&#x27;%s&#x27; tag requires two arguments&quot; % tokens[0]
+    if tokens[1] != &#x27;as&#x27;:
+        raise template.TemplateSyntaxError, &quot;First argument to &#x27;%s&#x27; tag must be &#x27;as&#x27;&quot; % tokens[0]
+    return AdminApplistNode(tokens[2])
+
+register.tag(&#x27;get_admin_app_list&#x27;, get_admin_app_list)
+</pre>

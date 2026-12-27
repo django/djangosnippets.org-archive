@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1747</title>
+<pre>from django.conf import settings
+from django.core.files import File
+from django.core.files.storage import FileSystemStorage
+import gzip
+import os
+
+class DjangoGzipFile (File):
+
+    def chunks( self, chunk_size=None ):
+        if hasattr( self, &#x27;seek&#x27; ):
+            self.seek( 0 )
+        yield self.read()
+
+    def multiple_chunks( self, chunk_size=None ):
+        return False
+
+class GzipFileSystemStorage (FileSystemStorage):
+
+    nocompress = (&#x27;.z&#x27;,&#x27;.gz&#x27;,&#x27;.zip&#x27;,&#x27;.tgz&#x27;,&#x27;.jpg&#x27;,&#x27;.png&#x27;,&#x27;.gif&#x27;)
+
+    def should_compress( self, name ):
+        dir_name, file_name = os.path.split( name )
+        file_root, file_ext = os.path.splitext( file_name )
+        return file_ext.lower() not in self.nocompress
+
+    def path( self, name, for_dir=False ):
+        p = super( GzipFileSystemStorage, self ).path( name )
+        if self.should_compress(name) and not for_dir:
+            p = p + &#x27;.gz&#x27;
+        return p
+
+    def _open( self, name, mode=&#x27;rb&#x27; ):
+        if self.should_compress( name ):
+            full_path = self.path( name )
+            gzip_file = gzip.GzipFile( full_path, mode )
+            # File._get_size chokes unless self.file has a name attribute.
+            setattr( gzip_file, &#x27;name&#x27;, full_path )
+            return DjangoGzipFile( gzip_file )
+        else:
+            return super( GzipFileSystemStorage, self )._open( name, mode )
+
+    def _save( self, name, content ):
+        if not self.should_compress( name ):
+            return super( GzipFileSystemStorage, self )._save( name, content )
+
+        full_path = self.path( self.get_available_name(name) )
+        dir_name, file_name = os.path.split( full_path )
+
+        if not os.path.exists( dir_name ):
+            os.makedirs( dir_name )
+        elif not os.path.isdir( dir_name ):
+            raise IOError( &quot;%s exists and is not a directory.&quot; % dir_name )
+
+        fd = open( full_path, &#x27;wb&#x27; )
+        gzip_file = gzip.GzipFile( filename=file_name, fileobj=fd, mode=&#x27;wb&#x27; )
+        for chunk in content.chunks():
+            gzip_file.write( chunk )
+        gzip_file.close()
+        fd.close()
+
+        if settings.FILE_UPLOAD_PERMISSIONS is not None:
+            os.chmod( full_path, settings.FILE_UPLOAD_PERMISSIONS )
+
+        return name
+
+    def listdir( self, path ):
+        path = self.path( path, for_dir=True )
+        directories, files = [], []
+        for entry in os.listdir( path ):
+            if os.path.isdir( os.path.join(path,entry) ):
+                directories.append( entry )
+            else:
+                files.append( entry )
+        return directories, files
+</pre>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 344</title>
+<pre>&quot;&quot;&quot;
+$Id: SQLLogMiddleware.py 2159 2011-11-03 15:29:49Z tguettler $
+$HeadURL: svn+ssh://svnserver/svn/djangotools/trunk/middleware/SQLLogMiddleware.py $
+
+This snippets adds a html table to html pages. The table shows the items of connection.queries.
+Duplicate SQL queries have a column which shows how many times the query was executed.
+
+http://djangosnippets.org/snippets/344/
+
+# settings.py:
+DEBUG=True
+DEBUG_SQL=True
+
+# Since you can&#x27;t see the output if the page results in a redirect,
+# you can log the result into a directory:
+# DEBUG_SQL=&#x27;/mypath/...&#x27;
+
+MIDDLEWARE_CLASSES = (
+    &#x27;YOURPATH.SQLLogMiddleware.SQLLogMiddleware&#x27;,
+    &#x27;django.middleware.transaction.TransactionMiddleware&#x27;,
+    ...)
+
+The Django Debug Toolbar is better, except it does not show how many times a SQL statement was
+repeated in one request.
+
+&quot;&quot;&quot;
+
+# Python
+import os
+import time
+import datetime
+
+# Django
+from django.conf import settings
+from django.db import connection
+from django.template import Template, Context
+
+class SQLLogMiddleware:
+
+    def process_request(self, request):
+        request.sqllog_start=time.time()
+
+    def process_response (self, request, response):
+        # request.sqllog_start is empty if an append slash redirect happened.
+        debug_sql=getattr(settings, &quot;DEBUG_SQL&quot;, False)
+        if (not request.sqllog_start) or not (settings.DEBUG and debug_sql):
+            return response
+
+        timesql=0.0
+        for q in connection.queries:
+            timesql+=float(q[&#x27;time&#x27;])
+        seen={}
+        duplicate=0
+        for q in connection.queries:
+            sql=q[&quot;sql&quot;]
+            c=seen.get(sql, 0)
+            if c:
+                duplicate+=1
+            if c:
+                q[&quot;seen&quot;]=c+1
+            seen[sql]=c+1
+            
+        t = Template(&#x27;&#x27;&#x27;
+            &lt;p&gt;
+             &lt;em&gt;request.path:&lt;/em&gt; {{ request.path|escape }}&lt;br /&gt;
+             &lt;em&gt;Total query count:&lt;/em&gt; {{ queries|length }}&lt;br/&gt;
+             &lt;em&gt;Total duplicate query count:&lt;/em&gt; {{ duplicate }}&lt;br/&gt;
+             &lt;em&gt;Total SQL execution time:&lt;/em&gt; {{ timesql }}&lt;br/&gt;
+             &lt;em&gt;Total Request execution time:&lt;/em&gt; {{ timerequest }}&lt;br/&gt;
+            &lt;/p&gt;
+            &lt;table class=&quot;sqllog&quot;&gt;
+             &lt;tr&gt;
+              &lt;th&gt;Time&lt;/th&gt;
+              &lt;th&gt;Seen&lt;/th&gt;
+              &lt;th&gt;SQL&lt;/th&gt;
+             &lt;/tr&gt; 
+                {% for sql in queries %}
+                    &lt;tr&gt;
+                     &lt;td&gt;{{ sql.time }}&lt;/td&gt;
+                     &lt;td align=&quot;right&quot;&gt;{{ sql.seen }}&lt;/td&gt;
+                     &lt;td&gt;{{ sql.sql }}&lt;/td&gt;
+                    &lt;/tr&gt; 
+                {% endfor %}
+            &lt;/table&gt;
+        &#x27;&#x27;&#x27;)
+        timerequest=round(time.time()-request.sqllog_start, 3)
+        queries=connection.queries
+        html=t.render(Context(locals()))
+        if debug_sql==True:
+            if response.get(&quot;content-type&quot;, &quot;&quot;).startswith(&quot;text/html&quot;):
+                response.write(html)
+                del(response[&#x27;ETag&#x27;])
+            return response
+            
+        assert os.path.isdir(debug_sql), debug_sql
+        outfile=os.path.join(debug_sql, &quot;%s.html&quot; % datetime.datetime.now().isoformat())
+        fd=open(outfile, &quot;wt&quot;)
+        html=u&#x27;&#x27;&#x27;&lt;html&gt;&lt;head&gt;&lt;meta http-equiv=&quot;Content-Type&quot; content=&quot;text/html; charset=utf-8&quot;&gt;&lt;title&gt;SQL Log %s&lt;/title&gt;&lt;/head&gt;&lt;body&gt;&lt;a href=&quot;./&quot;&gt;Directory&lt;/a&gt;&lt;br&gt;%s&lt;/body&gt;&lt;/html&gt;&#x27;&#x27;&#x27; % (
+            request.path, html)
+        fd.write(html.encode(&#x27;utf8&#x27;))
+        fd.close()
+        return response
+</pre>

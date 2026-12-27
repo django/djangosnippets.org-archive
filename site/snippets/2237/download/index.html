@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2237</title>
+<pre>from django import template
+from django.utils.safestring import mark_safe
+import datetime
+
+register = template.Library()
+
+@register.tag
+def query_string(parser, token):
+    &quot;&quot;&quot;
+    Allows you too manipulate the query string of a page by adding and removing keywords.
+    If a given value is a context variable it will resolve it.
+    Based on similiar snippet by user &quot;dnordberg&quot;.
+    
+    requires you to add:
+    
+    TEMPLATE_CONTEXT_PROCESSORS = (
+    &#x27;django.core.context_processors.request&#x27;,
+    )
+    
+    to your django settings. 
+    
+    Usage:
+    http://www.url.com/{% query_string &quot;param_to_add=value, param_to_add=value&quot; &quot;param_to_remove, params_to_remove&quot; %}
+    
+    Example:
+    http://www.url.com/{% query_string &quot;&quot; &quot;filter&quot; %}filter={{new_filter}}
+    http://www.url.com/{% query_string &quot;page=page_obj.number&quot; &quot;sort&quot; %} 
+    
+    &quot;&quot;&quot;
+    try:
+        tag_name, add_string,remove_string = token.split_contents()
+    except ValueError:
+        raise template.TemplateSyntaxError, &quot;%r tag requires two arguments&quot; % token.contents.split()[0]
+    if not (add_string[0] == add_string[-1] and add_string[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;)) or not (remove_string[0] == remove_string[-1] and remove_string[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;)):
+        raise template.TemplateSyntaxError, &quot;%r tag&#x27;s argument should be in quotes&quot; % tag_name
+    
+    add = string_to_dict(add_string[1:-1])
+    remove = string_to_list(remove_string[1:-1])
+    
+    return QueryStringNode(add,remove)
+
+class QueryStringNode(template.Node):
+    def __init__(self, add,remove):
+        self.add = add
+        self.remove = remove
+        
+    def render(self, context):
+        p = {}
+        for k, v in context[&quot;request&quot;].GET.items():
+            p[k]=v
+        return get_query_string(p,self.add,self.remove,context)
+
+def get_query_string(p, new_params, remove, context):
+    &quot;&quot;&quot;
+    Add and remove query parameters. From `django.contrib.admin`.
+    &quot;&quot;&quot;
+    for r in remove:
+        for k in p.keys():
+            if k.startswith(r):
+                del p[k]
+    for k, v in new_params.items():
+        if k in p and v is None:
+            del p[k]
+        elif v is not None:
+            p[k] = v
+            
+    for k, v in p.items():
+        try:
+            p[k] = template.Variable(v).resolve(context)
+        except:
+            p[k]=v
+                
+    return mark_safe(&#x27;?&#x27; + &#x27;&amp;amp;&#x27;.join([u&#x27;%s=%s&#x27; % (k, v) for k, v in p.items()]).replace(&#x27; &#x27;, &#x27;%20&#x27;))
+
+# Taken from lib/utils.py   
+def string_to_dict(string):
+    kwargs = {}
+    
+    if string:
+        string = str(string)
+        if &#x27;,&#x27; not in string:
+            # ensure at least one &#x27;,&#x27;
+            string += &#x27;,&#x27;
+        for arg in string.split(&#x27;,&#x27;):
+            arg = arg.strip()
+            if arg == &#x27;&#x27;: continue
+            kw, val = arg.split(&#x27;=&#x27;, 1)
+            kwargs[kw] = val
+    return kwargs
+
+def string_to_list(string):
+    args = []
+    if string:
+        string = str(string)
+        if &#x27;,&#x27; not in string:
+            # ensure at least one &#x27;,&#x27;
+            string += &#x27;,&#x27;
+        for arg in string.split(&#x27;,&#x27;):
+            arg = arg.strip()
+            if arg == &#x27;&#x27;: continue
+            args.append(arg)
+    return args</pre>

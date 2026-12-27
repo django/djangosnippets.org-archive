@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1493</title>
+<pre>from django.core.cache import cache
+from django.template.defaultfilters import slugify
+from django.http import HttpResponse
+from django.conf import settings
+
+CACHE_KEY_PREFIX = settings.CACHE_MIDDLEWARE_KEY_PREFIX + &#x27;cache-page:&#x27;
+
+def invalidate_cache(url, html5=None):
+    &quot;&quot;&quot;Does cache invalidation for a given URL&quot;&quot;&quot;
+    cache.set(make_cache_key(url, html5), None)
+
+def invalidate_all_cached_pages():
+    &quot;&quot;&quot;Invalidates all cached pages at once.&quot;&quot;&quot;
+    keys = [key for key in cache._cache.keys() if key.startswith(CACHE_KEY_PREFIX)]
+    cache.set_many(dict([(key, None) for key in keys]))
+
+def make_cache_key(url, html5=None):
+    key = CACHE_KEY_PREFIX + slugify(url)
+
+    if html5 == True:
+        key = &#x27;.&#x27;.join([key, &#x27;html5&#x27;])
+    elif html5 == False:
+        key = &#x27;.&#x27;.join([key, &#x27;html4&#x27;])
+
+    return key
+
+def cache_page(arg=None): # 1 day as default
+    &quot;&quot;&quot;This decorator works in replacement to Django&#x27;s decorator with same name, but
+    it doesn&#x27;t use Django&#x27;s middleware system to make cache key, so, it uses its own
+    logic to do it and make possible invalidate cache.
+    
+    This decorator shouldn&#x27;t be used to views with user-based data.&quot;&quot;&quot;
+
+    default_exp = 60 * 30 # 30 minutes
+
+    def _wrapper(func):
+        def _inner(request, *args, **kwargs):
+            key = make_cache_key(request.get_full_path(), getattr(request, &#x27;supports_html5&#x27;, None))
+            content = cache.get(key, None)
+
+            if not content:
+                resp = func(request, *args, **kwargs)
+                content = resp.content
+
+                # Only stores in cache if is a regular HttpResponse returning text/html
+                if resp.__class__.__name__ == &#x27;HttpResponse&#x27; and\
+                   getattr(resp, &#x27;mimetype&#x27;, &#x27;text/html&#x27;) == &#x27;text/html&#x27;:
+                    cache.set(key, content, expiration)
+                else:
+                    return resp
+
+            return HttpResponse(content)
+        return _inner
+
+    if callable(arg):
+        expiration = default_exp
+        return _wrapper(arg)
+    else:
+        expiration = arg or default_exp 
+        return _wrapper
+</pre>

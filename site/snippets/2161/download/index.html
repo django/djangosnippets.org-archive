@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2161</title>
+<pre>from django.template import Library
+from django.utils.safestring import mark_safe
+import re
+
+register = Library()
+
+@register.filter
+def tweet(value):
+	value = re.sub(r&#x27;((mailto\:|(news|(ht|f)tp(s?))\://){1}\S+)&#x27;, &#x27;&lt;a href=&quot;\g&lt;0&gt;&quot; rel=&quot;external&quot;&gt;\g&lt;0&gt;&lt;/a&gt;&#x27;, value)
+	value = re.sub(r&#x27;http://(yfrog|twitpic).com/(?P&lt;id&gt;\w+/?)&#x27;, &#x27;&#x27;, value)
+	value = re.sub(r&#x27;#(?P&lt;tag&gt;\w+)&#x27;, &#x27;&lt;a href=&quot;http://search.twitter.com/search?tag=\g&lt;tag&gt;&quot; rel=&quot;external&quot;&gt;#\g&lt;tag&gt;&lt;/a&gt;&#x27;, value)
+	value = re.sub(r&#x27;@(?P&lt;username&gt;\w+)&#x27;, &#x27;@&lt;a href=&quot;http://twitter.com/\g&lt;username&gt;/&quot; rel=&quot;external&quot;&gt;\g&lt;username&gt;&lt;/a&gt;&#x27;, value)
+	
+	return mark_safe(value)
+
+def tweet_attachments(ex, value, max_items = -1):
+	start = 0
+	matches = ex.search(value, start)
+	ids = []
+	
+	while matches:
+		groupdict = matches.groupdict()
+		if &#x27;id&#x27; in groupdict:
+			if not groupdict[&#x27;id&#x27;] in ids:
+				ids.append(groupdict[&#x27;id&#x27;])
+		
+		start = matches.end()
+		matches = ex.search(value, start)
+	
+	if max_items &gt; -1:
+		ids = ids[:max_items]
+	
+	return ids
+
+@register.simple_tag
+def yfrog_images(value, max_items = -1, lightbox = None):
+	ex = re.compile(r&#x27;http://yfrog.com/(?P&lt;id&gt;\w+/?)&#x27;)
+	ids = tweet_attachments(ex, value, max_items)
+	
+	classes = [&#x27;yfrog-thumbnail&#x27;]
+	if lightbox:
+		classes += [lightbox]
+		extension = &#x27;:iphone&#x27;
+	else:
+		extension = &#x27;&#x27;
+	
+	urls = &#x27;\n&#x27;.join(
+		[
+			&#x27;&lt;a href=&quot;http://yfrog.com/%(id)s%(extension)s&quot; class=&quot;%(classes)s&quot; rel=&quot;external&quot;&gt;&lt;img src=&quot;http://yfrog.com/%(id)s.th.jpg&quot; /&gt;&lt;/a&gt;&#x27; % {
+				&#x27;id&#x27;: i,
+				&#x27;classes&#x27;: &#x27; &#x27;.join(classes),
+				&#x27;extension&#x27;: extension
+			} for i in ids
+		]
+	)
+	
+	return mark_safe(urls)
+
+@register.simple_tag
+def twitpic_images(value, max_items = -1, lightbox = None):
+	ex = re.compile(r&#x27;http://twitpic.com/(?P&lt;id&gt;\w+/?)&#x27;)
+	ids = tweet_attachments(ex, value, max_items)
+	
+	classes = [&#x27;twitpic-thumbnail&#x27;]
+	if lightbox:
+		classes += [lightbox]
+	
+	urls = &#x27;\n&#x27;.join(
+		[
+			&#x27;&lt;a href=&quot;http://twitpic.com/show/full/%(id)s&quot; class=&quot;%(classes)s&quot; rel=&quot;external&quot;&gt;&lt;img src=&quot;http://twitpic.com/show/thumb/%(id)s&quot; /&gt;&lt;/a&gt;&#x27; % {
+				&#x27;id&#x27;: i,
+				&#x27;classes&#x27;: &#x27; &#x27;.join(classes),
+			} for i in ids
+		]
+	)
+
+	return mark_safe(urls)</pre>

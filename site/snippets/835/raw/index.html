@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 835</title>
+<pre># -*- coding: utf-8 -*-
+from django.template import Library, Node, TemplateSyntaxError, Token, TOKEN_BLOCK
+
+register = Library()
+
+class WithTagNode(Node):
+    &quot;&quot;&quot;Set a context variable with the returned value by any templatetag.
+
+    For example::
+        {% withtag url projects.views.profile user.username as user_profile_url %}
+        ...
+        {{ user_profile_url }}
+        ...
+        {% endwithtag %}
+
+    &quot;&quot;&quot;
+    def __init__(self, tag, var_name, parser, token, nodelist):
+        self.tag = tag
+        self.var_name = var_name
+        self.parser = parser
+        self.token = token
+        self.nodelist = nodelist
+
+    def __repr__(self):
+        return &quot;&lt;WithTagNode&gt;&quot;
+
+    def render(self, context):
+        templatetag = self.parser.tags.get(self.tag, None)
+        if not templatetag or not callable(templatetag):
+            raise TemplateSyntaxError, &quot;Invalid block tag &#x27;%r&#x27; as argument &quot; \
+                                       &quot;for withtag block.&quot; % self.tag
+        node = templatetag(self.parser, self.token)
+        context.push()
+        context[self.var_name] = node.render(context)
+        output = self.nodelist.render(context)
+        context.pop()
+        return output
+
+def do_withtag(parser, token):
+    bits = token.split_contents()
+    bits_length = len(bits)
+    nodelist = parser.parse((&#x27;endwithtag&#x27;,))
+    parser.delete_first_token()
+    if bits_length &gt; 3 and bits[bits_length-2] == &#x27;as&#x27;:
+        new_token = Token(TOKEN_BLOCK, &#x27; &#x27;.join(bits[1:bits_length-2]))
+        return WithTagNode(bits[1], bits[bits_length-1], parser, new_token, nodelist)
+    else:
+        raise TemplateSyntaxError, &quot;%r tag requires one \&quot;as\&quot; argument.&quot; \
+                                   % token.contents.split()[0]
+
+register.tag(&#x27;withtag&#x27;, do_withtag)</pre>

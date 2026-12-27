@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10549</title>
+<pre>from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage as storage
+from PIL import Image
+import os
+
+try:
+    from StringIO import StringIO
+except ImportError:
+    from io import StringIO
+
+
+
+class DynamicThumbnail(object):
+    &quot;&quot;&quot;
+    param: `self.width` is width of image that will convert to thumbnail.
+    param: `self.height` is height of image that will convert to thumbnail.
+    param: `self.image_field` is field for models with ImageField, egg: cover = models.ImageField(upload_to=&#x27;something/&#x27;)
+    param: `self.thumbnail_field` is field for models width ImageField but for thumbnail. egg: thumbnail = models.ImageField(upload_to=&#x27;something/&#x27;, editable=False)
+
+    ## Output: egg input `summon_agus.png` and then output thumbnail is `summon_agus.png` but different location as you want.
+
+    ## Example implementation:
+    from dynamic_thumbnail import DynamicThumbnail
+
+    class Product(models.Model):
+        cover = models.ImageField(upload_to=&#x27;images/cover/%Y/%m/%d&#x27;)
+        thumbnail = models.ImageField(upload_to=&#x27;images/cover/thumbnail/%Y/%m/%d&#x27;, editable=False)
+        .....
+
+        def save(self, *args, **kwargs):
+            super(Product, self).save(*args, **kwargs)
+            if not DynamicThumbnail(110, 150, self.cover, self.thumbnail).make_thumbnail():
+                raise Exception(&#x27;Could not create thumbnail - is the file type valid?&#x27;)
+    &quot;&quot;&quot;
+
+    def __init__(self, width, height, image_field, thumbnail_field):
+        self.width = width
+        self.height = height
+        self.image_field = image_field
+        self.thumbnail_field = thumbnail_field
+
+    def make_thumbnail(self):
+        THUMB_SIZE = (self.width, self.height)
+
+        fh = storage.open(self.image_field.name, &#x27;r&#x27;) 
+        try:
+            image = Image.open(fh)
+        except:
+            return False
+
+        image.thumbnail(THUMB_SIZE, Image.ANTIALIAS)
+        fh.close()
+
+        thumb_name, thumb_extension = os.path.splitext(self.image_field.name)
+        thumb_extension = thumb_extension.lower()
+        thumb_filename = thumb_name + thumb_extension
+
+        if thumb_extension in [&#x27;.jpg&#x27;, &#x27;.jpeg&#x27;]:
+            FTYPE = &#x27;JPEG&#x27;
+        elif thumb_extension == &#x27;.gif&#x27;:
+            FTYPE = &#x27;GIF&#x27;
+        elif thumb_extension == &#x27;.png&#x27;:
+            FTYPE = &#x27;PNG&#x27;
+        else:
+            return False
+
+        temp_thumb = StringIO()
+        image.save(temp_thumb, FTYPE)
+        temp_thumb.seek(0)
+        self.thumbnail_field.save(thumb_filename, ContentFile(temp_thumb.read()), save=False)
+        temp_thumb.close()
+
+        return True
+</pre>

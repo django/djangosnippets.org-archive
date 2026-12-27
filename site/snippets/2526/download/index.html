@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2526</title>
+<pre>def register(request):
+	if request.method == &#x27;POST&#x27;:
+		captcha_error = &quot;&quot;
+		captcha_response = captcha.submit(
+		request.POST.get(&quot;recaptcha_challenge_field&quot;, None),
+		request.POST.get(&quot;recaptcha_response_field&quot;, None),
+		settings.RECAPTCHA_PRIVATE_KEY,
+		request.META.get(&quot;REMOTE_ADDR&quot;, None))
+		if not captcha_response.is_valid:
+			captcha_error = &quot;&amp;error=%s&quot; % captcha_response.error_code
+			c = {}
+			c.update(csrf(request))
+			c[&#x27;repetir&#x27;] = True
+			c[&#x27;header&#x27;] = &quot;register&quot;
+			return render_to_response(&#x27;register.html&#x27;, c, context_instance=RequestContext(request))
+		else:
+			if error_register(request):
+				c = {}
+				c.update(csrf(request))
+				c[&#x27;repetir&#x27;] = True
+				c[&#x27;header&#x27;] = &quot;register&quot;
+				return render_to_response(&#x27;register.html&#x27;, c, context_instance=RequestContext(request))
+			else:
+				username = clean_username(request.POST[&#x27;user&#x27;])
+				password = request.POST[&#x27;password&#x27;]
+				email = request.POST[&#x27;email&#x27;]
+				user = User.objects.create_user(username, email, password)
+				user.is_active = False
+				user.save()
+				confirmation_code = &#x27;&#x27;.join(tehrandom.choice(string.ascii_uppercase + string.digits + string.ascii_lowercase) for x in range(33))
+				p = Profile(user=user, confirmation_code=confirmation_code)
+				p.save()
+				send_registration_confirmation(user)
+				return HttpResponseRedirect(&#x27;../../../../../&#x27;)
+	else:
+		c = create_c(request)
+		c[&#x27;header&#x27;] = &quot;register&quot;
+		return render_to_response(&#x27;register.html&#x27;, c, context_instance=RequestContext(request))
+
+def send_registration_confirmation(user):
+	p = user.get_profile()
+	title = &quot;Gsick account confirmation&quot;
+	content = &quot;http://www.gsick.com/confirm/&quot; + str(p.confirmation_code) + &quot;/&quot; + user.username
+	send_mail(title, content, &#x27;no-reply@gsick.com&#x27;, [user.email], fail_silently=False)
+
+def confirm(request, confirmation_code, username):
+	try:
+		user = User.objects.get(username=username)
+		profile = user.get_profile()
+		if profile.confirmation_code == confirmation_code and user.date_joined &gt; (datetime.datetime.now()-datetime.timedelta(days=1)):
+			user.is_active = True
+			user.save()
+			user.backend=&#x27;django.contrib.auth.backends.ModelBackend&#x27; 
+			auth_login(request,user)
+		return HttpResponseRedirect(&#x27;../../../../../&#x27;)
+	except:
+		return HttpResponseRedirect(&#x27;../../../../../&#x27;)
+
+def error_register(request):
+	username = request.POST[&#x27;user&#x27;]
+	password = request.POST[&#x27;password&#x27;] 
+	email = request.POST[&#x27;email&#x27;] 
+	if not clean_username(username):
+		return True
+	if username.replace(&quot; &quot;, &quot;&quot;) == &quot;&quot; or password.replace(&quot; &quot;, &quot;&quot;) == &quot;&quot;:
+		return True
+	if len(username) &gt; 15 or len(password) &gt; 50:
+		return True
+	if not &quot;@&quot; in email:
+		return True
+	try:
+		if User.objects.get(username=username):
+			return True
+	except:
+		pass
+		</pre>

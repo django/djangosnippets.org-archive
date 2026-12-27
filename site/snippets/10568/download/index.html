@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10568</title>
+<pre>from django.template import Library, Node
+from django.template.defaulttags import TemplateIfParser
+from django.template.base import TemplateSyntaxError, VariableDoesNotExist
+
+register = Library()
+
+
+def parse_classes(parser, content):
+    classes_and_conditions = []
+    classes_splitted = content.split(&quot;,&quot;)
+    for class_value in classes_splitted:
+        class_parts = class_value.split(&quot;:&quot;)
+        if len(class_parts) != 2:
+            raise TemplateSyntaxError(&quot;class must contain a name and condition&quot;)
+        classes_and_conditions.append({
+            &#x27;name&#x27;: class_parts[0].replace(&quot;&#x27;&quot;, &quot;&quot;).replace(&#x27;&quot;&#x27;, &quot;&quot;).strip(),
+            &#x27;condition&#x27;: TemplateIfParser(parser, class_parts[1].strip().split(&quot; &quot;)).parse()
+        })
+    return classes_and_conditions
+
+
+class Classes(Node):
+    classes = None
+
+    def __init__(self, classes):
+        self.classes = classes
+
+    def render(self, context):
+        classes_to_show = []
+        for class_parts in self.classes:
+            try:
+                if class_parts[&#x27;condition&#x27;].eval(context):
+                    classes_to_show.append(class_parts[&#x27;name&#x27;])
+            except VariableDoesNotExist:
+                pass
+        return &quot; &quot;.join(classes_to_show)
+
+
+def classes(parser, token):
+    bits = token.split_contents()
+    if len(bits[1:]) &lt; 1:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; takes at least one argument&quot; % bits[0])
+
+    offset = len(bits[0]) + 1
+    return Classes(parse_classes(parser, token.contents[offset:]))
+
+
+register.tag(classes)
+</pre>

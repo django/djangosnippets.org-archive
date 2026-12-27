@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 748</title>
+<pre>&quot;&quot;&quot;
+The Filter
+&quot;&quot;&quot;&quot;
+
+class AlphabeticFilterSpec(ChoicesFilterSpec):
+    def __init__(self, f, request, params, model, model_admin):
+        super(AlphabeticFilterSpec, self).__init__(f, request, params, model, model_admin)
+        self.lookup_kwarg = &#x27;%s__istartswith&#x27; % f.name
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val is None,
+                &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg]),
+                &#x27;display&#x27;: _(&#x27;All&#x27;)}
+        
+        for v in [chr(c) for c in range(48,58) + range(65,91)]:
+            k = v.lower()
+            yield {&#x27;selected&#x27;: smart_unicode(k) == self.lookup_val,
+                    &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: k}),
+                    &#x27;display&#x27;: v}
+
+&quot;&quot;&quot;
+An example
+&quot;&quot;&quot;&quot;
+
+class MyClassAdmin(ModelAdmin):
+    def changelist_view(self, request):
+        &quot;The &#x27;change list&#x27; admin view for this model.&quot;
+        from django.contrib.admin.views.main import ChangeList, ERROR_FLAG
+        opts = self.model._meta
+        app_label = opts.app_label
+        if not self.has_change_permission(request, None):
+            raise PermissionDenied
+        try:
+            cl = ChangeList(request, self.model, self.list_display, self.list_display_links, self.list_filter,
+                self.date_hierarchy, self.search_fields, self.list_select_related, self.list_per_page, self)
+
+            # Appends the filter
+            cl.filter_specs.insert(0, AlphabeticFilterSpec(cl.lookup_opts.get_field(&#x27;name&#x27;),request,cl.params,self.model,self))
+        except IncorrectLookupParameters:
+            # Wacky lookup parameters were given, so redirect to the main
+            # changelist page, without parameters, and pass an &#x27;invalid=1&#x27;
+            # parameter via the query string. If wacky parameters were given and
+            # the &#x27;invalid=1&#x27; parameter was already in the query string, something
+            # is screwed up with the database, so display an error page.
+            if ERROR_FLAG in request.GET.keys():
+                return render_to_response(&#x27;admin/invalid_setup.html&#x27;, {&#x27;title&#x27;: _(&#x27;Database error&#x27;)})
+            return HttpResponseRedirect(request.path + &#x27;?&#x27; + ERROR_FLAG + &#x27;=1&#x27;)
+        c = template.RequestContext(request, {
+            &#x27;title&#x27;: cl.title,
+            &#x27;is_popup&#x27;: cl.is_popup,
+            &#x27;cl&#x27;: cl,
+        })
+        c.update({&#x27;has_add_permission&#x27;: self.has_add_permission(request)}),
+        return render_to_response([&#x27;admin/%s/%s/change_list.html&#x27; % (app_label, opts.object_name.lower()),
+                                &#x27;admin/%s/change_list.html&#x27; % app_label,
+                                &#x27;admin/change_list.html&#x27;], context_instance=c)
+</pre>

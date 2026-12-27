@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2223</title>
+<pre>from datetime import datetime
+from icalendar import Calendar, Event
+from django.db.models import get_model
+from django.http import HttpResponse
+from django.contrib.sites.models import Site
+
+def export(request, event_id):
+    event = get_model(&#x27;events&#x27;, &#x27;event&#x27;).objects.get(id = event_id)
+
+    cal = Calendar()
+    site = Site.objects.get_current()
+
+    cal.add(&#x27;prodid&#x27;, &#x27;-//%s Events Calendar//%s//&#x27; % (site.name, site.domain))
+    cal.add(&#x27;version&#x27;, &#x27;2.0&#x27;)
+
+    site_token = site.domain.split(&#x27;.&#x27;)
+    site_token.reverse()
+    site_token = &#x27;.&#x27;.join(site_token)
+
+    ical_event = Event()
+    ical_event.add(&#x27;summary&#x27;, event.description)
+    ical_event.add(&#x27;dtstart&#x27;, event.start)
+    ical_event.add(&#x27;dtend&#x27;, event.end and event.end or event.start)
+    ical_event.add(&#x27;dtstamp&#x27;, event.end and event.end or event.start)
+    ical_event[&#x27;uid&#x27;] = &#x27;%d.event.events.%s&#x27; % (event.id, site_token)
+    cal.add_component(ical_event)
+
+    response = HttpResponse(cal.as_string(), mimetype=&quot;text/calendar&quot;)
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s.ics&#x27; % event.slug
+    return response
+
+
+Add to URLS.py:
+urlpatterns += patterns(&#x27;&#x27;,
+    url(r&#x27;^events/(?P&amp;lt;event_id&amp;gt;\d+)/export/&#x27;, &#x27;app_events.ics_views.export&#x27;, name=&quot;event_ics_export&quot;),
+)
+
+
+And invoke via:
+&lt;a href=&quot;{% url event_ics_export event.id %}&quot;&gt;Export Event&lt;/a&gt;</pre>

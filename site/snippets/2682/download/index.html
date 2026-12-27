@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2682</title>
+<pre>from PIL import Image
+from cStringIO import StringIO
+from django.core.files.uploadedfile import SimpleUploadedFile
+import os
+import urllib2 as urllib
+
+class ThingWithTwoImages(models.Model):
+
+    logo            = models.ImageField(
+            blank = True,
+            null = True,
+            verbose_name = _(&quot;100x100 image&quot;),
+            )
+    large_logo      = models.ImageField(
+            blank = True,
+            null = True,
+            verbose_name = _(&quot;249x159 image&quot;),
+            )
+
+  
+    def _resize_image(self, size=(200,200), image=None, image_name=&quot;image&quot;):
+        if image:
+            orig_image = image
+        else:
+            orig_image = getattr(self, image_name)
+        print orig_image.name
+        try:
+            pw = orig_image.width
+            ph = orig_image.height
+            nw = size[0]
+            nh = size[1]
+
+            if (pw, ph) != (nw, nh):
+                pr = float(pw) / float(ph)
+                nr = float(nw) / float(nh)
+                &#x27;&#x27;&#x27;Open original photo which we want to resize using PIL&#x27;s Image object&#x27;&#x27;&#x27;
+                img_file = urllib.urlopen(orig_image.url)
+                im = StringIO(img_file.read())
+                image = Image.open(im)
+                if pr &gt; nr:
+                    # photo aspect is wider than destination ratio
+                    tw = int(round(nh * pr))
+                    image = image.resize((tw, nh), Image.ANTIALIAS)
+                    l = int(round(( tw - nw ) / 2.0))
+                    image = image.crop((l, 0, l + nw, nh))
+                elif pr &lt; nr:
+                    # photo aspect is taller than destination ratio
+                    th = int(round(nw / pr))
+                    image = image.resize((nw, th), Image.ANTIALIAS)
+                    t = int(round(( th - nh ) / 2.0))
+                    image = image.crop((0, t, nw, t + nh))
+                else:
+                    # photo aspect matches the destination ratio
+                    image = image.resize(size, Image.ANTIALIAS)
+
+                &#x27;&#x27;&#x27;Convert to RGB if necessary&#x27;&#x27;&#x27;
+                if image.mode not in (&#x27;L&#x27;, &#x27;RGB&#x27;):
+                    image = image.convert(&#x27;RGB&#x27;)
+
+                &#x27;&#x27;&#x27;Save the resized image&#x27;&#x27;&#x27;
+                temp_handle = StringIO()
+                image.save(temp_handle, &#x27;jpeg&#x27;)
+                temp_handle.seek(0)
+
+                &#x27;&#x27;&#x27; Save to the image field&#x27;&#x27;&#x27;
+                suf = SimpleUploadedFile(os.path.split(orig_image.name)[-1].split(&#x27;.&#x27;)[0], temp_handle.read(), content_type=&#x27;image/jpeg&#x27;)
+                return suf
+                #self.image.save(&#x27;%s.jpg&#x27; % suf.name, suf, save=True)
+        except (IOError, ValueError, AttributeError):
+            pass
+        return None
+
+    def resize_image(self, field=None, new_size=None):
+        image = getattr(self, field)
+        if image:
+            if (image.width, image.height) != new_size:
+                new_image = self._resize_image(size=new_size, image=image)
+                if new_image:
+                    image.save(&#x27;%s.jpg&#x27; % new_image.name, new_image, save=True)
+
+    def resize_images(self):
+        resize_image(self, field=&quot;large_logo&quot;, new_size=(249,159))
+        resize_image(self, field=&quot;logo&quot;, new_size=(100,100))
+</pre>

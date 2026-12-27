@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1043</title>
+<pre>import logging
+
+from django.contrib.admin import ModelAdmin
+from django.contrib import admin
+from django.db.models import Model
+
+
+def bind_administration(model_module, admin_module):
+    &quot;&quot;&quot;
+    Binds Models with ModelAdmins.
+
+    model_module is the module name where our Models live.
+    admin_module is the module name where our ModelAdmins live.
+
+        &gt;&gt;&gt; bind_administration(&#x27;project.app.models&#x27;, &#x27;project.app.admin&#x27;)
+        &gt;&gt;&gt;
+    &quot;&quot;&quot;
+    # import both modules
+    mimp = __import__(model_module, fromlist=model_module.split(&#x27;.&#x27;)[-1])
+    imp = __import__(admin_module, fromlist=admin_module.split(&#x27;.&#x27;)[-1])
+    # We will hold a nice mapping to return in case the caller wants to verify
+    admin_mapping = {}
+    # For each item in the admin import
+    for item in dir(imp):
+        # We try/except because issubclass will freak out if item isnt a class
+        try:
+            real_admin = getattr(imp, item)
+            # If item is a subclass of ModelAdmin then do some real work
+            if issubclass(real_admin, ModelAdmin):
+                logging.debug(&#x27;%s is a subclass of ModelAdmin&#x27; % real_admin)
+                # Create a nice mapping
+                model_class_name = item.replace(&#x27;Admin&#x27;, &#x27;&#x27;)
+                real_model = getattr(mimp, model_class_name)
+                # Make sure it&#x27;s actually a Model and not some other item
+                if issubclass(real_model, Model):
+                    logging.debug(&#x27;%s is a subclass of Model&#x27; % real_model)
+                    admin_class_name = item
+                    admin_mapping[model_class_name] = real_admin
+                    # And register with admin
+                    admin.site.register(real_model, real_admin)
+                    logging.info(&#x27;Registered %s with %s&#x27; % (
+                        model_class_name, admin_class_name))
+        except TypeError, te:
+            # Not a class, go ahead and pass
+            logging.debug(&#x27;%s is not a class&#x27; % item)
+
+    return admin_mapping</pre>

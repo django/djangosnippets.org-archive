@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 405</title>
+<pre>import os, re
+from os import path
+
+from django.template import Library, Node, TemplateSyntaxError
+from django.conf import settings
+
+register = Library()
+
+class JSPacker:
+    &quot;&quot;&quot; JS compressor. This commpress a javascript content
+        This class code is adapted from http://plone.org/products/resourceregistries &quot;&quot;&quot;
+
+    def __init__(self):
+        # protect this strings:
+        #  match a single quote
+        #  match anything but the single quote, a backslash and a newline &quot;[^&#x27;\\\n]&quot;
+        #  or match a null escape (\0 not followed by another digit) &quot;\\0(?![0-9])&quot;
+        #  or match a character escape (no newline) &quot;\\[^\n]&quot;
+        self.patterns = []
+        self.protect(r&quot;&quot;&quot;(&#x27;(?:[^&#x27;\\\n]|\\0(?![0-9])|\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\[^\n])*?&#x27;|&quot;&quot;&quot;
+                     r&quot;&quot;&quot;&quot;(?:[^&quot;\\\n]|\\0(?![0-9])|\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\[^\n])*?&quot;)&quot;&quot;&quot;)
+
+        # protect regular expressions
+        self.protect(r&quot;&quot;&quot;\s+(\/[^\/\n\r\*](?:\\/|[^\n\r])*\/g?i?)&quot;&quot;&quot;)
+        self.protect(r&quot;&quot;&quot;([^\w\$\/&#x27;&quot;*)\?:]\/[^\/\n\r\*](?:\\/|[^\n\r])*\/g?i?)&quot;&quot;&quot;)
+
+        # protect IE conditional compilation
+        self.protect(r&#x27;(/\*@.*?(?:\*/|\n|\*/(?!\n)))&#x27;, re.DOTALL)
+
+        # remove multiline comments
+        self.sub(r&#x27;/\*.*?\*/&#x27;, &#x27;&#x27;, re.DOTALL)
+
+        # strip whitespace at the beginning and end of each line
+        self.sub(r&#x27;^[ \t\r\f\v]*(.*?)[ \t\r\f\v]*$&#x27;, r&#x27;\1&#x27;, re.MULTILINE)
+
+        # after an equal sign a function definition is ok
+        self.sub(r&#x27;=\s+(?=function)&#x27;, r&#x27;=&#x27;)
+
+        # whitespace before some special chars
+        self.sub(r&#x27;\s+([={},&amp;|\?:\.()&lt;&gt;%!/\]])&#x27;, r&#x27;\1&#x27;)
+
+        # whitespace before plus chars if no other plus char before i
+        self.sub(r&#x27;(?&lt;!\+)\s+\+&#x27;, &#x27;+&#x27;)
+
+        # whitespace after plus chars if no other plus char after it
+        self.sub(r&#x27;\+\s+(?!\+)&#x27;, &#x27;+&#x27;)
+        # whitespace before minus chars if no other minus char before it
+        self.sub(r&#x27;(?&lt;!-)\s+-&#x27;, &#x27;-&#x27;)
+        # whitespace after minus chars if no other minus char after it
+        self.sub(r&#x27;-\s+(?!-)&#x27;, &#x27;-&#x27;)
+        # remove redundant semi-colons
+        self.sub(r&#x27;;+\s*([};])&#x27;, r&#x27;\1&#x27;)
+        # remove any excessive whitespace left except newlines
+        self.sub(r&#x27;[ \t\r\f\v]+&#x27;, &#x27; &#x27;)
+        # excessive newlines
+        self.sub(r&#x27;\n+&#x27;, &#x27;\n&#x27;)
+        # first newline
+        self.sub(r&#x27;^\n&#x27;, &#x27;&#x27;)
+
+    def protect(self, pattern, flags=None):
+        if flags is None:
+            self.patterns.append((re.compile(pattern), None))
+        else:
+            self.patterns.append((re.compile(pattern, flags), None))
+
+    def sub(self, pattern, replacement, flags=None):
+        if flags is None:
+            self.patterns.append((re.compile(pattern), replacement))
+        else:
+            self.patterns.append((re.compile(pattern, flags), replacement))
+
+    def copy(self):
+        result = Packer()
+        result.patterns = self.patterns[:]
+        return result
+
+    def _repl(self, match):
+        # store protected part
+        self.replacelist.append(match.group(1))
+        # return escaped index
+        return &quot;\x00%i\x00&quot; % len(self.replacelist)
+
+    def pack(self, input):
+        # list of protected parts
+        self.replacelist = []
+        output = input
+        for regexp, replacement in self.patterns:
+            if replacement is None:
+                output = regexp.sub(self._repl, output)
+            else:
+                # substitute
+                output = regexp.sub(replacement, output)
+        # restore protected parts
+        replacelist = list(enumerate(self.replacelist))
+        replacelist.reverse() # from back to front, so 1 doesn&#x27;t break 10 etc.
+        for index, replacement in replacelist:
+            # we use lambda in here, so the real string is used and no escaping
+            # is done on it
+            before = len(output)
+            regexp = re.compile(&#x27;\x00%i\x00&#x27; % (index+1))
+            output = regexp.sub(lambda m:replacement, output)
+        # done
+        return output
+
+# singleton object.
+jspacker = JSPacker()
+
+
+class JSMergeNode(Node):
+    def __init__(self, js_name, js_files):
+        self.js_name = &#x27;%s.js&#x27; % js_name
+        self.js_files = js_files
+        self.merge_filename = path.join(settings.MEDIA_ROOT, self.js_name)
+
+    def render(self, context):
+        if not path.exists(self.merge_filename) or not self.is_merge_updated():
+            # we merge all javascript files
+            merge_file = open(self.merge_filename, &#x27;w&#x27;)
+            for js in self.js_files:
+                jspath = path.join(settings.MEDIA_ROOT, js)
+                if not path.isfile(jspath):
+                    continue
+                self.merge_js(js, jspath, merge_file)
+            merge_file.close()
+        return self.js_tag()
+
+    def is_merge_updated(self):
+        &quot;&quot;&quot; compares modification time of all js with merged js &quot;&quot;&quot;
+        last_mtime = 0 # last modification time of a js file 
+        for js in self.js_files:
+            jspath = path.join(settings.MEDIA_ROOT, js)
+            jsstat = os.stat(jspath)
+            mtime = jsstat[-2]
+            if last_mtime &lt; mtime:
+                last_mtime = mtime
+        merge_mtime = os.stat(self.merge_filename)[-2]
+        return merge_mtime &gt; last_mtime
+
+    def merge_js(self, jsname, jspath, fd):
+        &quot;&quot;&quot; do merging and compressing of javascript &quot;&quot;&quot;
+        global jspacker
+        jsfile = open(jspath)
+        jscontent = jsfile.read()
+        jscontent = jspacker.pack(jscontent)
+        fd.write(&#x27;/* -- %s -- */\n\n%s\n\n\n&#x27; % (jsname, jscontent))
+
+    def js_tag(self):
+        &quot;&quot;&quot; write js tag for merged file inclusion &quot;&quot;&quot;
+        js_url = &#x27;%s%s&#x27; % (settings.MEDIA_URL, self.js_name)
+        return &#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;%s&quot;&gt;&lt;/script&gt;&#x27; % js_url
+
+
+def do_jsmerge(parser, token):
+    &quot;&quot;&quot;
+    This will merge javascript files in only one compressed javascript.
+
+    Usage::
+
+        {% load jsmerge %}
+        {% jsmerge jsname [jsfile1] [jsfile2] .. %} 
+
+    Example::
+
+        {% load jsmerge %}
+        {% jsmerge jsmergefile  js/file1.js js/file2.js js/file3.js %}
+
+    This will create (if not exists) a /media/jsmergefile.js with three files merged. The HTML output for this will be::
+
+        &lt;script type=&quot;text/javascript&quot; src=&quot;/media/jsmergefile.js&quot;&gt;&lt;/script&gt;
+    &quot;&quot;&quot;
+    tokens = token.contents.split()
+    if len(tokens) &lt; 2:
+        raise TemplateSyntaxError(u&quot;&#x27;%r&#x27; tag requires at least 1 arguments.&quot; % tokens[0])
+    js_name = tokens[1]
+    return JSMergeNode(js_name, tokens[2:])
+
+register.tag(&#x27;jsmerge&#x27;, do_jsmerge)</pre>

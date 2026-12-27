@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3090</title>
+<pre>class RestMiddleware(object):
+	&quot;&quot;&quot;
+		generic middleware that looks up model
+		ids specified on the url path and stores it
+		in a ``models&#x27;&#x27; dictionary in the request object.
+
+		Accepts a ``model_map&#x27;&#x27; dictionary that specifies
+		the mapping between path variable names ``(?P&lt;name&gt;)&#x27;&#x27;
+		and corresponding model managers.
+
+		Example:
+	    --------
+
+		model_map = {
+			&#x27;session&#x27;: models.GameSession.objects,
+		}
+
+		url(r&#x27;^session/(?P&lt;session&gt;)/operation$) will lookup
+		the appropriate `` GameSession&#x27;&#x27; object using
+		the ``GameSession&#x27;&#x27;&#x27;s model manager and stores
+		it at ``request.models[&#x27;session&#x27;]&#x27;&#x27;. A ``None&#x27;&#x27;
+		object will be stored if the model lookup was not
+		successful.
+
+	&quot;&quot;&quot;
+	def __init__(self, model_map=None, require_login=True, prefetch_related=None, select_related=None):
+		self.model_map = model_map if model_map else {}
+		self.prefetch_related = prefetch_related if prefetch_related else {}
+		self.select_related = select_related if select_related else {}
+		self.require_login = bool(require_login)
+
+	def process_view(self, request, view_func, view_args, view_kwargs):
+		if self.require_login and (not hasattr(request, &#x27;user&#x27;) or not request.user.is_authenticated()):
+			return redirect_to_login(request.get_full_path())
+		else:
+			if not hasattr(request, &#x27;models&#x27;):
+				request.models = {}
+
+			for view_arg, pk in view_kwargs.iteritems():
+				manager = self.model_map.get(view_arg)
+
+				prefetch_related = self.prefetch_related.get(view_arg)
+				if prefetch_related:
+					manager = manager.prefetch_related(*prefetch_related)
+
+				select_related = self.select_related.get(view_arg)
+				if select_related:
+					manager = manager.select_related(*select_related)
+
+				if manager:
+					try:
+						obj = manager.get(pk=pk)
+						request.models[view_arg] = obj
+					except ObjectDoesNotExist:
+						pass
+
+
+class Game1RestMiddleware(RestMiddleware):
+	def __init__(self, require_login=True, prefetch_related=None, select_related=None):
+		model_map = {
+			&#x27;session&#x27;: models.GameSession.objects,
+			&#x27;collectible&#x27;: models.Collectible.objects.select_subclasses(),
+			&#x27;category&#x27;: models.Category.objects,
+			&#x27;chest&#x27;: models.TreasureChest.objects,
+			&#x27;message&#x27;: models.Message.objects,
+			&#x27;image&#x27;: models.Image.objects,
+		}
+		super(Game1RestMiddleware, self).__init__(
+			model_map=model_map,
+			require_login=require_login,
+			prefetch_related=prefetch_related,
+			select_related=select_related
+		)
+
+	def process_view(self, request, view_func, view_args, view_kwargs):
+		result = super(Game1RestMiddleware, self).process_view(request, view_func, view_args, view_kwargs)
+		try:
+			rmodels = request.models
+		except AttributeError:
+			request.models = {}
+			rmodels = request.models
+
+		# pull the game session from
+		# the chest or collectible if possible
+		#
+		# do not do this for other models, i.e. do not pull the chest from
+		# a deposited collectible
+		if not &#x27;session&#x27; in rmodels:
+			chest = rmodels.get(&#x27;chest&#x27;)
+			if chest and chest.session:
+				rmodels[&#x27;session&#x27;] = chest.session
+		if not &#x27;session&#x27; in rmodels:
+			collectible = rmodels.get(&#x27;collectible&#x27;)
+			if collectible and collectible.session:
+				rmodels[&#x27;session&#x27;] = collectible.session
+
+		return result
+
+</pre>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1655</title>
+<pre>from django import template
+from BeautifulSoup import BeautifulSoup, Comment
+import re
+
+register = template.Library()
+
+def sanitize(value, allowed_tags):
+    &quot;&quot;&quot;Argument should be in form &#x27;tag2:attr1:attr2 tag2:attr1 tag3&#x27;, where tags
+    are allowed HTML tags, and attrs are the allowed attributes for that tag.
+    &quot;&quot;&quot;
+    js_regex = re.compile(r&#x27;[\s]*(&amp;#x.{1,7})?&#x27;.join(list(&#x27;javascript&#x27;)))
+    allowed_tags = [tag.split(&#x27;:&#x27;) for tag in allowed_tags.split()]
+    allowed_tags = dict((tag[0], tag[1:]) for tag in allowed_tags)
+
+    soup = BeautifulSoup(value)
+    for comment in soup.findAll(text=lambda text: isinstance(text, Comment)):
+        comment.extract()
+
+    for tag in soup.findAll(True):
+        if tag.name not in allowed_tags:
+            tag.hidden = True
+        else:
+            tag.attrs = [(attr, js_regex.sub(&#x27;&#x27;, val)) for attr, val in tag.attrs
+                         if attr in allowed_tags[tag.name]]
+
+    return soup.renderContents().decode(&#x27;utf8&#x27;)
+
+register.filter(sanitize)</pre>

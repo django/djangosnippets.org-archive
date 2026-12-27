@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 296</title>
+<pre>class TableNode(Node):
+    def __init__(self, cellvar, sequence, cols, cellnodes):
+        self.cellvar = cellvar
+        self.sequence = sequence
+        self.cols = cols
+        self.cellnodes = cellnodes
+        
+    def __iter__(self):
+        for node in self.cellnodes:
+            yield node
+        
+    def get_nodes_by_type(self, nodetype):
+        nodes = []
+        if isinstance(self, nodetype):
+            nodes.append(self)
+        nodes.extend(self.cellnodes.get_nodes_by_type(nodetype))
+        return nodes
+    
+    def render(self, context):
+        nodelist = NodeList()
+        if context.has_key(&#x27;parenttable&#x27;):
+            parenttable = context[&#x27;parenttable&#x27;]
+        else:
+            parenttable = {}
+        context.push()
+        try:
+            values = self.sequence.resolve(context, True)
+        except VariableDoesNotExist:
+            values = []
+        if values is None:
+            values = []
+        if not hasattr(values, &#x27;__len__&#x27;):
+            values = list(values)
+        len_values = len(values)
+      
+        innernodelist = NodeList()
+        for i, item in enumerate(values):
+            loopctx = {
+                # shortcuts for current loop iteration number
+                &#x27;counter0&#x27;: i,
+                &#x27;counter&#x27;: i+1,
+                &#x27;rowcounter0&#x27;: i / self.cols,
+                &#x27;rowcounter&#x27;: (i/self.cols) + 1,
+                &#x27;even&#x27;: (i % 2 == 0),
+                # boolean values designating first and last items
+                &#x27;firstrow&#x27;: (i &lt; self.cols),
+                &#x27;lastrow&#x27;: (i &gt; len_values - self.cols),
+                &#x27;firstcell&#x27;: (i == 0),
+                &#x27;lastcell&#x27;: (i == len_values - 1),
+                &#x27;parenttable&#x27;: parenttable,
+            }
+            context[self.cellvar] = item
+            loopctx[&quot;startrow&quot;] = False
+            loopctx[&quot;endrow&quot;] = False            
+            if i % self.cols == 0:
+                nodelist.append(innernodelist.render(context))
+                innernodelist = NodeList()
+                loopctx[&quot;startrow&quot;] = True
+            elif (i + 1) % self.cols == 0:
+                loopctx[&quot;endrow&quot;] = True
+
+            context[&#x27;table&#x27;] = loopctx            
+            for node in self.cellnodes:
+                innernodelist.append(node.render(context))
+        if innernodelist != None and len(innernodelist) &gt; 0:
+            nodelist.append(innernodelist.render(context))
+        print &quot;Done rendering table&quot;
+        context.pop()
+        return nodelist.render(context)
+
+def do_table(parser,token):
+    bits = token.contents.split()
+    cellvar = bits[1]
+    sequence = parser.compile_filter(bits[2])
+    cols = int(bits[3])
+    cellnodes = parser.parse((&#x27;endtable&#x27;,))
+    parser.delete_first_token()
+    return TableNode(cellvar, sequence, cols, cellnodes)
+
+register.tag(&quot;table&quot;, do_table)
+
+##Sample usage:
+    	&lt;table&gt;
+    	{% table pic gallery_pics 5 %}
+    	   {% if table.firstcell %}&lt;tbody&gt;{% endif %}
+    	   {% if table.startrow %}&lt;tr&gt;{% endif %}
+    	   &lt;td&gt;{{pic.filename}}&lt;/td&gt;
+    	   {% if table.endrow %}&lt;/tr&gt;{% endif %}
+    	   {% if table.lastcell %}&lt;/tbody&gt;{% endif %}
+    	{% endtable %}
+    	&lt;/table&gt;</pre>

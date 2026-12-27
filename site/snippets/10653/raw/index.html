@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10653</title>
+<pre># 1. permissions.json
+&quot;&quot;&quot;
+{
+    &quot;mapping&quot;:{
+        &quot;c&quot;:&quot;create&quot;,
+        &quot;r&quot;:&quot;read&quot;,
+        &quot;u&quot;:&quot;update&quot;,
+        &quot;d&quot;:&quot;delete&quot;
+    },
+    &quot;group&quot;:{
+        &quot;admin&quot;:{
+            &quot;cart&quot;:&quot;r,u,d,buy,send,telandc,read-pending,read-paid,read-bought&quot;,
+            &quot;province&quot;:&quot;c,r,u,d&quot;,
+            &quot;district&quot;:&quot;c,r,u,d&quot;,
+            &quot;sub_district&quot;:&quot;c,r,u,d&quot;,
+            &quot;customer&quot;:&quot;r,u,d,suspend&quot;,
+            &quot;admin&quot;:&quot;c,r,u,d,suspend&quot;
+        },
+        &quot;operator&quot;:{
+            &quot;cart&quot;:&quot;buy,r&quot;,
+            &quot;province&quot;:&quot;r&quot;,
+            &quot;district&quot;:&quot;r&quot;,
+            &quot;sub_district&quot;:&quot;r&quot;
+        }
+    }
+}
+&quot;&quot;&quot;
+
+# app/management/commands/create_permissions.py
+
+import os
+import json
+
+from django.db.models import Q
+from django.conf import settings
+from django.contrib.contenttypes.models import ContentType
+from django.contrib.auth.models import (User, Group, Permission)
+from django.core.management.base import (BaseCommand, CommandError)
+
+from apps.models_helper.address import (Province, District, SubDistrict)
+from apps.models_helper.cart import Cart
+
+PERMISSIONS_JSON_FILE = os.path.join(settings.BASE_DIR, &#x27;permissions.json&#x27;)
+
+
+class Command(BaseCommand):
+    &quot;&quot;&quot;
+    command to generate/recheck all groups &amp; permissions
+    which following `permissions.json` file.
+
+    ./manage.py create_permissions
+    &quot;&quot;&quot;
+
+    help = &#x27;Command to generate groups and permissions for users&#x27;
+
+    def add_message(self, message, status=&#x27;success&#x27;):
+        &quot;&quot;&quot; to add message for success or warning only &quot;&quot;&quot;
+        message = self.style.SUCCESS(message) \
+            if status == &#x27;success&#x27; \
+            else self.style.WARNING(message)
+        self.stdout.write(message)
+
+    def load_json_file(self):
+        &quot;&quot;&quot; load json file as dictionary &quot;&quot;&quot;
+        open_file = open(PERMISSIONS_JSON_FILE, &#x27;r&#x27;).read()
+        return json.loads(open_file)
+
+    def key_name_to_content_type(self, key_name):
+        &quot;&quot;&quot;
+        parsing a `key_name` to `content_type` object.
+
+        :param `key_name` is like &#x27;cart&#x27;, &#x27;province&#x27;, etc.
+        &quot;&quot;&quot;
+        key_maps = {
+            &#x27;admin&#x27;: User,
+            &#x27;operator&#x27;: User,
+            &#x27;customer&#x27;: User,
+            &#x27;cart&#x27;: Cart,
+            &#x27;province&#x27;: Province,
+            &#x27;district&#x27;: District,
+            &#x27;sub_district&#x27;: SubDistrict
+        }
+        if key_name in key_maps.keys():
+            class_name = key_maps.get(key_name)
+            return ContentType.objects.get_for_model(class_name)
+
+        # when `key_name` dosn&#x27;t exist at `key_maps`
+        raise Exception(&#x27;You need to update `key_maps` in this file: %s&#x27; % __file__)
+
+    def generate_permissions(self, key_name, str_permissions):
+        &quot;&quot;&quot;
+        :param `key_name` is like &quot;cart&quot;, &quot;province&quot;, &quot;admin&quot;, or etc.
+        :param `str_permissions` is like &quot;c,r,u,d,buy,send,telandc&quot;
+
+        parsing some access names:
+            c: to create-&lt;key_name&gt;
+            r: to read-&lt;key_name&gt;
+            u: to update-&lt;key_name&gt;
+            d: to delete-&lt;key_name&gt;
+
+        return list objects of permissions.
+        &quot;&quot;&quot;
+        list_permissions = str_permissions.split(&#x27;,&#x27;)
+        json_file = self.load_json_file()
+        mapping = json_file.get(&#x27;mapping&#x27;)
+        new_permissions = []
+
+        for permission in list_permissions:
+            if permission in mapping.keys():
+                permission = mapping.get(permission)
+
+            code = &#x27;%s-%s&#x27; % (permission, key_name)
+            name = &#x27;can %s %s&#x27; % (permission, key_name)
+            content_type = self.key_name_to_content_type(key_name)
+
+            permission, truefalse = Permission.objects.get_or_create(codename=code, name=name,
+                                                                     content_type=content_type)
+            permission.save()
+            new_permissions.append(permission)
+        return new_permissions
+
+    def check_group(self, group_name):
+        &quot;&quot;&quot; to get or create the group &quot;&quot;&quot;
+        group, truefalse = Group.objects.get_or_create(name=group_name)
+        group.save()
+        return group
+
+    def check_permissions(self):
+        &quot;&quot;&quot;
+        to get or create the permissions,
+        and register the permissions into groups.
+        &quot;&quot;&quot;
+        group_names = self.load_json_file().get(&#x27;group&#x27;)
+
+        for key_group_name, value_dict in group_names.items():
+            permissions = []
+
+            for key_name, str_permissions in value_dict.items():
+                new_permissions = self.generate_permissions(key_name, str_permissions)
+                permissions.extend(new_permissions)
+
+            group = self.check_group(key_group_name)
+            permissions = list(set(permissions))
+
+            for permission in permissions:
+                group.permissions.add(permission)
+
+        self.add_message(&#x27;Groups &amp; Permissions successfully added!&#x27;)
+
+    def handle(self, *args, **kwargs):
+        # noqa
+        self.check_permissions()</pre>

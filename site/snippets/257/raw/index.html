@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 257</title>
+<pre>class QLeftOuterJoin(models.Q):
+    &quot;&quot;&quot;
+        Example:
+        [alias, table to join, field, table, field]
+        QLeftOuterJoin(&#x27;mm_p&#x27;, Post, &#x27;pk&#x27;, Category, &#x27;last_post&#x27;)
+        
+        class Thread(models.Model):
+            category = models.ForeignKey(Category)
+            subject = models.CharField(_(&#x27;subject&#x27;), maxlength=255)
+            last_post = models.ForeignKey(&quot;Post&quot;, editable=False, null=True, blank=True, default=None)
+        
+        class Post(models.Model):
+            thread = models.ForeignKey(Thread, verbose_name=_(&#x27;thread&#x27;))
+            writer = models.ForeignKey(User, verbose_name=_(&#x27;writer&#x27;), editable=False, null=True, blank=True)
+            writer_verbose_name = models.CharField(_(&quot;writer&#x27;s verbose name&quot;), maxlength=255, editable=False)
+            content = models.TextField(_(&#x27;content&#x27;))
+            created = models.DateTimeField(_(&#x27;created&#x27;), editable=False)
+            modified = models.DateTimeField(_(&#x27;modified&#x27;), editable=False)
+        
+        threads = Thread.items.filter(
+            Q(category=1) &amp;
+            QLeftOuterJoin(&#x27;thread_last_post&#x27;, Post, &#x27;pk&#x27;, Thread, &#x27;last_post&#x27;)
+            ).select_related().extra(select={
+                &#x27;last_post_modified&#x27;: &#x27;`thread_last_post`.`modified`&#x27;,
+            })
+    &quot;&quot;&quot;
+    def __init__(self, alias, table1, field1, table2, field2):
+        if isinstance(table1, models.base.ModelBase):
+            if field1 is None or field1 == &#x27;pk&#x27;:
+                field1 = table1._meta.pk.name
+            try:
+                field1 = table1._meta.get_field(field1).column
+            except AttributeError, e:
+                raise AttributeError, &quot;%s: %s&quot; % (e, &quot;table: %s, field: %s&quot; % table1, field1)
+            table1 = table1._meta.db_table            
+        
+        if isinstance(table2, models.base.ModelBase):
+            if field2 is None or field2 == &#x27;pk&#x27;:
+                field2 = table2._meta.pk.name
+            try:
+                field2 = table2._meta.get_field(field2).column
+            except AttributeError, e:
+                raise AttributeError, &quot;%s: %s&quot; % (e, &quot;table: %s, field: %s&quot; % table1, field1)
+            table2 = table2._meta.db_table
+        
+        self.where = &quot;%s.%s = %s.%s&quot; % (alias, field1, table2, field2)
+        self.alias, self.table = alias, table1
+        
+    def get_sql(self, opts):
+        joins = SortedDict()
+        joins[self.alias] = (self.table, &#x27;LEFT OUTER JOIN&#x27;, self.where)
+        return (joins, [], [])</pre>

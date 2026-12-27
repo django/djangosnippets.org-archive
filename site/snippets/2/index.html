@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Using manager methods</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Using manager methods</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Using manager methods</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/ubernostrum/">ubernostrum</a></dd>
+    <dt>Posted:</dt>
+    <dd>February 25, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>Pre .96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/managers/">managers</a> <a href="/tags/registration/">registration</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>9 (after 9 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2/download.txt" download="2.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This is part of the user-registration code used on this site (see <a href="http://code.google.com/p/django-registration/">the django-registration project on Google Code</a> for full source code), and shows a couple of interesting tricks you can do with manager methods.</p>
+<p>In this case there's a separate <code>RegistrationProfile</code> model used to store an activation key and expiration time for a new user's account, and the manager provides a couple of useful methods for working with them: <code>create_inactive_user</code> creates a new user and a new <code>RegistrationProfile</code> and emails an activation link, <code>activate_user</code> knows how to activate a user's account, and <code>delete_expired_users</code> knows how to clean out old accounts that were never activated.</p>
+<p>Putting this code into custom manager methods helps a lot with re-use, because it means that this code doesn't have to be copied over into different views for each site which uses registration, and also makes more sense in terms of design, because these are methods which need to "know about" the model and work with it, and so they belong in a place close to the model.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91</pre></div></td><td class="code"><div class="highlight"><pre><span class="k">class</span> <span class="nc">RegistrationManager</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Manager</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Custom manager for the RegistrationProfile model.</span>
+<span class="sd">    </span>
+<span class="sd">    The methods defined here provide shortcuts for account creation</span>
+<span class="sd">    and activation (including generation and emailing of activation</span>
+<span class="sd">    keys), and for cleaning out expired inactive accounts.</span>
+<span class="sd">    </span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">def</span> <span class="nf">activate_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">activation_key</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Given the activation key, makes a User&#39;s account active if the</span>
+<span class="sd">        activation key is valid and has not expired.</span>
+<span class="sd">        </span>
+<span class="sd">        Returns the User if successful, or False if the account was</span>
+<span class="sd">        not found or the key had expired.</span>
+<span class="sd">        </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="c"># Make sure the key we&#39;re trying conforms to the pattern of a</span>
+        <span class="c"># SHA1 hash; if it doesn&#39;t, no point even trying to look it up</span>
+        <span class="c"># in the DB.</span>
+        <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="s">&#39;[a-f0-9]{40}&#39;</span><span class="p">,</span> <span class="n">activation_key</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">user_profile</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">activation_key</span><span class="o">=</span><span class="n">activation_key</span><span class="p">)</span>
+            <span class="k">except</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">DoesNotExist</span><span class="p">:</span>
+                <span class="k">return</span> <span class="bp">False</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">user_profile</span><span class="o">.</span><span class="n">activation_key_expired</span><span class="p">():</span>
+                <span class="c"># Account exists and has a non-expired key. Activate it.</span>
+                <span class="n">user</span> <span class="o">=</span> <span class="n">user_profile</span><span class="o">.</span><span class="n">user</span>
+                <span class="n">user</span><span class="o">.</span><span class="n">is_active</span> <span class="o">=</span> <span class="bp">True</span>
+                <span class="n">user</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+                <span class="k">return</span> <span class="n">user</span>
+        <span class="k">return</span> <span class="bp">False</span>
+    
+    <span class="k">def</span> <span class="nf">create_inactive_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">send_email</span><span class="o">=</span><span class="bp">True</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Creates a new User and a new RegistrationProfile for that</span>
+<span class="sd">        User, generates an activation key, and mails it.</span>
+<span class="sd">        </span>
+<span class="sd">        Pass ``send_email=False`` to disable sending the email.</span>
+<span class="sd">        </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="c"># Create the user.</span>
+        <span class="n">new_user</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">create_user</span><span class="p">(</span><span class="n">username</span><span class="p">,</span> <span class="n">email</span><span class="p">,</span> <span class="n">password</span><span class="p">)</span>
+        <span class="n">new_user</span><span class="o">.</span><span class="n">is_active</span> <span class="o">=</span> <span class="bp">False</span>
+        <span class="n">new_user</span><span class="o">.</span><span class="n">save</span><span class="p">()</span>
+        
+        <span class="c"># Generate a salted SHA1 hash to use as a key.</span>
+        <span class="n">salt</span> <span class="o">=</span> <span class="n">sha</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">random</span><span class="o">.</span><span class="n">random</span><span class="p">()))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">5</span><span class="p">]</span>
+        <span class="n">activation_key</span> <span class="o">=</span> <span class="n">sha</span><span class="o">.</span><span class="n">new</span><span class="p">(</span><span class="n">salt</span><span class="o">+</span><span class="n">new_user</span><span class="o">.</span><span class="n">username</span><span class="p">)</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+        
+        <span class="c"># And finally create the profile.</span>
+        <span class="n">new_profile</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">user</span><span class="o">=</span><span class="n">new_user</span><span class="p">,</span>
+                                  <span class="n">activation_key</span><span class="o">=</span><span class="n">activation_key</span><span class="p">)</span>
+        
+        <span class="k">if</span> <span class="n">send_email</span><span class="p">:</span>
+            <span class="kn">from</span> <span class="nn">django.core.mail</span> <span class="kn">import</span> <span class="n">send_mail</span>
+            <span class="n">current_domain</span> <span class="o">=</span> <span class="n">Site</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get_current</span><span class="p">()</span><span class="o">.</span><span class="n">domain</span>
+            <span class="n">subject</span> <span class="o">=</span> <span class="s">&quot;Activate your new account at </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">current_domain</span>
+            <span class="n">message_template</span> <span class="o">=</span> <span class="n">loader</span><span class="o">.</span><span class="n">get_template</span><span class="p">(</span><span class="s">&#39;registration/activation_email.txt&#39;</span><span class="p">)</span>
+            <span class="n">message_context</span> <span class="o">=</span> <span class="n">Context</span><span class="p">({</span> <span class="s">&#39;site_url&#39;</span><span class="p">:</span> <span class="s">&#39;http://</span><span class="si">%s</span><span class="s">/&#39;</span> <span class="o">%</span> <span class="n">current_domain</span><span class="p">,</span>
+                                        <span class="s">&#39;activation_key&#39;</span><span class="p">:</span> <span class="n">activation_key</span><span class="p">,</span>
+                                        <span class="s">&#39;expiration_days&#39;</span><span class="p">:</span> <span class="n">settings</span><span class="o">.</span><span class="n">ACCOUNT_ACTIVATION_DAYS</span> <span class="p">})</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="n">message_template</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">message_context</span><span class="p">)</span>
+            <span class="n">send_mail</span><span class="p">(</span><span class="n">subject</span><span class="p">,</span> <span class="n">message</span><span class="p">,</span> <span class="n">settings</span><span class="o">.</span><span class="n">DEFAULT_FROM_EMAIL</span><span class="p">,</span> <span class="p">[</span><span class="n">new_user</span><span class="o">.</span><span class="n">email</span><span class="p">])</span>
+        <span class="k">return</span> <span class="n">new_user</span>
+    
+    <span class="k">def</span> <span class="nf">delete_expired_users</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">        Removes unused profiles and their associated accounts.</span>
+
+<span class="sd">        This is provided largely as a convenience for maintenance</span>
+<span class="sd">        purposes; if a RegistrationProfile&#39;s key expires without the</span>
+<span class="sd">        account being activated, then both the RegistrationProfile and</span>
+<span class="sd">        the associated User become clutter in the database, and (more</span>
+<span class="sd">        importantly) it won&#39;t be possible for anyone to ever come back</span>
+<span class="sd">        and claim the username. For best results, set this up to run</span>
+<span class="sd">        regularly as a cron job.</span>
+<span class="sd">        </span>
+<span class="sd">        If you have a User whose account you want to keep in the</span>
+<span class="sd">        database even though it&#39;s inactive (say, to prevent a</span>
+<span class="sd">        troublemaker from accessing or re-creating his account), just</span>
+<span class="sd">        delete that User&#39;s RegistrationProfile and this method will</span>
+<span class="sd">        leave it alone.</span>
+<span class="sd">        </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">for</span> <span class="n">profile</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">profile</span><span class="o">.</span><span class="n">activation_key_expired</span><span class="p">():</span>
+                <span class="n">user</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">user</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">user</span><span class="o">.</span><span class="n">is_active</span><span class="p">:</span>
+                    <span class="n">user</span><span class="o">.</span><span class="n">delete</span><span class="p">()</span> <span class="c"># Removing the User will remove the RegistrationProfile, too.</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c7" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/paulsmith/">paulsmith</a> (on February 26, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Is <code>activation_key_expired</code> a method and not a property? I think line #88 should read:</p>
+<pre><code>if profile.activation_key_expired():</code></pre>
+          <p class="px-2"><a href="#c7">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c8" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/paulsmith/">paulsmith</a> (on February 26, 2007):</dt>
+          <dd class="px-2 pt-2"><p>FWIW, the pre &amp; code markup rendered correctly in Preview, but posted as escaped HTML.</p>
+          <p class="px-2"><a href="#c8">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

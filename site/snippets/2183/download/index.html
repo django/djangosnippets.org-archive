@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2183</title>
+<pre># set the following in settings.py:
+#
+INSTALLED_APPS = (&#x27;django_openid_auth&#x27;, ...) # https://launchpad.net/django-openid-auth
+AUTHENTICATION_BACKENDS = (&#x27;somewhere.auth.GoogleBackend&#x27;, ...)
+LOGIN_URL = &#x27;/login/&#x27;
+LOGIN_REDIRECT_URL = &#x27;/&#x27;
+LOGOUT_URL = &#x27;/logout/&#x27;
+OPENID_SSO_SERVER_URL = &#x27;https://www.google.com/accounts/o8/id&#x27;
+
+# urlconfs needed in urls.py
+#
+url(r&#x27;^login/$&#x27;, &#x27;django_openid_auth.views.login_begin&#x27;, name=&#x27;openid-login&#x27;),
+url(r&#x27;^login-complete/$&#x27;, &#x27;django_openid_auth.views.login_complete&#x27;, name=&#x27;openid-complete&#x27;),
+url(r&#x27;^logout/$&#x27;, &#x27;django.contrib.auth.views.logout&#x27;, {&#x27;next_page&#x27;: &#x27;/&#x27;,}, name=&#x27;logout&#x27;),
+
+
+# And finally, here is auth.py
+#
+from django.contrib.auth.models import User
+from openid.consumer.consumer import SUCCESS
+from django.core.mail import mail_admins
+
+class GoogleBackend:
+
+  def authenticate(self, openid_response):
+    if openid_response is None:
+      return None
+    if openid_response.status != SUCCESS:
+      return None
+    
+    google_email = openid_response.getSigned(&#x27;http://openid.net/srv/ax/1.0&#x27;, &#x27;value.email&#x27;)
+    google_firstname = openid_response.getSigned(&#x27;http://openid.net/srv/ax/1.0&#x27;, &#x27;value.firstname&#x27;)
+    google_lastname = openid_response.getSigned(&#x27;http://openid.net/srv/ax/1.0&#x27;, &#x27;value.lastname&#x27;)
+    try:
+      user = User.objects.get(username=google_email)
+    except User.DoesNotExist:
+      # create a new user, or send a message to admins, etc.
+      return None
+
+    return user
+
+  def get_user(self, user_id):
+
+    try:
+      return User.objects.get(pk=user_id)
+    except User.DoesNotExist:
+      return None
+</pre>

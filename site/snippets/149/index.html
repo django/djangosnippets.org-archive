@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Search results pagination</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Search results pagination</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Search results pagination</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/polarbear/">polarbear</a></dd>
+    <dt>Posted:</dt>
+    <dd>March 31, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/search/">search</a> <a href="/tags/pagination/">pagination</a> <a href="/tags/static-class/">static-class</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>3 (after 3 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/149/download.txt" download="149.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/149/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p><strong>Problem</strong>:
+</p>
+<p>You search by firing POST and paginate by firing GET, so search results disappear on GET. I want to preserve searching results, so user can paginate them.
+</p>
+<p>First I try to use some static class to keep search results, but this solution has bug (thanks to svetlyak). In multiuser environment other user searching got results from previous one. No @cache_control(private=True) helps so I decided to change searching schema by using GET in the first place and to supply query string on each 'paging' request. Also added some memory cache that expires after 5 min
+</p>
+<p><strong>In template</strong>
+</p>
+<p>Please append query to each paging link:
+</p>
+<pre><code>&lt;a href="?page={{ page_number }}
+&amp;amp;search_query={{ query|urlencode }}"&gt;
+{{ page_number }}&lt;/a&gt;
+</code></pre><p>This snippet should keep search results on pagination in multiuser environment.
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53</pre></td><td class="code"><div class="highlight"><pre><span class="n">search_cache</span> <span class="o">=</span> <span class="n">get_cache</span><span class="p">(</span><span class="s">&#39;locmem:///&#39;</span><span class="p">)</span>
+<span class="n">_CACHE_TIMEOUT</span> <span class="o">=</span> <span class="mf">60</span><span class="o">*</span><span class="mf">60</span><span class="o">*</span><span class="mf">5</span> <span class="c"># 5 min</span>
+
+<span class="k">def</span> <span class="nf">search_cacheable</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">query</span><span class="p">):</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">lang</span> <span class="o">+</span> <span class="n">query</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">search_cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
+        <span class="n">results4blogs</span> <span class="o">=</span> <span class="n">Entry</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+        <span class="n">results4pages</span> <span class="o">=</span> <span class="n">Page</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">language__exact</span><span class="o">=</span><span class="n">lang</span><span class="p">)</span>
+        <span class="n">results4photos</span> <span class="o">=</span> <span class="n">Photo</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+        <span class="n">results4comments</span> <span class="o">=</span> <span class="n">Comment</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">all</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">term</span> <span class="ow">in</span> <span class="n">query</span><span class="o">.</span><span class="n">split</span><span class="p">():</span>
+            <span class="n">results4blogs</span> <span class="o">=</span> <span class="n">results4blogs</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">headline__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">)</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">body__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">))</span>
+            <span class="n">results4pages</span> <span class="o">=</span> <span class="n">results4pages</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">title__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">)</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">content__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">))</span>
+            <span class="n">results4photos</span> <span class="o">=</span> <span class="n">results4photos</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">title__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">))</span>
+            <span class="n">results4comments</span> <span class="o">=</span> <span class="n">results4comments</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">Q</span><span class="p">(</span><span class="n">headline__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">)</span> <span class="o">|</span> <span class="n">Q</span><span class="p">(</span><span class="n">comment__icontains</span><span class="o">=</span><span class="n">term</span><span class="p">))</span>
+
+        <span class="n">rslt</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">set</span><span class="p">(</span><span class="n">results4blogs</span><span class="p">)</span> <span class="o">|</span> <span class="n">set</span><span class="p">(</span><span class="n">results4pages</span><span class="p">)</span> <span class="o">|</span> <span class="n">set</span><span class="p">(</span><span class="n">results4photos</span><span class="p">)</span> <span class="o">|</span> <span class="n">set</span><span class="p">(</span><span class="n">results4comments</span><span class="p">))</span>
+        <span class="n">search_cache</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">rslt</span><span class="p">,</span> <span class="n">_CACHE_TIMEOUT</span><span class="p">)</span>
+        <span class="k">print</span> <span class="s">&#39;cache created for &quot;</span><span class="si">%s</span><span class="s">&quot; in </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">lang</span><span class="o">.</span><span class="n">upper</span><span class="p">())</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">rslt</span> <span class="o">=</span> <span class="n">search_cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+        <span class="k">print</span> <span class="s">&#39;cache hit for &quot;</span><span class="si">%s</span><span class="s">&quot; in </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">lang</span><span class="o">.</span><span class="n">upper</span><span class="p">())</span>
+    <span class="k">return</span> <span class="n">rslt</span>
+
+<span class="k">def</span> <span class="nf">paginate_results</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+    <span class="n">paginate_by</span> <span class="o">=</span> <span class="mf">5</span>
+    <span class="n">orphans</span> <span class="o">=</span> <span class="mf">1</span>
+
+    <span class="n">lang</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">LANGUAGE_CODE</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;page&#39;</span><span class="p">,</span> <span class="s">&#39;1&#39;</span><span class="p">))</span>
+    <span class="n">query</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">unquote</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">GET</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s">&#39;search_query&#39;</span><span class="p">,</span> <span class="s">&#39;&#39;</span><span class="p">))</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    
+    <span class="n">results</span> <span class="o">=</span> <span class="n">search_cacheable</span><span class="p">(</span><span class="n">lang</span><span class="p">,</span> <span class="n">query</span><span class="p">)</span>
+    <span class="n">paginator</span> <span class="o">=</span> <span class="n">ObjectPaginator</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="n">paginate_by</span><span class="p">,</span> <span class="n">orphans</span><span class="p">)</span>
+    
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">collection</span> <span class="o">=</span> <span class="n">paginator</span><span class="o">.</span><span class="n">get_page</span><span class="p">(</span><span class="n">page</span> <span class="o">-</span> <span class="mf">1</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">InvalidPage</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Http404</span>
+    
+    <span class="k">return</span> <span class="n">render_to_response</span><span class="p">(</span><span class="s">&#39;results.html&#39;</span><span class="p">,</span> 
+                              <span class="p">{</span><span class="s">&#39;results&#39;</span><span class="p">:</span> <span class="n">collection</span><span class="p">,</span>
+                               <span class="s">&#39;query&#39;</span><span class="p">:</span><span class="n">query</span><span class="p">,</span>
+                               <span class="s">&#39;is_paginated&#39;</span><span class="p">:</span> <span class="n">paginator</span><span class="o">.</span><span class="n">pages</span> <span class="o">&gt;</span> <span class="mf">1</span><span class="p">,</span>
+                               <span class="s">&#39;results_per_page&#39;</span><span class="p">:</span> <span class="n">paginate_by</span><span class="p">,</span>
+                               <span class="s">&#39;has_next&#39;</span><span class="p">:</span> <span class="n">paginator</span><span class="o">.</span><span class="n">has_next_page</span><span class="p">(</span><span class="n">page</span> <span class="o">-</span> <span class="mf">1</span><span class="p">),</span>
+                               <span class="s">&#39;has_previous&#39;</span><span class="p">:</span> <span class="n">paginator</span><span class="o">.</span><span class="n">has_previous_page</span><span class="p">(</span><span class="n">page</span> <span class="o">-</span> <span class="mf">1</span><span class="p">),</span>
+                               <span class="s">&#39;page&#39;</span><span class="p">:</span> <span class="n">page</span><span class="p">,</span>
+                               <span class="s">&#39;next&#39;</span><span class="p">:</span> <span class="n">page</span> <span class="o">+</span> <span class="mf">1</span><span class="p">,</span>
+                               <span class="s">&#39;previous&#39;</span><span class="p">:</span> <span class="n">page</span> <span class="o">-</span> <span class="mf">1</span><span class="p">,</span>
+                               <span class="s">&#39;pages&#39;</span><span class="p">:</span> <span class="n">paginator</span><span class="o">.</span><span class="n">pages</span><span class="p">,</span>
+                               <span class="s">&#39;hits&#39;</span> <span class="p">:</span> <span class="n">paginator</span><span class="o">.</span><span class="n">hits</span><span class="p">,},</span> 
+                               <span class="n">context_instance</span><span class="o">=</span><span class="n">RequestContext</span><span class="p">(</span><span class="n">request</span><span class="p">),)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c154" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/polarbear/">polarbear</a> (on March 31, 2007):</dt>
+          <dd class="px-2 pt-2"><p>I made mistake:</p>
+<p>You search by firing GET</p>
+<p>should say:</p>
+<p>You search by firing POST</p>
+          <p class="px-2"><a href="#c154">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c156" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/svetlyak/">svetlyak</a> (on April 1, 2007):</dt>
+          <dd class="px-2 pt-2"><p>Cool! But how about parallel searches by different users? Seems I get wrong results if someone run search query before I click on Next Page Link :)</p>
+          <p class="px-2"><a href="#c156">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c157" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/polarbear/">polarbear</a> (on April 1, 2007):</dt>
+          <dd class="px-2 pt-2"><p>You are right. Must be something to do with cache control, vary on headers or similar. If you find solution, please post it.</p>
+          <p class="px-2"><a href="#c157">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c188" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/esaj/">esaj</a> (on April 13, 2007):</dt>
+          <dd class="px-2 pt-2"><p>This is a bad idea if the search returns a large number of hits, as it will load them all into memory.</p>
+          <p class="px-2"><a href="#c188">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

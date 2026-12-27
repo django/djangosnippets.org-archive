@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2268</title>
+<pre># -*- coding: utf-8 -*-
+&quot;&quot;&quot;
+    django templates tags for images
+    @author: R. BECK
+    @version: 0.1
+&quot;&quot;&quot;
+
+#from __future__ import with_statement #Python 2.5
+
+import base64
+import os
+import Image
+from re import compile as compile_re
+try:
+    from cStringIO import StringIO
+except ImportError:
+    from StringIO  import StringIO
+
+from django.conf     import settings
+from django.template import TemplateSyntaxError, Node, Library, Template
+
+register = Library()
+
+TEMPLATE_DEBUG = settings.TEMPLATE_DEBUG
+MEDIA_ROOT     = settings.MEDIA_ROOT
+CACHE_DIR      = &quot;/tmp&quot;
+
+templatevar_re = compile_re(&quot;\{\{(.+)\}\}&quot;)
+media_re       = compile_re(&quot;\{\{MEDIA_ROOT|MEDIA_URL\}\}&quot;)
+
+
+class EmbeddedImgNode(Node):
+    &quot;&quot;&quot;Image node parser for rendering html inline base64 image&quot;&quot;&quot;
+    
+    def __init__(self, attributes):
+        self.attrs = {}
+        attrs = self.attrs
+        for attr_value in attributes:
+            try:
+                attr, value = attr_value.split(&#x27;=&#x27;, 1)
+            except ValueError, val_err:
+                raise TemplateSyntaxError(u&quot;Syntax Error :&quot;, val_err)
+            attrs[attr] = value
+
+        src = attrs.get(&#x27;src&#x27;)
+        if not src:
+            raise TemplateSyntaxError(u&quot;You have to specify a non-empty src \
+                                        attribute&quot;)
+
+
+    def _encode_img(self, file_path):
+        &quot;&quot;&quot;Returns image base64 string representation and makes a cache file&quot;&quot;&quot;
+        filename   = file_path.rpartition(os.sep)[2]
+        need_cache = True
+        content    = &quot;&quot;
+
+        cache_file = &quot;%s_cache&quot; % os.path.join(CACHE_DIR, filename)
+
+        try:
+            with open(cache_file, &#x27;r&#x27;) as cached_file:
+                content = cached_file.read()
+            need_cache = False
+        except IOError:
+            pass
+
+        if need_cache:
+            try:
+                image = open(file_path, &#x27;r&#x27;)
+                out   = StringIO()
+                base64.encode(image, out)
+                content = out.getvalue().replace(&#x27;\n&#x27;, &#x27;&#x27;)
+            except IOError:
+                pass
+            else:
+                try:
+                    with open(cache_file, &#x27;w+&#x27;) as cached_file:
+                        cached_file.write(content)
+                except IOError:
+                    pass
+        return content
+
+
+    def _render_img(self):
+        &quot;&quot;&quot;Prepare image attributes&quot;&quot;&quot;
+        attrs = self.attrs
+        attrs_get = attrs.get
+        src    = attrs_get(&#x27;src&#x27;)
+        height = attrs_get(&#x27;height&#x27;)
+        width  = attrs_get(&#x27;width&#x27;)
+
+        if media_re.search(src):
+            src = src.replace(&#x27;{{MEDIA_ROOT}}&#x27;, &#x27;&#x27;) \
+                     .replace(&#x27;{{MEDIA_URL}}&#x27;, &#x27;&#x27;)
+         
+        src = src.replace(&#x27;&quot;&#x27;, &#x27;&#x27;)
+        src = os.path.join(MEDIA_ROOT, src)
+
+        try:
+            img     = Image.open(src)
+            _width, _height    = img.size
+            _format = &#x27;image/%s&#x27; % img.format
+
+            if not height:
+                attrs[&#x27;height&#x27;] = &#x27;%spx&#x27; % _height
+
+            if not width:
+                attrs[&#x27;width&#x27;] = &#x27;%spx&#x27; % _width
+
+            b64encoded = self._encode_img(img.filename)
+
+            attrs[&#x27;src&#x27;] = &quot;data:%s;base64,%s&quot; % (_format, b64encoded)
+        except IOError:
+            attrs[&#x27;src&#x27;] = &quot;&quot;
+
+
+    def render(self, context):
+        self._render_img()
+
+        attrs  = self.attrs
+        search = templatevar_re.search
+
+        for k, v in attrs.iteritems():
+            if search(v):
+                attrs[k] = Template(v).render(context)
+
+        return &quot;&quot;&quot;&lt;img %s /&gt;&quot;&quot;&quot; % &#x27; &#x27;.join([&#x27;%s=%s&#x27; % (k, v if v else &#x27;&quot;&quot;&#x27;)
+                                             for k, v in attrs.iteritems()])
+
+
+
+@register.tag(name=&quot;embedded_img&quot;)
+def do_embedded_img(parser, token):
+    return EmbeddedImgNode(token.split_contents()[1:])
+</pre>

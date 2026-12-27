@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 595</title>
+<pre>from django.newforms.fields import Field
+from django.newforms.util import ValidationError 
+from django.contrib.auth.models import User
+
+from django.newforms.widgets import Input
+
+class CommaSeparatedUsersInput(Input):
+    input_type = &#x27;text&#x27;
+    
+    def render(self, name, value, attrs=None):
+
+        if value is None:
+            value = &#x27;&#x27;
+        elif isinstance(value, (list, tuple)):
+            value = (&#x27;, &#x27;.join([ user.username for user in value ]))
+        return super(CommaSeparatedUsersInput, self).render(name, value, attrs)
+
+class CommaSeparatedUsersField(Field):
+    
+    widget = CommaSeparatedUsersInput
+    
+    def clean(self, value):
+        super(CommaSeparatedUsersField, self).clean(value)
+        
+        if not value:
+            return &#x27;&#x27;
+        
+        if isinstance(value, (list, tuple)):
+            return value
+
+        names = set(value.lower().split(&#x27;,&#x27;))
+        name_set = set([name.strip().lower() for name in names])
+        users = list(User.objects.filter(username__in=name_set))
+        unknown_names = name_set ^ set([user.username.lower() for user in users])
+        if unknown_names:
+            raise ValidationError(&#x27;this names are incorrect %s &#x27; % str(names))
+
+        return users</pre>

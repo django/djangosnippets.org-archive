@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2582</title>
+<pre>&quot;&quot;&quot;
+    Property attributes in memcached
+
+    :copyright: (c) by Ori Livneh
+    :license: Public Domain
+&quot;&quot;&quot;
+from django.core.cache import cache
+
+
+def memcached_property(key_function, timeout=cache.default_timeout, doc=None):
+    &quot;&quot;&quot;
+    Creates a property attribute that is stored in memcached. `key_function`
+    should be a callable that accepts an object instance and returns a string
+    representing a memcached key. Example::
+
+        class Book(models.Model):
+            isbn = models.CharField(max_length=13, primary_key=True)
+            last_read = memcached_property(
+                lambda self: &quot;book:%d:last_read&quot; % self.isbn)
+
+    :param key_function: a callable that accepts an object instance and returns
+                         a string representing a memcached key.
+    :param timeout: used by setter to specify expiry; defaults to Django
+                    default.
+    :param doc: If given, doc will be the docstring of the property attribute.
+    &quot;&quot;&quot;
+    if doc is None:
+        doc = memcached_property.__doc__
+
+    def fget(self):
+        &quot;&quot;&quot; Getter function &quot;&quot;&quot;
+        key = key_function(self)
+        return cache.get(key)
+
+    def fset(self, value):
+        &quot;&quot;&quot; Setter function &quot;&quot;&quot;
+        key = key_function(self)
+        cache.set(key, value, timeout)
+
+    def fdel(self):
+        &quot;&quot;&quot; Deleter function &quot;&quot;&quot;
+        key = key_function(self)
+        cache.delete(key)
+
+    return property(fget, fset, fdel, doc)
+
+
+if __name__ == &#x27;__main__&#x27;:
+    # when invoked as a script, run unit test
+    import unittest
+    from datetime import datetime, timedelta
+
+    class Book(object):
+        &quot;&quot;&quot; Dummy class for testing memcached_property &quot;&quot;&quot;
+        def __init__(self, isbn):
+            self.isbn = isbn
+        last_read = memcached_property(lambda b: &quot;book:%d:last_read&quot; % b.isbn)
+
+    class MemcachedPropertyTestCase(unittest.TestCase):
+        &quot;&quot;&quot; Test case for memcached_property descriptor &quot;&quot;&quot;
+        def setUp(self):
+            &quot;&quot;&quot; Delete leftover keys in memcache &quot;&quot;&quot;
+            cache.delete(&quot;book:12:last_read&quot;)
+        tearDown = setUp
+
+        def test_descriptor_access(self):
+            &quot;&quot;&quot;
+            Tests getter, setter and deleter functions for memcached properties
+            &quot;&quot;&quot;
+            book = Book(isbn=12)
+
+            # test init
+            self.assertIsNone(book.last_read)
+
+            # test setter
+            date = datetime.now()
+            book.last_read = date
+            self.assertEqual(book.last_read, date)
+            self.assertEqual(cache.get(&quot;book:12:last_read&quot;), date)
+
+            # test that the getter function really does go to memcached by
+            # changing the value in memcached directly.
+            different_date = date - timedelta(hours=1)
+            self.assertNotEqual(date, different_date)
+            cache.set(&quot;book:12:last_read&quot;, different_date)
+            self.assertEqual(book.last_read, different_date)
+
+            # test the deleter function
+            del book.last_read
+            self.assertIsNone(book.last_read)
+            # cache.add should return true if the key did not exist, thereby
+            # conforming deletion.
+            self.assertTrue(cache.add(&quot;book:12:last_read&quot;, 123))
+
+    unittest.main()</pre>

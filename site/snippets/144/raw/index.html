@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 144</title>
+<pre># Generate CSV files for models
+
+import csv
+from django.db.models.loading import get_model, get_apps, get_models
+from django.db.models import BooleanField
+from django.contrib.admin.views.decorators import staff_member_required
+from django.http import Http404, HttpResponse
+from django.shortcuts import render_to_response
+from django.template.defaultfilters import yesno
+
+__all__ = ( &#x27;spreadsheet&#x27;, )
+
+def _field_extractor_function(field):
+    &quot;&quot;&quot;Return a function that extracts a given field from an instance of a model.&quot;&quot;&quot;
+    if field.choices:
+        return (lambda o: getattr(o, &#x27;get_%s_display&#x27; % field.name)())
+    elif isinstance(field, BooleanField):
+        return (lambda o: yesno(getattr(o, field.name), &quot;Yes,No&quot;))
+    else:
+        return (lambda o: str(getattr(o, field.name)))
+
+@staff_member_required
+def spreadsheet(request, app_label, model_name):
+    &quot;&quot;&quot;Return a CSV file for this table.&quot;&quot;&quot;
+
+    # Get the fields of the table
+    model = get_model(app_label, model_name)
+    if not model:
+        raise Http404
+    fields = model._meta.fields
+    field_funcs = [ _field_extractor_function(f) for f in fields ]
+
+    # set the HttpResponse
+    response = HttpResponse(mimetype=&#x27;text/csv&#x27;)
+    response[&#x27;Content-Disposition&#x27;] = &#x27;attachment; filename=%s-%s.csv&#x27; % (app_label, model_name)
+    writer = csv.writer(response, quoting=csv.QUOTE_ALL)
+
+    # Write the header of the CSV file
+    writer.writerow([ f.verbose_name for f in fields ])
+
+    # Write all rows of the CSV file
+    for o in model.objects.all():
+        writer.writerow([ func(o) for func in field_funcs ])
+
+    # All done
+    return response
+
+# The URL for the spreadsheet
+#
+# urlpatterns += patterns(&#x27;foo.utils.spreadsheets&#x27;,
+#     (r&quot;^spreadsheets/(?P&lt;app_label&gt;\w+)/(?P&lt;model_name&gt;\w+)/$&quot;, &quot;spreadsheet&quot;), # Return a CSV file for this model
+# )</pre>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1300</title>
+<pre>#
+#  Copyright 2009, Ryan Kelly.
+#  Redistributable under the BSD license, just like Django itself.
+#  
+
+from StringIO import StringIO
+import time
+import re
+
+from django.conf import settings
+from django.utils.datastructures import MergeDict
+from django.http.multipartparser import MultiPartParser
+
+
+class FakeFileUploadMiddleware:
+    &quot;&quot;&quot;Middlware to fake the upload of some files by the client.
+
+    This middleware can be used to simulate a file upload by the client.
+    You might use this, for example, to work around JavaScript security
+    restrictions on file uploads when performing in-browser testing.
+
+    The details of the fake files available for upload must be specified
+    in the Django setting FAKEUPLOAD_FILE_SPEC, which is a mapping from
+    string ids to dictionaries of file properties.  The supported properties
+    are as follows:
+
+        * filename:     the name of the file, for display purposes
+        * contents:     the contents of the file as a string
+        * file:         the server-side file to use for contents
+        * chunk_size:   maximum chunk size at which to read from the file
+        * sleep_time:   time to sleep between successive reads of the file
+
+    The properties allow you to simulate a variety of upload conditions,
+    such as large files and slow uploads.  For example, the following setting
+    would make &quot;test1&quot; a fake file containing with contents &quot;I am a testing
+    file&quot; that will take 8 seconds to read:
+
+        FAKEUPLOAD_FILE_SPEC = {
+          &quot;test1&quot;: { &quot;filename&quot;     : &quot;test1.txt&quot;,
+                     &quot;contents&quot;     : &quot;I am a testing file&quot;,
+                     &quot;chunk_size&quot;   : 5,    # four chunks in total
+                     &quot;sleep_time&quot;   : 2  }  # eight seconds slept in total
+        }
+
+
+    All incoming POST requests are searched for fields with names like
+    fakefile_&lt;name&gt;, which correspond to a fake upload of a file in the
+    field &lt;name&gt;.  The field value must contain a fake file id as described
+    above.  Any such fields are interpreted and sent throuh the standard
+    file upload machinery of Django, including triggering of upload handlers.
+    The modified request is (in theory) indistinguishable from one in which
+    a genuine file upload was performed.
+
+    All outgoing responses are searched for file upload fields.  Each file
+    field &lt;name&gt; will be augmented with a hidden input field fakefile_&lt;name&gt;
+    which can be used to fake an upload of that file.  For example, this
+    simple upload form:
+
+        &lt;form method=&#x27;POST&#x27; enctype=&#x27;multipart/form-data&#x27;&gt;
+          &lt;input type=&#x27;file&#x27; name=&#x27;myfile&#x27; /&gt;
+          &lt;input type=&#x27;submit&#x27; name=&#x27;upload&#x27; value=&#x27;upload&#x27; /&gt;
+        &lt;/form&gt;
+
+    would come out of this middleware looking like this:
+
+        &lt;form method=&#x27;POST&#x27; enctype=&#x27;multipart/form-data&#x27;&gt;
+          &lt;input type=&#x27;hidden&#x27; name=&#x27;fakefile_myfile&#x27; /&gt;
+          &lt;input type=&#x27;file&#x27; name=&#x27;myfile&#x27; /&gt;
+          &lt;input type=&#x27;submit&#x27; name=&#x27;upload&#x27; value=&#x27;upload&#x27; /&gt;
+        &lt;/form&gt;
+
+    Ordinarily users would fill in the &#x27;myfile&#x27; field, but test scripts can
+    instead fill in the &#x27;fakefile_myfile&#x27; field.  After passing through
+    FakeFileUploadMiddleware, the two requests should be indistinguishable.
+
+    The following additional settings can be specified:
+
+        * FAKEUPLOAD_FIELD_NAME:        field name prefix; default &quot;fakefile&quot;
+        * FAKEUPLOAD_REWRITE_RESPONSE:  whether to rewrite response bodies
+        * FAKEUPLOAD_MIME_BOUNDARY:     boundary to use when encoding the files
+
+    &quot;&quot;&quot;
+
+    def __init__(self):
+        self.file_spec = settings.FAKEUPLOAD_FILE_SPEC
+        try:
+            self.field_name = settings.FAKEUPLOAD_FIELD_NAME + &quot;_&quot;
+        except AttributeError:
+            self.field_name = &quot;fakefile_&quot;
+        try:
+            self.rewrite_response = settings.FAKEUPLOAD_REWRITE_RESPOSNE
+        except AttributeError:
+            self.rewrite_response = True
+        if self.rewrite_response:
+            # Yeah yeah, &quot;now I have two problems&quot; etc...
+            # It&#x27;s not worth firing up a HTML parser for this.
+            self.file_field_re = re.compile(r&#x27;&lt;input\W[^&gt;]*\btype=(\&#x27;|&quot;|)file(\&#x27;|&quot;|)\b[^&gt;]*&gt;&#x27;,re.IGNORECASE)
+            self.field_name_re = re.compile(r&#x27;\bname=(\&#x27;|&quot;|)(?P&lt;name&gt;.+?)(\&#x27;|&quot;|)\b&#x27;,re.IGNORECASE)
+
+    def process_request(self,req):
+        &quot;&quot;&quot;Interpret POST variables that indicate fake file uploads.&quot;&quot;&quot;
+        #  Bail out if any real files were uploaded
+        if len(req.FILES) &gt; 0:
+            return None
+        #  Find any post variables named like &quot;fakefile_*&quot;.
+        #  These contain the fake files that are to be uploaded.
+        fakefiles = []
+        for (k,v) in req.POST.iteritems():
+            if k.startswith(self.field_name):
+                if v == &quot;&quot;: continue
+                fakefiles.append((k[len(self.field_name):],self.file_spec[v]))
+        if not fakefiles:
+            return None
+        #  Remove the fakefile keys from POST
+        for f in fakefiles:
+            del req.POST[self.field_name + f[0]]
+        #  Construct a fake request body and META object
+        fake_data = FakeFilesData(fakefiles)
+        fake_meta = MergeDict(fake_data.META,req.META)
+        #  Re-parse the fake data, triggering upload handlers etc.
+        parser = MultiPartParser(fake_meta,fake_data,req.upload_handlers,req.encoding)
+        (_, req._files) = parser.parse()
+
+    def process_response(self,req,resp):
+        &quot;&quot;&quot;Augment file upload fields with a fakefile hidden field.&quot;&quot;&quot;
+        if not self.rewrite_response:
+            return resp
+        if resp.status_code != 200:
+            return resp
+        ct = resp[&quot;Content-Type&quot;].lower()
+        if not ct.startswith(&quot;text&quot;) and not &quot;html&quot; in ct:
+            return resp
+        resp.content = self.file_field_re.sub(self._add_fakefile,resp.content)
+        return resp
+
+    def _add_fakefile(self,match):
+        &quot;&quot;&quot;Insert hidden fakefile field in front of matched file field.&quot;&quot;&quot;
+        field = match.group()
+        m = self.field_name_re.search(field)
+        if not m:
+            return field
+        name = self.field_name + m.group(&quot;name&quot;)
+        return &quot;&lt;input type=&#x27;hidden&#x27; name=&#x27;%s&#x27; /&gt;%s&quot; % (name,field)
+
+
+class FakeFilesData:
+    &quot;&quot;&quot;Class representing fake file upload data.
+
+    This class provides a readable file-like represenation of the fake
+    upload files, encoded in multipart/form-data format.  It also provides
+    the attribute &#x27;META&#x27; which provides the necessary HTTP headers for the
+    fake request.
+    &quot;&quot;&quot;
+
+    def __init__(self,files):
+        &quot;&quot;&quot;FakeFilesData constructor.
+
+        This constructor expects a single argument, a sequence of (name,spec)
+        pairs specifying the fake upload files to be encoded.
+        &quot;&quot;&quot;
+        #  Determine the MIME encoding boundary
+        try:
+            boundary = settings.FAKEUPLOAD_MIME_BOUNDARY
+        except AttributeError:
+            boundary = &quot;----------thisisthemimeboundary&quot;
+        #  Construct each encoded file
+        self._files = [FakeFileData(f[0],f[1],boundary) for f in files]
+        #  Add the end-of-request footer
+        footer = StringIO(&quot;--%s--\r\n&quot; % (boundary,))
+        footer.size = len(footer.getvalue())
+        self._files.append(footer)
+        #  Construct the request headers
+        size = sum([f.size for f in self._files])
+        type = &quot;multipart/form-data; boundary=%s&quot; % (boundary,)
+        self.META = {&quot;HTTP_CONTENT_LENGTH&quot;:size,&quot;HTTP_CONTENT_TYPE&quot;:type}
+        #  Internal read-ahead buffer
+        self._buffer = &quot;&quot;
+
+    def read(self,size=-1):
+        &quot;&quot;&quot;Read &#x27;size&#x27; bytes from the encoded file data.&quot;&quot;&quot;
+        # This method does internal read-ahead buffering, so that the
+        # individual encoded files are free to return more or less data than
+        # was actually requested.  This makes the implementation of streaming,
+        # sleeps etc much easier.
+        data = [self._buffer]
+        if size &lt; 0:
+            #  We want all the remaining data
+            for f in self._files:
+                ln = f.read()
+                while ln != &quot;&quot;:
+                    data.append(ln)
+                    ln = f.read()
+            self._files = []
+            return &quot;&quot;.join(data)
+        else:
+            #  We want a specific amount
+            count = len(data[0])
+            while count &lt; size and self._files:
+                ln = self._files[0].read(size-count)
+                if ln == &quot;&quot;:
+                    self._files.pop(0)
+                else:
+                    data.append(ln)
+                    count += len(ln)
+            data = &quot;&quot;.join(data)
+            self._buffer = data[size:]
+            return data[:size]
+
+
+class FakeFileData:
+    &quot;&quot;&quot;Class representing a single fake file upload.
+
+    This class provides a readable file-like interface to a single fake]
+    upload file, encoded in multipart/form-data format.  However, the &#x27;read&#x27;
+    method of this object is not guaranteed to return the requested number
+    of bytes; either more or less bytes could potentially be returned.
+    &quot;&quot;&quot;
+
+    def __init__(self,name,spec,boundary):
+        &quot;&quot;&quot;FakeFileData constructor.
+
+        This constructor expects the name of the file field, the spec dict
+        specifying the fake file info, and the MIME boundary string.
+        &quot;&quot;&quot;
+        self._spec = self._normalize_spec(spec)
+        disp = &#x27;Content-Disposition: form-data; name=&quot;%s&quot;&#x27; % (name,)
+        if spec.has_key(&quot;filename&quot;):
+            disp = disp + &#x27;; filename=&quot;%s&quot;&#x27; % (spec[&quot;filename&quot;],)
+        self._header = &quot;\r\n&quot;.join([&quot;--&quot;+boundary,disp,&quot;\r\n&quot;])
+        self.size = self._spec[&#x27;size&#x27;] + len(self._header)
+
+    def read(self,size=-1):
+        &quot;&quot;&quot;Read approximately &#x27;size&#x27; bytes of encoded data.
+
+        To make it easier to implement streaming, sleeping, etc, this method
+        may not return precisely the specified number of bytes; either more
+        or less bytes can potentially be returned.
+        &quot;&quot;&quot;
+        if self._header:
+            header = self._header
+            self._header = &quot;&quot;
+            return header
+        if self._spec.has_key(&quot;sleep_time&quot;):
+            time.sleep(self._spec[&quot;sleep_time&quot;])
+        if self._spec.has_key(&quot;chunk_size&quot;):
+            return self._spec[&quot;fileobj&quot;].read(self._spec[&quot;chunk_size&quot;])
+        return self._spec[&quot;fileobj&quot;].read(size)
+
+    def _normalize_spec(self,spec):
+        &quot;&quot;&quot;Create a normalised copy of the given fake file spec.
+
+        This copies the given spec so that it can be freely modified, then
+        ensures that it has the following keys:
+
+            * fileobj:  the file object to read data from
+            * size:     the size of the file, in bytes
+
+        &quot;&quot;&quot;
+        spec = spec.copy()
+        #  Contents provided as a string
+        if spec.has_key(&quot;contents&quot;):
+            spec[&quot;fileobj&quot;] = StringIO(spec[&quot;contents&quot;])
+            spec[&quot;size&quot;] = len(spec[&quot;contents&quot;])
+        #  Contents provided as a file
+        elif spec.has_key(&quot;file&quot;):
+            f = open(spec[&quot;file&quot;],&quot;rb&quot;)
+            f.seek(0,2)
+            spec[&quot;size&quot;] = f.tell()
+            f.seek(0,0)
+            spec[&quot;fileobj&quot;] = f
+        else:
+            raise ValueError(&quot;Invalid file spec: &quot; + repr(spec))
+        return spec
+
+</pre>

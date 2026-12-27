@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1666</title>
+<pre>import math
+import random
+
+from django import template
+from django.conf import settings
+
+register = template.Library()
+
+class ObfuscateNode(template.Node):
+    def __init__(self, email, display=None, title=None):
+        self.email = email
+        self.display = display
+        self.title = title
+
+    def render(self, context):
+        if isinstance(self.email, template.FilterExpression):
+            self.email = self.email.resolve(context).lower()
+        if isinstance(self.title, template.FilterExpression):
+            self.title = self.title.resolve(context)
+        if isinstance(self.display, template.FilterExpression):
+            self.display = self.display.resolve(context)
+        coded = &quot;&quot;
+        unmixedkey = u&quot;ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.@&quot;
+        inprogresskey = unmixedkey
+        mixedkey = &quot;&quot;
+        unshuffled = len(unmixedkey)
+        for i in range(len(unmixedkey)):
+            pos = int(math.ceil(random.random() * (unshuffled - 1)))
+            nextchar = inprogresskey[pos]
+            mixedkey += nextchar
+            before = inprogresskey[0:pos]
+            after = inprogresskey[pos + 1:]
+            inprogresskey = before + after
+            unshuffled -= 1
+        cipher = mixedkey
+        shift = len(self.email)
+        for j in range(len(self.email)):
+            if cipher.find(self.email[j]) == -1 :
+                chr = self.email[j]
+                coded += self.email[j]
+            else :
+                chr = (cipher.find(self.email[j]) + shift) % len(cipher)
+                coded += cipher[chr]
+        
+        txt =   &quot;&lt;script type=\&quot;text/javascript\&quot;&gt;\n\
+                 &lt;!-- \n\
+                   var coded = &#x27;&quot; + coded + &quot;&#x27;;\n\
+                   var key = &#x27;&quot; + cipher + &quot;&#x27;;\n\
+                   var shift = coded.length;\n\
+                   var link = []; var ltr;\n\
+                   for (var i=0; i&lt;coded.length; i++) {\n\
+                     if (key.indexOf(coded.charAt(i))==-1) {\n\
+                       ltr = coded.charAt(i);\n\
+                       link.push(ltr);\n\
+                     }\n\
+                     else {     \n\
+                       ltr = (key.indexOf(coded.charAt(i)) - shift + key.length) % key.length;\n\
+                       link.push( key.charAt(ltr) );\n\
+                     }\n\
+                   }\n&quot;
+        if not self.title == None :
+            txt += &quot;document.write(&#x27;&lt;a href=\&quot;mailto:&#x27; + link.join(&#x27;&#x27;) + &#x27;\&quot; title=\&quot;&quot; + self.title + &quot;\&quot;&gt;&quot;
+            if not self.display == None:
+                txt += self.display
+            else :
+                txt += &quot;&#x27; + link.join(&#x27;&#x27;) + &#x27;&quot;
+            txt += &quot;&lt;/a&gt;&#x27;);&quot;
+        else :
+            txt += &quot;document.write(link.join(&#x27;&#x27;));&quot;
+        txt += &quot;\n//--&gt;\n&lt;/script&gt;&quot;
+        return txt
+        
+def do_obfuscate(parser, token):
+    &quot;&quot;&quot;
+    Email link and general text obfuscator
+    If link.title is provided an HTML link is created
+
+        {% obfuscate link.email link.title %}
+
+    &quot;&quot;&quot;
+    args = token.split_contents()
+    tag = args[0]
+    
+    if len(args) not in (2, 3, 4):
+        raise template.TemplateSyntaxError(&quot;Invalid syntax. Expected \
+            &#x27;{%% %s &#x27;text&#x27; %%} or &#x27;\
+            &#x27;{%% %s &#x27;email&#x27; &#x27;title&#x27; %%} or &#x27;\
+            &#x27;{%% %s &#x27;email&#x27; &#x27;title&#x27; &#x27;innertext&#x27; %%}&#x27;&quot; % (tag, tag, tag))
+
+    if (args[1][0] == args[1][-1] and args[1][0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;)):
+        email = args[1][1:-1]
+    else:
+        email = parser.compile_filter(args[1])
+    title, display = None, None
+    if len(args) &gt;= 3:
+        if (args[2][0] == args[2][-1] and args[2][0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;)):
+            title = args[2][1:-1]
+        else:
+            title = parser.compile_filter(args[2])
+    if len(args) &gt;= 4:
+        if (args[3][0] == args[3][-1] and args[3][0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;)):
+            display = args[3][1:-1]
+        else:
+            display = parser.compile_filter(args[3])
+    return ObfuscateNode(email, display=display, title=title)
+
+register.tag(&#x27;obfuscate&#x27;, do_obfuscate)
+</pre>

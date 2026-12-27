@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1198</title>
+<pre># in forms.py
+from django import forms
+from django.utils.translation import ugettext_lazy as _
+from django.utils.http import int_to_base36
+from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.sites.models import Site
+
+class RegistrationForm(forms.ModelForm):
+    username = forms.RegexField(label=_(&quot;Username&quot;), max_length=30, regex=r&#x27;^\w+$&#x27;,
+        help_text = _(&quot;Required. 30 characters or fewer. Alphanumeric characters only (letters, digits and underscores).&quot;),
+        error_message = _(&quot;This value must contain only letters, numbers and underscores.&quot;))
+    email = forms.EmailField(label=_(&quot;E-mail&quot;), max_length=75)
+
+    class Meta:
+        model = User
+        fields = (&quot;username&quot;,)
+
+    def clean_username(self):
+        username = self.cleaned_data[&quot;username&quot;]
+        try:
+            User.objects.get(username=username)
+        except User.DoesNotExist:
+            return username
+        raise forms.ValidationError(_(&quot;A user with that username already exists.&quot;))
+
+    def clean_email(self):
+        &quot;&quot;&quot;
+        Validate that the supplied email address is unique for the
+        site.
+        &quot;&quot;&quot;
+        
+        if User.objects.filter(email__iexact=self.cleaned_data[&#x27;email&#x27;]).count():
+            raise forms.ValidationError(_(u&#x27;This email address is already in use. Please supply a different email address.&#x27;))
+        return self.cleaned_data[&#x27;email&#x27;]
+
+    def save(self, commit=True, domain_override=None, email_template_name=&#x27;registration/password_reset_email.html&#x27;,
+             use_https=False, token_generator=default_token_generator):
+        user = super(RegistrationForm, self).save(commit=False)
+        user.set_unusable_password()
+        if not commit:
+            return user
+        user.save()
+
+        from django.core.mail import send_mail
+        if not domain_override:
+            current_site = Site.objects.get_current()
+            site_name = current_site.name
+            domain = current_site.domain
+        else:
+            site_name = domain = domain_override
+        t = loader.get_template(email_template_name)
+        c = {
+            &#x27;email&#x27;: user.email,
+            &#x27;domain&#x27;: domain,
+            &#x27;site_name&#x27;: site_name,
+            &#x27;uid&#x27;: int_to_base36(user.id),
+            &#x27;user&#x27;: user,
+            &#x27;token&#x27;: token_generator.make_token(user),
+            &#x27;protocol&#x27;: use_https and &#x27;https&#x27; or &#x27;http&#x27;,
+        }
+        send_mail(_(&quot;Password reset on %s&quot;) % site_name,
+            t.render(Context(c)), None, [user.email], fail_silently=False)
+        return user
+
+
+# in views.py
+from django.core.urlresolvers import reverse
+from django.shortcuts import render_to_response
+from django.template import RequestContext
+from django.http import HttpResponseRedirect
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.sites.models import Site
+
+def register(request, template_name=&#x27;registration/registration_form.html&#x27;, 
+        email_template_name=&#x27;registration/password_reset_email.html&#x27;, token_generator=default_token_generator):
+    if request.method == &#x27;POST&#x27;:
+        form = RegistrationForm(data=request.POST)
+        if form.is_valid():
+            opts = {}
+            opts[&#x27;use_https&#x27;] = request.is_secure()
+            opts[&#x27;token_generator&#x27;] = token_generator
+            opts[&#x27;email_template_name&#x27;] = email_template_name
+            if not Site._meta.installed:
+                opts[&#x27;domain_override&#x27;] = RequestSite(request).domain
+            form.save(**opts)
+            return HttpResponseRedirect(reverse(&#x27;registration_complete&#x27;))
+    else:
+        form = RegistrationForm()
+    
+    return render_to_response(template_name,
+                              {&#x27;form&#x27;: form},
+                              RequestContext(request))</pre>

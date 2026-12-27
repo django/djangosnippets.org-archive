@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1744</title>
+<pre>&quot;&quot;&quot;
+Django template tag for inserting Shrink The Web images into templates.
+
+Configuration:
+
+Save this file as shrinktheweb_tags.py in the project&#x27;s templatetags directory.
+A variable named SHRINK_THE_WEB_KEY should be defined in settings.py set to the
+user&#x27;s STW key.
+
+Usage:
+{% load shrinktheweb_tags %}
+{% shrinkthewebimage url size alt %}
+
+where:
+ - url is expected to be a variable instantiated from the context
+ - size is passed directly to shrinktheweb.com which currently accepts
+   one of: &quot;sm&quot;, &quot;lg&quot; or &quot;xlg&quot; (may be either a quoted string or not)
+ - alt is either a quoted string or a variable instantiated from the context
+
+
+Example usage:
+Given a template context variable &quot;author&quot; with an attribute &quot;url&quot;
+the following are valid entries in a template file:
+
+{% load shrinktheweb_tags %}
+
+{% shrinkthewebimage author.url &quot;sm&quot; &#x27;&#x27; %}
+
+{% shrinkthewebimage author.url lg author.url %}
+
+{% shrinkthewebimage author.url &#x27;xlg&#x27; &quot;The author&#x27;s website&quot; %}
+
+
+Copyright (c) 2009 Steve Schwarz
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the &quot;Software&quot;), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+&quot;&quot;&quot;
+
+from django.utils.safestring import mark_safe
+from django.conf import settings
+from django import template
+
+
+class FormatSTWImageNode(template.Node):
+    def __init__(self, url, size, alt):
+        self.args = dict(url=template.Variable(url),
+			 size=size,
+			 alt=alt,
+			 key=settings.SHRINK_THE_WEB_KEY)
+
+
+    def render(self, context):
+        url = self.args[&#x27;url&#x27;].resolve(context)
+	alt = self.args[&#x27;alt&#x27;]
+	if alt[0] == alt[-1] and alt[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+	    alt = alt[1:-1] # a string
+	else:
+	    alt = template.Variable(alt).resolve(context)
+	size = self.args[&#x27;size&#x27;]
+	if size[0] == size[-1] and size[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;):
+	    size = size[1:-1] # a string
+        key = self.args[&#x27;key&#x27;]
+        result =  &#x27;&#x27;&#x27;&lt;img src=&quot;http://images.shrinktheweb.com/xino.php?stwembed=1stwaccesskeyid=%s&amp;stwsize=%s&amp;stwurl=%s&quot; alt=&quot;%s&quot;/&gt;&#x27;&#x27;&#x27; % (key, size, url, alt)
+	return result
+
+
+def do_shrinkthewebimage(parser, token):
+    bits = token.split_contents()
+    if len(bits) != 4:
+        raise template.TemplateSyntaxError(&quot;&#x27;shrinkthewebimage&#x27; tag takes exactly 3 arguments&quot;)
+
+    return FormatSTWImageNode(url=bits[1], size=bits[2], alt=bits[3])
+
+
+register = template.Library()
+register.tag(&#x27;shrinkthewebimage&#x27;, do_shrinkthewebimage)</pre>

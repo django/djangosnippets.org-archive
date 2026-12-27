@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 462</title>
+<pre>class AllInManager(models.Manager):
+    &quot;&quot;&quot;
+    Provides the method from_related_ids, which lets you
+    select some objects by providing a list of related ids
+    (The huge difference to __in is that the objects have 
+    to match al of the ids, not only one)
+    Model Example::
+
+    class Article(models.Model):
+        text = models.TextField()
+        tags = ManyToManyField(&#x27;Tag&#x27;)
+        objects = AllInManager()
+
+    Usage::
+
+    Article.objects.from_related_ids((1,2,3,4), &#x27;tags&#x27;)
+    &quot;&quot;&quot;
+    def from_related_ids(self,id_list, field):
+        if len(id_list) == 1:
+            mapper = { &#x27;%s__in&#x27; % field : id_list}
+            query = self.model.objects.filter(**mapper)
+        else:
+            from django.db import connection
+            cursor = connection.cursor()
+
+            opts = self.model._meta
+            field = opts.get_field(field)
+            table = field.m2m_db_table()
+
+            query = &quot;&quot;&quot;
+                SELECT %(field)s FROM %(table)s
+                WHERE %(field_reverse)s IN (%(id_list)s)
+                GROUP BY %(field)s HAVING COUNT(%(field_reverse)s) = %%s
+                    &quot;&quot;&quot; % { &#x27;field&#x27;: field.m2m_column_name(),
+                            &#x27;field_reverse&#x27;: field.m2m_reverse_name(),
+                            &#x27;table&#x27;: table,
+                            &#x27;id_list&#x27;: &#x27;,&#x27;.join([&#x27;%s&#x27;] * len(id_list))}
+
+            params = [int(i) for i in id_list] + [len(id_list)]
+
+            cursor.execute(query, params)
+            erg_ids = cursor.fetchall()
+            query = self.model.objects.filter(pk__in=[i[0] for i in erg_ids])
+        return query</pre>

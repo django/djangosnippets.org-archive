@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1660</title>
+<pre>from django.db import models
+
+# Stores up to 64 categories (assuming MySQL 64-bit integers)
+MAX_CATEGORIES = 64
+
+class CategoriesField(models.Field):
+    __metaclass__ = models.SubfieldBase
+    
+    def __init__(self, categories=None, *args, **kwds):
+        self.categories = categories or []
+        assert len(self.categories) &lt; MAX_CATEGORIES, &quot;Too many categories!&quot;
+        super(CategoriesField, self).__init__(*args, **kwds)
+    
+    def get_internal_type(self):
+        return &quot;IntegerField&quot;
+    
+    def to_python(self, value):
+        if not value:
+            return set()
+        if isinstance(value, int) or isinstance(value, long):
+            cats = set()
+            index = 0
+            while value:
+                if value % 2:
+                    cats.add(self.categories[index])
+                index += 1
+                value = value &gt;&gt; 1
+            return cats
+        return value
+    
+    def get_db_prep_value(self, value):
+        if not value:
+            return 0
+        if isinstance(value, int):
+            return value
+        value = set(value)
+        db_value = 0
+        for index, category in enumerate(self.categories):
+            if category in value:
+                db_value = db_value | (1 &lt;&lt; index)
+        return db_value
+
+
+############# Tests ############
+from django.test import TestCase
+
+CHEESES = [&#x27;Red Leicester&#x27;, &#x27;Tilsit&#x27;, &#x27;Caerphilly&#x27;, &#x27;Bel Paese&#x27;,
+           &#x27;Illchester&#x27;, &#x27;Gouda&#x27;, &#x27;Venezuelan Beaver&#x27;]
+
+class CheeseShop(models.Model):
+    cheeses = CategoriesField(CHEESES, blank=True)
+
+class CategoriesFieldTests(TestCase):
+    def setUp(self):
+        self.cheeses = [&#x27;Venezuelan Beaver&#x27;, &#x27;Tilsit&#x27;, &#x27;Illchester&#x27;]
+        self.cheese_shop = CheeseShop(cheeses=self.cheeses)
+        self.cheese_shop.save()
+      
+    def testDataIntegrity(self):
+        &quot;&quot;&quot;
+        Tests that data remains the same when saved to database
+        &quot;&quot;&quot;
+        self.assertEqual(set(self.cheese_shop.cheeses), set(self.cheeses))
+    
+    def testDataIntegrityFetch(self):
+        &quot;&quot;&quot;
+        Tests that data remains the same when fetched from database
+        &quot;&quot;&quot;
+        cheese_shop = CheeseShop.objects.get(pk=self.cheese_shop.pk)
+        self.assertEqual(set(cheese_shop.cheeses), set(self.cheeses))
+</pre>

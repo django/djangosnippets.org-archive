@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 979</title>
+<pre># soaplib_handler.py
+
+from soaplib.wsgi_soap import SimpleWSGISoapApp
+from soaplib.service import soapmethod
+from soaplib.serializers import primitive as soap_types
+
+from django.http import HttpResponse
+
+
+class DjangoSoapApp(SimpleWSGISoapApp):
+
+    def __call__(self, request):
+        django_response = HttpResponse()
+        def start_response(status, headers):
+            status, reason = status.split(&#x27; &#x27;, 1)
+            django_response.status_code = int(status)
+            for header, value in headers:
+                django_response[header] = value
+        response = super(SimpleWSGISoapApp, self).__call__(request.META, start_response)
+        django_response.content = &quot;\n&quot;.join(response)
+
+        return django_response
+
+
+# views.py - sample view
+
+from soaplib_handler import DjangoSoapApp, soapmethod, soap_types
+
+
+class HelloWorldService(DjangoSoapApp):
+
+    __tns__ = &#x27;http://my.namespace.org/soap/&#x27;
+
+    @soapmethod(soap_types.String, soap_types.Integer, _returns=soap_types.Array(soap_types.String))
+    def say_hello(self, name, times):
+        results = []
+        for i in range(0, times):
+            results.append(&#x27;Hello, %s&#x27;%name)
+        return results
+
+hello_world_service = HelloWorldService()
+
+
+# urls.py
+
+urlpatterns = patterns(
+    &#x27;&#x27;,
+    (r&#x27;^hello_world/&#x27;, &#x27;foo.views.hello_world_service&#x27;),
+    (r&#x27;^hello_world/service.wsdl&#x27;, &#x27;foo.views.hello_world_service&#x27;),
+)</pre>

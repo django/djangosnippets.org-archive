@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 553</title>
+<pre>&quot;&quot;&quot;
+Templatetags/filters for working with query strings
+
+version: 0.3
+&quot;&quot;&quot;
+from django import template
+from django.http import QueryDict
+
+
+class GetRequestQueryStringNode(template.Node):
+    def __init__(self, asvar=None):
+        self.asvar = asvar
+
+    def __repr__(self):
+        return &#x27;&lt;GetRequestQueryStringNode&gt;&#x27;
+
+    def render(self, context):
+        request = context.get(&#x27;request&#x27;, None)
+        if request is None:
+            return &#x27;&#x27;
+        qstring = request.GET.urlencode()
+        if self.asvar:
+            context[self.asvar] = qstring
+            return &#x27;&#x27;
+        return qstring
+
+
+def qstring(parser, token):
+    &quot;&quot;&quot;
+    Get the current request&#x27;s query string.
+
+    USAGE: {% qstring %} or {% qstring as current_qstring %}
+    &quot;&quot;&quot;
+    bits = token.split_contents()
+    if len(bits) not in (1, 3):
+        raise template.TemplateSyntaxError(&quot;&#x27;%s&#x27; takes zero or 2 arguments &quot;
+                                           &quot;(as var_name).&quot; % bits[0])
+    if len(bits) == 1:
+        asvar = None
+    else:
+        asvar = bits[2]
+    return GetRequestQueryStringNode(asvar)
+
+
+def _qdict_del_keys(qdict, del_qstring):
+    for key in del_qstring.split(&#x27;&amp;&#x27;):
+        try:
+            del qdict[key]
+        except KeyError:
+            pass
+    return qdict
+
+
+def _qdict_set_keys(qdict, set_qstring):
+    set_qdict = QueryDict(set_qstring)
+    for key, values in set_qdict.items():
+        qdict[key] = set_qdict[key]
+    return qdict
+
+
+def qstring_del(qstring, del_qstring):
+    &quot;&quot;&quot;
+    Returns a query string w/o some keys, every value for each key gets deleted.
+
+    More than one key can be specified using an &amp; as separator:
+
+    {{ my_qstring|qstring_del:&quot;key1&amp;key2&quot; }}
+    &quot;&quot;&quot;
+    qdict = QueryDict(qstring, mutable=True)
+    return _qdict_del_keys(qdict, del_qstring).urlencode()
+
+
+def qstring_set(qstring, set_qstring):
+    &quot;&quot;&quot;
+    Updates a query string, old values get deleted.
+
+    {{ my_qstring|qstring_set:&quot;key1=1&amp;key1=2&amp;key2=3&quot; }}
+    &quot;&quot;&quot;
+    qdict = QueryDict(qstring, mutable=True)
+    return _qdict_set_keys(qdict, set_qstring).urlencode()
+
+
+register = template.Library()
+register.tag(qstring)
+register.filter(&#x27;qstring_del&#x27;, qstring_del)
+register.filter(&#x27;qstring_set&#x27;, qstring_set)</pre>

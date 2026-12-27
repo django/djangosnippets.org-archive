@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10610</title>
+<pre># Add a utility to render the markdown
+from markdown import markdown
+
+def markdownify(content):
+    return markdown(
+        content,
+        [
+            &#x27;markdown.extensions.fenced_code&#x27;,
+            &#x27;codehilite&#x27;,
+        ],
+    )
+
+# add the view to somewhere
+from django.http import HttpResponse
+from django.utils.safestring import mark_safe
+from django.views import View
+from somewhere.utils import markdownify
+
+class MarkdownifyView(View):
+    def post(self, request, *args, **kwargs):
+        markdown = markdownify(request.POST[&#x27;content&#x27;])
+        return HttpResponse(mark_safe(markdown))
+
+# and the url
+urlpatterns = [
+    ...
+    url(r&#x27;^markdownify/$&#x27;, MarkdownifyView.as_view(), name=&#x27;markdownify&#x27;),
+]
+
+# The Textblock looks like
+from django.urls import reverse
+from django.utils.safestring import mark_safe
+from wagtail.wagtailcore import blocks
+from somewhere.utils import markdownify
+
+class MarkDownBlock(blocks.TextBlock):
+    &quot;&quot;&quot; MarkDown Block &quot;&quot;&quot;
+
+    class Meta:
+        icon = &#x27;code&#x27;
+
+    def render_basic(self, value, context=None):
+        md = markdownify(value)
+        return mark_safe(md)
+
+    def render_form(self, value, prefix=&#x27;&#x27;, errors=None):
+        content = super(MarkDownBlock, self).render_form(value, prefix, errors)
+        url = reverse(&#x27;markdownify&#x27;)
+        return mark_safe(&quot;&quot;&quot;
+        &lt;div class=&quot;markdown&quot; data-url=&quot;{url}&quot;&gt;
+            {content}
+            &lt;div class=&quot;markdown-preview field-content&quot;&gt;&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;script&gt;$(&#x27;#{prefix}&#x27;).closest(&#x27;.markdown&#x27;).markdown();&lt;/script&gt;
+        &quot;&quot;&quot;.format(content=content, prefix=prefix, url=url))
+
+# And a javascript file to handle live reload in the preview (static/js/markdown.js)
+(function ($) {
+    $.fn.markdown = function() {
+
+        return this.each( function() {
+
+            var getMarkdown = function() {
+                var form = new FormData();
+                form.append(&#x27;content&#x27;, markdownEditor.val());
+                form.append(&#x27;csrfmiddlewaretoken&#x27;, getCookie());
+                $.ajax({
+                    type: &#x27;POST&#x27;,
+                    url: markdown.data(&#x27;url&#x27;),
+                    data: form,
+                    processData: false,
+                    contentType: false,
+
+                    success: function(response) {
+                        markdownPreview.html(response);
+                        markdown.trigger(&#x27;markdown.update&#x27;, [response]);
+                    },
+
+                    error: function(response) {
+                        console.log(&quot;error&quot;, response);
+                        markdown.trigger(&#x27;markdown.update_error&#x27;, [response]);
+                    }
+                });
+            };
+
+            var getCookie = function() {
+                return $(&#x27;[name=csrfmiddlewaretoken]&#x27;).val();
+            };
+
+            var timeout;
+
+            var markdownify = function() {
+                clearTimeout(timeout);
+                timeout = setTimeout(getMarkdown, 500);
+            };
+
+            // events
+            var onKeyDownEvent = function(e) {
+                if (e.keyCode === 9) { // Tab
+                    var start = this.selectionStart;
+                    var end = this.selectionEnd;
+
+                    $(this).val($(this).val().substring(0, start) + &quot;\t&quot; + $(this).val().substring(end));
+                    this.selectionStart = this.selectionEnd = start + 1;
+
+                    markdownify();
+
+                    return false;
+                }
+            };
+
+            var onInputChangeEvent = function() {
+                markdownify();
+            };
+
+            // initialize
+            var markdown = $(this);
+            var markdownEditor = $(this).find(&#x27;textarea&#x27;);
+            var markdownPreview = $(this).find(&#x27;.markdown-preview&#x27;);
+
+            markdownEditor.on(&#x27;keydown.markdown&#x27;, onKeyDownEvent);
+            markdownEditor.on(&#x27;input.markdown propertychange.markdown&#x27;, onInputChangeEvent);
+
+            markdown.trigger(&#x27;markdown.init&#x27;);
+
+            markdownify();
+        });
+    };
+
+})(jQuery);
+
+# finally link the js file into the cms admin site (wagtail_hooks.py in the root of an app)
+from django.contrib.staticfiles.templatetags.staticfiles import static
+from django.utils.html import format_html
+from wagtail.wagtailcore import hooks
+
+@hooks.register(&#x27;insert_editor_js&#x27;)
+def editor_js():
+    return format_html(
+        &#x27;&lt;script type=&quot;text/javascript&quot; src=&quot;{}&quot;&gt;&#x27;,
+        static(&#x27;js/markdown.js&#x27;)
+    )</pre>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1830</title>
+<pre>&quot;&quot;&quot;
+NOTE: I now have a better implementation of this
+(nicer api, less signal wrangling) available on PyPI here:
+https://pypi.python.org/pypi/django-exclusivebooleanfield
+&quot;&quot;&quot;
+
+from django.db.models.signals import post_save
+
+&quot;&quot;&quot;
+an Exclusive Boolean Field means that only one row in the model table
+can have that field True at a time...
+
+if you supply names in &#x27;with_fields&#x27; then only one row in the model table
+where those additional fields match the instance being saved can have
+their exclusive boolean fields True at the same time.
+&quot;&quot;&quot;
+def exclusive_boolean_handler(sender, instance, created, **kwargs):
+    eb_fields = getattr(sender, &#x27;_exclusive_boolean_fields&#x27;, [])
+    with_fields = getattr(sender, &#x27;_exclusive_boolean_with_fields&#x27;, [])
+    uargs = {}
+    for field in eb_fields:
+        ifield = getattr(instance, field)
+        if ifield == True:
+            uargs.update({field:False})
+    fargs = {}
+    for field in with_fields:
+        ifield = getattr(instance, field)
+        fargs.update({field:ifield})
+    sender.objects.filter(**fargs).exclude(pk=instance.pk).update(**uargs)
+
+def exclusive_boolean_fields(model, eb_fields=[], with_fields=[]):
+    setattr(model, &#x27;_exclusive_boolean_fields&#x27;, eb_fields)
+    setattr(model, &#x27;_exclusive_boolean_with_fields&#x27;, with_fields)
+    post_save.connect(exclusive_boolean_handler, sender=model)
+
+
+&quot;&quot;&quot;
+Example usage:
+&quot;&quot;&quot;
+class Address(models.Model):
+    account = models.ForeignKey(Account, related_name=&#x27;addresses&#x27;)
+    default = models.BooleanField(default=False)
+    
+    country = CountryField()
+    postcode = models.CharField(max_length=16)
+    line1 = models.CharField(max_length=128)
+    line2 = models.CharField(max_length=128, blank=True, null=True)
+    line3 = models.CharField(max_length=128, blank=True, null=True)
+    
+exclusive_boolean_fields(Address, (&#x27;default&#x27;,), (&#x27;account&#x27;,))
+
+&quot;&quot;&quot;
+i.e.
+if you set the &#x27;default&#x27; field to True on an instance, then it will
+be set False on all the other rows with the same &#x27;account&#x27; value
+&quot;&quot;&quot;</pre>

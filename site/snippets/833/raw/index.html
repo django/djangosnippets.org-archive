@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 833</title>
+<pre>class LockingManager(models.Manager):
+    &quot;&quot;&quot; Add lock/unlock functionality to manager.
+    
+    Example::
+    
+        class Job(models.Model):
+        
+            manager = LockingManager()
+    
+            counter = models.IntegerField(null=True, default=0)
+    
+            @staticmethod
+            def do_atomic_update(job_id)
+                &#x27;&#x27;&#x27; Updates job integer, keeping it below 5 &#x27;&#x27;&#x27;
+                try:
+                    # Ensure only one HTTP request can do this update at once.
+                    Job.objects.lock()
+                    
+                    job = Job.object.get(id=job_id)
+                    # If we don&#x27;t lock the tables two simultanous
+                    # requests might both increase the counter
+                    # going over 5
+                    if job.counter &lt; 5:
+                        job.counter += 1                                        
+                        job.save()
+                
+                finally:
+                    Job.objects.unlock()
+     
+    
+    &quot;&quot;&quot;    
+
+    def lock(self):
+        &quot;&quot;&quot; Lock table. 
+        
+        Locks the object model table so that atomic update is possible.
+        Simulatenous database access request pend until the lock is unlock()&#x27;ed.
+        
+        Note: If you need to lock multiple tables, you need to do lock them
+        all in one SQL clause and this function is not enough. To avoid
+        dead lock, all tables must be locked in the same order.
+        
+        See http://dev.mysql.com/doc/refman/5.0/en/lock-tables.html
+        &quot;&quot;&quot;
+        cursor = connection.cursor()
+        table = self.model._meta.db_table
+        logger.debug(&quot;Locking table %s&quot; % table)
+        cursor.execute(&quot;LOCK TABLES %s WRITE&quot; % table)
+        row = cursor.fetchone()
+        return row
+        
+    def unlock(self):
+        &quot;&quot;&quot; Unlock the table. &quot;&quot;&quot;
+        cursor = connection.cursor()
+        table = self.model._meta.db_table
+        cursor.execute(&quot;UNLOCK TABLES&quot;)
+        row = cursor.fetchone()
+        return row       </pre>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 233</title>
+<pre># widgets.py
+
+from django import newforms as forms
+from django.newforms.widgets import flatatt
+from django.newforms.util import smart_unicode
+from django.utils.html import escape
+from django.utils.simplejson import JSONEncoder
+
+class JQueryAutoComplete(forms.TextInput):
+    def __init__(self, source, options={}, attrs={}):
+        &quot;&quot;&quot;source can be a list containing the autocomplete values or a
+        string containing the url used for the XHR request.
+        
+        For available options see the autocomplete sample page::
+        http://jquery.bassistance.de/autocomplete/&quot;&quot;&quot;
+        
+        self.options = None
+        self.attrs = {&#x27;autocomplete&#x27;: &#x27;off&#x27;}
+        self.source = source
+        if len(options) &gt; 0:
+            self.options = JSONEncoder().encode(options)
+        
+        self.attrs.update(attrs)
+    
+    def render_js(self, field_id):
+        if isinstance(self.source, list):
+            source = JSONEncoder().encode(self.source)
+        elif isinstance(self.source, str):
+            source = &quot;&#x27;%s&#x27;&quot; % escape(self.source)
+        else:
+            raise ValueError(&#x27;source type is not valid&#x27;)
+        
+        options = &#x27;&#x27;
+        if self.options:
+            options += &#x27;,%s&#x27; % self.options
+
+        return u&#x27;$(\&#x27;#%s\&#x27;).autocomplete(%s%s);&#x27; % (field_id, source, options)
+
+    def render(self, name, value=None, attrs=None):
+        final_attrs = self.build_attrs(attrs, name=name)
+        if value:
+            final_attrs[&#x27;value&#x27;] = escape(smart_unicode(value))
+
+        if not self.attrs.has_key(&#x27;id&#x27;):
+            final_attrs[&#x27;id&#x27;] = &#x27;id_%s&#x27; % name    
+        
+        return u&#x27;&#x27;&#x27;&lt;input type=&quot;text&quot; %(attrs)s/&gt;
+        &lt;script type=&quot;text/javascript&quot;&gt;&lt;!--//
+        %(js)s//--&gt;&lt;/script&gt;
+        &#x27;&#x27;&#x27; % {
+            &#x27;attrs&#x27; : flatatt(final_attrs),
+            &#x27;js&#x27; : self.render_js(final_attrs[&#x27;id&#x27;]),
+        }
+
+# views.py - sample view
+
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.views.decorators.cache import cache_page
+from apps.foo.models import Foo
+
+def autocomplete(request):
+    def iter_results(results):
+        if results:
+            for r in results:
+                yield &#x27;%s|%s\n&#x27; % (r.name, r.id)
+    
+    if not request.GET.get(&#x27;q&#x27;):
+        return HttpResponse(mimetype=&#x27;text/plain&#x27;)
+    
+    q = request.GET.get(&#x27;q&#x27;)
+    limit = request.GET.get(&#x27;limit&#x27;, 15)
+    try:
+        limit = int(limit)
+    except ValueError:
+        return HttpResponseBadRequest() 
+
+    foos = Foo.objects.filter(name__startswith=q)[:limit]
+    return HttpResponse(iter_results(foos), mimetype=&#x27;text/plain&#x27;)
+
+autocomplete = cache_page(autocomplete, 60 * 60)</pre>

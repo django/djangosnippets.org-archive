@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2039</title>
+<pre>#### *WARNING* This is *extremely* slow.
+
+#### EXAMPLE
+#### person = Person.objects.all()[0]
+#### person.lock()
+#### person.lock(nowait=True)
+#### person.unlock()
+
+from django.db import models
+from django.db import connection, transaction
+from django.db import IntegrityError
+from django.db import DatabaseError
+import time
+import logging
+import random
+
+&quot;&quot;&quot; Provides table locking functionality&quot;&quot;&quot;
+class Lock(models.Model):
+    pkid = models.IntegerField(editable=False, blank=False, null=False)
+    table = models.CharField(max_length=31, editable=False, blank=False, null=False)
+    ts = models.FloatField(default=time.time, editable=False, blank=False, null=False)
+    seed = models.FloatField(default=random.random(), editable=False, blank=False, null=False)
+
+    class Meta:
+        unique_together = (
+            (&#x27;pkid&#x27;, &#x27;table&#x27;)
+        )
+
+        verbose_name = &quot;Row object lock&quot;
+        verbose_name_plural = &quot;Row object locks&quot;
+
+class LockObject():
+    def __init__(self, id, seed):
+        self.id = id
+        self.seed = seed
+
+    def unlock(self):
+        # perform clean
+        clean()
+
+        # Create cursor
+        cursor = connection.cursor()
+
+        # Overwrite timeout
+        c = cursor.execute(&quot;DELETE FROM de_lock WHERE id = %s AND seed = %s&quot;, [self.id, self.seed])
+        transaction.commit_unless_managed()
+        if c==0:
+            raise DatabaseError, (9001, &quot;Unable to unlock object&quot;)
+
+def clean():
+    # Create cursor
+    cursor = connection.cursor()
+    # delete timed out locks
+    c = cursor.execute(&quot;DELETE FROM de_lock WHERE (%s-`ts`)&gt;10&quot;%time.time())
+    # commit changes
+    transaction.commit_unless_managed()
+
+
+def lock(self, nowait=False):
+    # perform clean
+    clean()
+    # Store our start time
+    start = time.time()
+
+    # Grab our PKID
+    if not self.id:
+        raise IntegrityError, (9004, &quot;Object has no PKID, lock aborted&quot;)
+
+    pkid = self.id
+
+    # Loop forever until timeout is reached
+    while True:
+        try:
+            # Call locking method
+            return _lock(self, pkid)
+
+        except IntegrityError, e:
+            # Check if we are being told not to wait
+            if nowait:
+                raise
+
+            # Calculate remaining time
+            remaining = (time.time()-start)
+
+            # Check if we have been trying to do this for more than 10 seconds
+            if (time.time()-start)&gt;10:
+                raise IntegrityError, &quot;Timeout after 10 seconds whilst attempting to lock PKID (Reason: %s)&quot;%e
+
+            logging.info(&quot;(%s remaining) Lock attempt failed: %s&quot;%(remaining, e))
+
+        # Sleep for 1 second in between attempts
+        time.sleep(1)
+
+def unlock(self):
+    if not hasattr(self, &quot;_lock_object&quot;):
+        raise Exception, &quot;Object does not appear to be locked&quot;
+    self._lock_object.unlock()
+
+def _lock(self, pkid):
+    # Create cursor
+    cursor = connection.cursor()
+    table = self._meta.db_table
+
+    try:
+        # Generate a new seed
+        seed = random.random()
+        ts=time.time()
+
+        # Create new lock entry
+        try:
+            # Attempt to create the new lock
+            c = cursor.execute(&quot;INSERT INTO de_lock (`pkid`, `table`, `ts`, `seed`) VALUES (%s, %s, %s, %s)&quot;, [pkid, table, ts, seed])
+            transaction.commit_unless_managed()
+            # Ensure we found one
+            if c==0:
+                raise DatabaseError, (9002, &quot;Unable to lock object&quot;)
+
+            logging.info(&quot;Created new lock on %s for PKID %s&quot;%(table,pkid))
+            _id = cursor.lastrowid
+
+            # Define the lock object
+            self._lock_object = LockObject(_id, seed)
+
+        except IntegrityError, e:
+            # Check if the error is 1062 (duplicate key)
+            if e[0]==1062:
+                # Check if we have a lock entry
+                c = cursor.execute(&quot;SELECT * from de_lock WHERE pkid = %s AND `table` = %s&quot;, [pkid, table]);
+
+                # Ensure we found one
+                if c==0:
+                    raise DatabaseError, (9000, &quot;Unable to lock object&quot;)
+
+                # Extract values
+                _id, _pkid, _table, _ts, _seed = cursor.fetchone()
+
+                # Calculate seconds until timeout
+                elapsed=(time.time()-_ts)
+                remaining=10-elapsed
+
+                # Check if timeout is above 10 seconds
+                if elapsed&gt;=10:
+                    # Overwrite timeout
+                    logging.info(&quot;Lock timed out on %s for PKID %s (%s seconds old)&quot;%(table, pkid, elapsed))
+                    c = cursor.execute(&quot;DELETE FROM de_lock WHERE id = %s AND seed = %s&quot;, [_id, _seed])
+                    transaction.commit_unless_managed()
+                    if c==0:
+                        raise DatabaseError, (9005, &quot;Unable to lock object&quot;)
+
+                    cursor.execute(&quot;INSERT INTO de_lock (`pkid`, `table`, `ts`, `seed`) VALUES (%s, %s, %s, %s)&quot;, [pkid, table, ts, seed])
+                    transaction.commit_unless_managed()
+                    if c==0:
+                        raise DatabaseError, (9006, &quot;Unable to create new lock&quot;)
+
+                    # Grab the last row id
+                    _id = cursor.lastrowid
+
+                    logging.info(&quot;Created new lock on %s for PKID %s&quot;%(table,pkid))
+                    return LockObject(_id, seed)
+
+                else:
+                    # Disallow lock.
+                    logging.info(&quot;Lock already exists on %s for PKID %s (Timeout in %s)&quot;%(table, pkid, remaining))
+                    raise IntegrityError, (9000, &quot;Object is already locked&quot;)
+
+            # Some other exception code, so raise as normal.
+            else:
+                raise
+
+    except:
+        raise</pre>

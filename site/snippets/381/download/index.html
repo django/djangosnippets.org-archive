@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 381</title>
+<pre>from BeautifulSoup import BeautifulSoup
+from markdown import markdown
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import get_lexer_by_name, guess_lexer
+from template_utils.markup import formatter
+from typogrify.templatetags.typogrify import typogrify
+
+def typygmentdown(text, **kwargs):
+    &quot;&quot;&quot;
+    Given a string of text using Markdown syntax, applies the
+    following transformations:
+    
+    1. Searches out and temporarily removes any raw ``&lt;code&gt;``
+       elements in the text.
+    2. Applies Markdown and typogrify to the remaining text.
+    3. Applies Pygments highlighting to the contents of the removed
+       ``&lt;code&gt;`` elements.
+    4. Re-inserts the ``&lt;code&gt;`` elements and returns the result.
+    
+    The Pygments lexer to be used for highlighting is determined by
+    the ``class`` attribute of each ``&lt;code&gt;`` element found; if none
+    is present, it will attempt to guess the correct lexer before
+    falling back on plain text.
+    
+    The following keyword arguments are understood and passed to
+    markdown if found:
+    
+    * ``extensions``
+    
+    Markdown&#x27;s ``safe_mode`` argument is *not* passed on, because it
+    would cause the temporary ``&lt;code&gt;`` elements in the text to be
+    escaped.
+    
+    The following keyword arguments are understood and passed to
+    Pygments if found:
+    
+    * ``linenos``
+    
+    The removal, separate highlighting and re-insertion of the
+    ``&lt;code&gt;`` elements is necessary because Markdown and SmartyPants
+    do not reliably avoid formatting text inside these elements;
+    removing them before applying Markdown and typogrify means they
+    are in no danger of having extraneous HTML or fancy punctuation
+    inserted by mistake.
+    
+    Original implementation by user &#x27;blinks&#x27; as snippet #119 at
+    djangosnippets: http://www.djangosnippets.org/snippets/119/. This
+    version makes the following changes:
+
+    * The name of the function is now ``typygmentdown``.
+    * The argument signature has changed to work better with the
+      ``template_utils`` formatter.
+    * The ``extensions`` and ``linenos`` arguments are looked for and
+      passed to Markdown and Pygments, respectively.
+    * The function is registered with the ``template_utils``
+      formatter.
+    
+    &quot;&quot;&quot;
+    soup = BeautifulSoup(str(text))
+    code_blocks = soup.findAll(&#x27;code&#x27;)
+    for block in code_blocks:
+        block.replaceWith(&#x27;&lt;code class=&quot;removed&quot;&gt;&lt;/code&gt;&#x27;)
+    htmlized = typogrify(markdown(str(soup), extensions=kwargs.get(&#x27;extensions&#x27;, [])))
+    soup = BeautifulSoup(htmlized)
+    empty_code_blocks, index = soup.findAll(&#x27;code&#x27;, &#x27;removed&#x27;), 0
+    formatter = HtmlFormatter(cssclass=&#x27;typygmentdown&#x27;, linenos=kwargs.get(&#x27;linenos&#x27;, False))
+    for block in code_blocks:
+        if block.has_key(&#x27;class&#x27;):
+            language = block[&#x27;class&#x27;]
+        else:
+            language = &#x27;text&#x27;
+        try:
+            lexer = get_lexer_by_name(language, stripnl=True, encoding=&#x27;UTF-8&#x27;)
+        except ValueError, e:
+            try:
+                lexer = guess_lexer(block.renderContents())
+            except ValueError, e:
+                lexer = get_lexer_by_name(&#x27;text&#x27;, stripnl=True, encoding=&#x27;UTF-8&#x27;)
+        empty_code_blocks[index].replaceWith(
+                highlight(block.renderContents(), lexer, formatter))
+        index = index + 1
+    # This is ugly, but it&#x27;s the easiest way to kill extraneous paragraphs Markdown inserts.
+    return str(soup).replace(&#x27;&lt;p&gt;&lt;div&#x27;, &#x27;&lt;div&#x27;).replace(&#x27;&lt;/div&gt;\n\n&lt;/p&gt;&#x27;, &#x27;&lt;/div&gt;\n\n&#x27;)
+
+formatter.register(&#x27;typygmentdown&#x27;, typygmentdown)
+</pre>

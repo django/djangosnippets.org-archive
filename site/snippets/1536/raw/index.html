@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1536</title>
+<pre>from lxml import html, etree
+import re
+
+register = Library()
+
+css_cleanup_regex = re.compile(&#x27;((font|padding|margin)(-[^:]+)?|line-height):\s*[^;]+;&#x27;)
+def _cleanup_elements(elem):
+    &quot;&quot;&quot;
+    Removes empty elements from HTML (i.e. those without text inside).
+    If the tag has a &#x27;style&#x27; attribute, we remove the css attributes we don&#x27;t want.
+    &quot;&quot;&quot;
+    if elem.text_content().strip() == &#x27;&#x27;:
+        elem.drop_tree()
+    else:
+        if elem.attrib.has_key(&#x27;style&#x27;):
+            elem.attrib[&#x27;style&#x27;] = css_cleanup_regex.sub(&#x27;&#x27;, elem.attrib[&#x27;style&#x27;])
+        for sub in elem:
+            _cleanup_elements(sub)
+
+@register.simple_tag
+def cleanup_html(string):
+    &quot;&quot;&quot;
+    Makes generated HTML (i.e. ouput from the WYSISYG) look almost decent.
+    &quot;&quot;&quot;
+    try:
+        elem = html.fromstring(string)
+        _cleanup_elements(elem)
+        html_string = html.tostring(elem)
+        lines = []
+        for line in html_string.splitlines():
+            line = line.rstrip()
+            if line != &#x27;&#x27;: lines.append(line)
+        return &#x27;\n&#x27;.join(lines)
+    except etree.XMLSyntaxError:
+        return string
+</pre>

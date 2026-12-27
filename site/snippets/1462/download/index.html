@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1462</title>
+<pre>Models.py
+# Create your models here.
+from django.db import models
+
+class Menu(models.Model):
+    name = models.CharField(max_length = 100)
+    
+    def __unicode__(self):
+        return self.name
+
+class Item(models.Model):
+    menu = models.ForeignKey(Menu)
+    name = models.CharField(max_length = 100)
+    url = models.CharField(max_length = 100)
+    order = models.IntegerField(blank = True, null = True)
+    
+    def __unicode__(self):
+        return self.name
+    
+    class Meta:
+        ordering = (&#x27;order&#x27;,)
+
+---------------------------------------*********--------------------
+View.py
+from django.shortcuts import render_to_response, get_list_or_404
+
+from dragdrop.ordering.models import *
+
+def dragdropView(request):
+    items = Item.objects.all()
+    return render_to_response(&quot;login.html&quot;,{&#x27;items&#x27;:items});
+
+def reorder(request):    
+    orderlist = request.POST.get(&#x27;order&#x27;,&#x27;&#x27;).split(&#x27;li2_&#x27;)    
+    i = 1
+    for each in orderlist:        
+        if(len(each) &gt; 1):                    
+            if(each[each.rfind(&#x27;,&#x27;)+1:len(each)] != &#x27;&#x27;):
+                item = Item.objects.get(name = each[each.rfind(&#x27;,&#x27;)+1:len(each)])                
+                item.order = i
+                item.save()
+                i = i+1
+    dragdropView(request);
+
+-----------------------------------------
+HTML Template --Name is login.html
+
+
+&lt;script type=&quot;text/javascript&quot; src=&quot;/static/js/yahoo-dom-event/yahoo-dom-event.js&quot; &gt;&lt;/script&gt;
+    &lt;script type=&quot;text/javascript&quot; src=&quot;/static/js/animation/animation-min.js&quot;&gt;&lt;/script&gt;
+    &lt;script type=&quot;text/javascript&quot; src=&quot;/static/js/dragdrop/dragdrop-min.js&quot; &gt;&lt;/script&gt; 
+    &lt;script type=&quot;text/javascript&quot; src=&quot;/static/js/utilities/utilities.js&quot; &gt;&lt;/script&gt;  
+	
+
+&lt;/head&gt;
+
+&lt;style type=&quot;text/css&quot;&gt;
+
+/*div.workarea { padding:10px; float:left }*/
+
+ul.draglist { 
+    position: relative;
+    width: 200px; 
+    height:240px;
+    background: #f7f7f7;
+    border: 1px solid gray;
+    list-style: none;
+    margin:0;
+    padding:0;
+}
+
+ul.draglist li {
+    margin: 1px;
+    cursor: move;
+    zoom: 1;
+}
+
+ul.draglist_alt { 
+    position: relative;
+    width: 200px; 
+    list-style: none;
+    margin:0;
+    padding:0;
+    /*
+       The bottom padding provides the cushion that makes the empty 
+       list targetable.  Alternatively, we could leave the padding 
+       off by default, adding it when we detect that the list is empty.
+    */
+    padding-bottom:20px;
+}
+
+ul.draglist_alt li {
+    margin: 1px;
+    cursor: move; 
+}
+
+
+li.list1 {
+    background-color: #D1E6EC;
+    border:1px solid #7EA6B2;
+}
+
+li.list2 {
+    background-color: #D8D4E2;
+    border:1px solid #6B4C86;
+}
+
+#user_actions { float: right; }
+
+&lt;/style&gt;
+
+
+
+
+&lt;script type=&quot;text/javascript&quot;&gt;
+
+(function() {
+
+var Dom = YAHOO.util.Dom;
+var Event = YAHOO.util.Event;
+var DDM = YAHOO.util.DragDropMgr;
+
+//////////////////////////////////////////////////////////////////////////////
+// example app
+//////////////////////////////////////////////////////////////////////////////
+YAHOO.example.DDApp = {
+    init: function() {
+
+        var rows=3,cols=2,i,j;
+        for (i=1;i&lt;cols+1;i=i+1) {
+            new YAHOO.util.DDTarget(&quot;ul&quot;+i);
+        }
+
+        for (i=1;i&lt;cols+1;i=i+1) {
+            for (j=1;j&lt;rows+1;j=j+1) {
+                new YAHOO.example.DDList(&quot;li&quot; + i + &quot;_&quot; + j);
+            }
+        }
+
+        Event.on(&quot;showButton&quot;, &quot;click&quot;, this.showOrder);
+        Event.on(&quot;switchButton&quot;, &quot;click&quot;, this.switchStyles);
+    },
+
+    showOrder: function() {
+        var parseList = function(ul, title) {
+            var items = ul.getElementsByTagName(&quot;li&quot;);
+            //var out = title + &quot;: &quot;;
+            var out = &quot;&quot;;
+            for (i=0;i&lt;items.length;i=i+1) {
+                out += items[i].id + &quot;,&quot;+items[i].title;
+            }
+            return out;
+        };
+
+        var ul1=Dom.get(&quot;ul1&quot;), ul2=Dom.get(&quot;ul2&quot;);
+        //alert(parseList(ul1, &quot;List 1&quot;) + &quot;\n&quot; + parseList(ul2, &quot;List 2&quot;));
+		  return parseList(ul2, &quot;List 2&quot;);
+    },
+
+    switchStyles: function() {
+        Dom.get(&quot;ul1&quot;).className = &quot;draglist_alt&quot;;
+        Dom.get(&quot;ul2&quot;).className = &quot;draglist_alt&quot;;
+    }
+};
+
+//////////////////////////////////////////////////////////////////////////////
+// custom drag and drop implementation
+//////////////////////////////////////////////////////////////////////////////
+
+YAHOO.example.DDList = function(id, sGroup, config) {
+
+    YAHOO.example.DDList.superclass.constructor.call(this, id, sGroup, config);
+
+    this.logger = this.logger || YAHOO;
+    var el = this.getDragEl();
+    Dom.setStyle(el, &quot;opacity&quot;, 0.67); // The proxy is slightly transparent
+
+    this.goingUp = false;
+    this.lastY = 0;
+};
+
+YAHOO.extend(YAHOO.example.DDList, YAHOO.util.DDProxy, {
+
+    startDrag: function(x, y) {
+        this.logger.log(this.id + &quot; startDrag&quot;);
+
+        // make the proxy look like the source element
+        var dragEl = this.getDragEl();
+        var clickEl = this.getEl();
+        Dom.setStyle(clickEl, &quot;visibility&quot;, &quot;hidden&quot;);
+
+        dragEl.innerHTML = clickEl.innerHTML;
+
+        Dom.setStyle(dragEl, &quot;color&quot;, Dom.getStyle(clickEl, &quot;color&quot;));
+        Dom.setStyle(dragEl, &quot;backgroundColor&quot;, Dom.getStyle(clickEl, &quot;backgroundColor&quot;));
+        Dom.setStyle(dragEl, &quot;border&quot;, &quot;2px solid gray&quot;);
+    },
+
+    endDrag: function(e) {
+
+        var srcEl = this.getEl();
+        var proxy = this.getDragEl();
+
+        // Show the proxy element and animate it to the src element&#x27;s location
+        Dom.setStyle(proxy, &quot;visibility&quot;, &quot;&quot;);
+        var a = new YAHOO.util.Motion( 
+            proxy, { 
+                points: { 
+                    to: Dom.getXY(srcEl)
+                }
+            }, 
+            0.2, 
+            YAHOO.util.Easing.easeOut 
+        )
+        var proxyid = proxy.id;
+        var thisid = this.id;
+
+        // Hide the proxy and show the source element when finished with the animation
+        a.onComplete.subscribe(function() {
+                Dom.setStyle(proxyid, &quot;visibility&quot;, &quot;hidden&quot;);
+                Dom.setStyle(thisid, &quot;visibility&quot;, &quot;&quot;);
+            });
+        a.animate();
+    },
+
+    onDragDrop: function(e, id) {
+
+        // If there is one drop interaction, the li was dropped either on the list,
+        // or it was dropped on the current location of the source element.
+        if (DDM.interactionInfo.drop.length === 1) {
+
+            // The position of the cursor at the time of the drop (YAHOO.util.Point)
+            var pt = DDM.interactionInfo.point; 
+
+            // The region occupied by the source element at the time of the drop
+            var region = DDM.interactionInfo.sourceRegion; 
+
+            // Check to see if we are over the source element&#x27;s location.  We will
+            // append to the bottom of the list once we are sure it was a drop in
+            // the negative space (the area of the list without any list items)
+            if (!region.intersect(pt)) {
+                var destEl = Dom.get(id);
+                var destDD = DDM.getDDById(id);
+                destEl.appendChild(this.getEl());
+                destDD.isEmpty = false;
+                DDM.refreshCache();                
+            }
+            var obj = YAHOO.example.DDApp.showOrder();
+            //alert(obj);
+            YAHOO.util.Connect.setDefaultPostHeader(false);
+            YAHOO.util.Connect.asyncRequest(&quot;POST&quot;, &quot;../reorder/&quot;, callback, &quot;order=&quot;+obj);
+				            
+
+        }
+    },
+
+    onDrag: function(e) {
+
+        // Keep track of the direction of the drag for use during onDragOver
+        var y = Event.getPageY(e);
+
+        if (y &lt; this.lastY) {
+            this.goingUp = true;
+        } else if (y &gt; this.lastY) {
+            this.goingUp = false;
+        }
+
+        this.lastY = y;
+    },
+
+    onDragOver: function(e, id) {
+    
+        var srcEl = this.getEl();
+        var destEl = Dom.get(id);
+
+        // We are only concerned with list items, we ignore the dragover
+        // notifications for the list.
+        if (destEl.nodeName.toLowerCase() == &quot;li&quot;) {
+            var orig_p = srcEl.parentNode;
+            var p = destEl.parentNode;
+
+            if (this.goingUp) {
+                p.insertBefore(srcEl, destEl); // insert above
+            } else {
+                p.insertBefore(srcEl, destEl.nextSibling); // insert below
+            }
+
+            DDM.refreshCache();
+        }
+    }
+});
+
+Event.onDOMReady(YAHOO.example.DDApp.init, YAHOO.example.DDApp, true);
+
+})();
+
+var callback = {
+  success: function() { /*alert(&quot;OK&quot;);*/ },
+  failure: function(response) { /*alert(&quot;Failure occured. &quot; + response.status);*/ }
+}
+
+&lt;/script&gt;
+
+
+
+
+&lt;body style=&quot;vertical-align: middle; height: 100%;&quot; class=&quot;login-bg&quot;&gt;   
+    
+    &lt;div class=&quot;workarea&quot;&gt;
+ &lt;!--  &lt;h3&gt;List 1&lt;/h3&gt;
+  &lt;ul id=&quot;ul1&quot; class=&quot;draglist&quot;&gt;
+    &lt;li class=&quot;list1&quot; id=&quot;li1_1&quot;&gt;list 1, item 1&lt;/li&gt;
+    &lt;li class=&quot;list1&quot; id=&quot;li1_2&quot;&gt;list 1, item 2&lt;/li&gt;
+    &lt;li class=&quot;list1&quot; id=&quot;li1_3&quot;&gt;list 1, item 3&lt;/li&gt;
+  &lt;/ul&gt; --&gt;
+&lt;/div&gt;
+&lt;div class=&quot;workarea&quot;&gt;
+  &lt;ul id=&quot;ul2&quot; class=&quot;draglist&quot; &gt;
+  &lt;li	&gt;&lt;/li&gt;
+  {% for each in items%}  
+  &lt;li class=&quot;list2&quot; id=&quot;li2_{{each.order}}&quot; title= &quot;{{each.name}}&quot; &gt;&lt;div&gt;{{ forloop.counter}} &lt;table&gt;&lt;tr&gt;&lt;td&gt;{{each.name}}&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt; &lt;/div&gt;&lt;/li&gt;
+  {% endfor %}
+  &lt;/ul&gt;
+&lt;/div&gt;
+&lt;!-- &lt;div id=&quot;user_actions&quot;&gt;
+  &lt;input type=&quot;button&quot; id=&quot;showButton&quot; value=&quot;Show Current Order&quot; /&gt;
+  &lt;input type=&quot;button&quot; id=&quot;switchButton&quot; value=&quot;Remove List Background&quot; /&gt;
+&lt;/div&gt; --&gt;
+&lt;/body&gt;
+
+&lt;/html&gt;
+
+
+-------------------------------------------------------
+Fixures
+
+[
+
+    {
+	&quot;model&quot;: &quot;ordering.Menu&quot;,
+	&quot;pk&quot;: 1,
+	&quot;fields&quot;: {
+		&quot;name&quot;: &quot;Project Management&quot;
+	}
+    },
+
+    {
+	&quot;model&quot;: &quot;ordering.Menu&quot;,
+	&quot;pk&quot;: 2,
+	&quot;fields&quot;: {
+		&quot;name&quot;: &quot;E-Mail&quot;
+	}
+    },
+
+    {
+	&quot;model&quot;: &quot;ordering.Item&quot;,
+	&quot;pk&quot;: 1,
+	&quot;fields&quot;: {
+		&quot;menu&quot;: &quot;1&quot;,
+		&quot;name&quot;: &quot;First&quot;,
+		&quot;url&quot;: &quot;abc.com&quot;,
+		&quot;order&quot;:&quot;1&quot;
+	}
+    },
+    {
+	&quot;model&quot;: &quot;ordering.Item&quot;,
+	&quot;pk&quot;: 2,
+	&quot;fields&quot;: {
+		&quot;menu&quot;: &quot;1&quot;,
+		&quot;name&quot;: &quot;Second&quot;,
+		&quot;url&quot;: &quot;abc.com&quot;,
+		&quot;order&quot;:&quot;2&quot;
+	}
+    },
+    {
+	&quot;model&quot;: &quot;ordering.Item&quot;,
+	&quot;pk&quot;: 3,
+	&quot;fields&quot;: {
+		&quot;menu&quot;: &quot;1&quot;,
+		&quot;name&quot;: &quot;Third&quot;,
+		&quot;url&quot;: &quot;abc.com&quot;,
+		&quot;order&quot;:&quot;3&quot;
+	}
+    }
+]
+
+----------------------------------------------------------------
+DownLoad this from YUI- Library: 
+Copy these folders from build directory of YUI library.
+
+1. animation
+2. dragdrop
+3. utilities
+4. yahoo-dom-event
+
+------------------------- This will work fine -----------------</pre>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 825</title>
+<pre>#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+&quot;&quot;&quot;
+Warning: This python script is designed for Django 0.96.
+
+It exports data from models quite like the `dumpdata` command, and throws the
+data to the standard output.
+
+
+It fixes glitches with unicode/ascii characters. It looked like the 0.96
+handles very badly unicode characters, unless you specify an argument that is
+not available via the command line. The simple usage is:
+
+    $ python export_models.py -a &lt;application1&gt; [application2, application3...]
+
+As a plus, it allows you to export only one or several models inside your
+application, and not all of them:
+
+    $ python export_models.py application1.MyModelStuff application1.MyOtherModel
+
+Of course, you can specify the output format (serializer) with the -f
+(--format) option.
+
+    $ python export_models.py --format=xml application1.MyModel
+
+&quot;&quot;&quot;
+import sys
+import os
+from optparse import OptionParser
+
+# You first need to upgrade your python path
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path = [os.path.join(SCRIPT_DIR, &#x27;../&#x27;)] + sys.path
+
+# Django
+os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = &#x27;#MYPROJECT#.settings&#x27;
+
+project_name, settings_name = os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;].split(&#x27;.&#x27;)
+
+if not os.path.isdir(os.path.join(SCRIPT_DIR, &#x27;../&#x27;, project_name)):
+    print &quot;&quot;&quot;ERROR!
+    You need to check and fix the os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;]
+    variable. It looks like the project path is wrong.&quot;&quot;&quot;
+    sys.exit(1)
+
+if not os.path.isfile(os.path.join(SCRIPT_DIR, settings_name + &quot;.py&quot;)):
+    print &quot;&quot;&quot;ERROR!
+    You need to check and fix the os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;]
+    variable. It looks like the settings file does not exists&quot;&quot;&quot;
+    sys.exit(1)
+
+from django.conf import settings
+
+# IMPORT SECTION --------------------------------------------------------------
+try:
+    from MYPROJECT.models import *
+    # Here you can import other modules from your Django app
+except ImportError:
+    print &quot;&quot;&quot;ERROR!
+    It looks like you need to fix your module imports in the script.
+    Please edit it and check the import section&quot;&quot;&quot;
+    sys.exit(1)
+# END IMPORT SECTION ----------------------------------------------------------
+
+from django.core import serializers
+from django.db.models import get_app, get_apps, get_models, get_model
+
+def get_options():
+    &quot;defines options and arguments&quot;
+    usage = &quot;&quot;&quot;usage: %prog [-d] [-f format] app1.model1 app2.model2...
+    or
+    %prog -a app1 app2
+    &quot;&quot;&quot;
+    parser = OptionParser(usage)
+    parser.add_option(&quot;-f&quot;, &quot;--format&quot;, dest=&quot;format&quot;,
+        action=&quot;store&quot;, type=&quot;string&quot;, default=&quot;json&quot;,
+        help=&quot;format may be &#x27;yaml&#x27; or &#x27;json&#x27;. Default is &#x27;json&#x27;&quot;)
+    parser.add_option(&quot;-d&quot;, &quot;--debug&quot;, dest=&quot;debug&quot;,
+        action=&quot;store_true&quot;, default=False,
+        help=&quot;prints debug information&quot;)
+    parser.add_option(&quot;-a&quot;, &quot;--all&quot;, dest=&quot;all&quot;,
+        action=&quot;store_true&quot;, default=False,
+        help=&#x27;serialises every model available in the given applications&#x27;
+    )
+    return parser.parse_args()
+
+def main():
+    &quot;main program&quot;
+    options, args = get_options()
+
+    JSONSerializer = serializers.get_serializer(&quot;json&quot;)
+    objects = []
+
+    app_labels = []
+
+    if options.all:
+        if options.debug:
+            print &quot;All&quot;
+        for application in args:
+            for model in get_models(get_app(application)):
+                app_labels.append(tuple([application, model.__name__]))
+    else:
+        app_labels = [tuple(m.split(&#x27;.&#x27;, 1)) for m in args]
+
+    if options.debug:
+        print app_labels
+
+    for app, model_name in app_labels:
+        modele = get_model(app, model_name)
+        if options.debug:
+            print modele, app, model_name
+        if modele:
+            objects.extend(modele._default_manager.all())
+
+    if options.format == &#x27;json&#x27;:
+        data = serializers.serialize(options.format, objects,
+            ensure_ascii=False, indent=4)
+    else:
+        data = serializers.serialize(options.format, objects, indent=4)
+
+    print data
+
+if __name__ == &#x27;__main__&#x27;:
+
+    main()
+
+# EOF</pre>

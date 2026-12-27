@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2616</title>
+<pre>from decorator import decorator
+from functools import partial
+from inspect import getargspec
+
+
+def better_update_wrapper(wrapper,template):
+    &quot;&quot;&quot;Like functools.update_wrapper, but changes signature as well.
+    Like decorator.decorator, but doesn&#x27;t try any funny magic
+    &quot;&quot;&quot;
+    def decorator_module_sucks(f,*a,**kw):
+        return wrapper(*a,**kw)
+    return decorator(decorator_module_sucks,template)
+
+def dec_w_args(dec):
+    &quot;&quot;&quot;Turns a working decorator function with default keyword args into something that you can either
+    apply directly as in `@mydec` or change the default args as in `@mydec(myarg=&quot;special&quot;)`. Also fixes
+    function signatures.
+    
+    &gt;&gt;&gt; @dec_w_args
+    ... def tracing(fun=None, before=&quot;enter&quot;, after=&quot;leave&quot;):
+    ...     def traced(*args, **kw):
+    ...         print before, fun.__name__, args, kw
+    ...         fun(*args, **kw)
+    ...         print after
+    ...     return traced #decorator(traced, fun)
+        
+    &gt;&gt;&gt; @tracing
+    ... def t(x):
+    ...     print x * x
+        
+    &gt;&gt;&gt; t(2)
+    enter t (2,) {}
+    4
+    leave
+    
+    &gt;&gt;&gt; @tracing(before = &quot;abandon hope ye who enter&quot;)
+    ... def tdoom(x):
+    ...     print x * x
+    
+    &gt;&gt;&gt; tdoom(3)
+    abandon hope ye who enter tdoom (3,) {}
+    9
+    leave
+    &quot;&quot;&quot;
+    spec = getargspec(dec)
+    assert len(spec.args) == len(spec.defaults) and spec.defaults[0] == None, &quot;dec_w_args decorates decorators that look like like my_decorator(fun=None,...)&quot;
+    def optargs_decorator(f=None, *args, **kw):
+        def curried_dec(inner_f):
+            return better_update_wrapper(partial(dec, **kw)(inner_f),inner_f)
+        if f:
+            return curried_dec(f)
+        return curried_dec #partial(decorator,curried_dec)
+    return better_update_wrapper(optargs_decorator,dec)</pre>

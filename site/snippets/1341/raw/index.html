@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1341</title>
+<pre>from django.template import Library, Node
+from django.template import TemplateSyntaxError, TemplateDoesNotExist, Variable
+from django.template.loader_tags import IncludeNode
+from django.template.loader import get_template
+from django.conf import settings
+
+register = Library()
+
+class ConstantLanguageIncludeNode(Node):
+    def __init__(self, template_path):
+        self.template_path = template_path
+
+    def render(self, context):
+        try: 
+            t = get_template(&#x27;%s.%s&#x27; % (self.template_path, context[&#x27;LANGUAGE_CODE&#x27;]))
+        except TemplateDoesNotExist, KeyError:
+            t = get_template(self.template_path)
+        except:
+            if settings.TEMPLATE_DEBUG:
+                raise
+            return &#x27;&#x27;
+        return t.render(context)        
+            
+def do_language_include(parser, token):
+    &quot;&quot;&quot;
+    Looks up for a template based on the template-name plus the current users language code.
+    Loads the template and renders it with the current context.
+
+    Example::
+
+        {% langinclude &quot;foo/some_include.html&quot; %}
+        
+    Based on the users LANGUAGE_CODE, assumed we have &#x27;de&#x27;, it tries to render the
+    template &#x27;foo/some_include.html.de&#x27;. If that doesn&#x27;t exists, it renders the 
+    template &#x27;foo/some_include.html&#x27;. This is the default behavior of the include-Tag.
+    
+    Basically this is a shortcut for the following code, just with a fallback for the
+    default template::
+    
+        {% ifequal LANGUAGE_CODE &quot;de&quot; %}
+            {% include &quot;foo/some_include.html.de&quot; %}
+        {% else %}
+            {% include &quot;foo/some_include.html&quot; %}
+        {% endifequal %}
+    &quot;&quot;&quot;
+    bits = token.contents.split()
+    if len(bits) != 2:
+        raise TemplateSyntaxError, &quot;%r tag takes one argument: the name of the template to be included&quot; % bits[0]
+    path = bits[1]
+    if path[0] in (&#x27;&quot;&#x27;, &quot;&#x27;&quot;) and path[-1] == path[0]:
+        return ConstantLanguageIncludeNode(path[1:-1])
+    return IncludeNode(bits[1])
+
+register.tag(&#x27;langinclude&#x27;, do_language_include)</pre>

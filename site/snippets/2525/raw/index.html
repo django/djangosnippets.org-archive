@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2525</title>
+<pre>def ultralize(text, mini=False,trim_url_limit=None, nofollow=False, autoescape=False):
+	text = unicodedata.normalize(&#x27;NFKD&#x27;, text).encode(&#x27;ascii&#x27;,&#x27;ignore&#x27;)
+	trim_url = lambda x, limit=trim_url_limit: limit is not None and (len(x) &gt; limit and (&#x27;%s...&#x27; % x[:max(0, limit - 3)])) or x
+	safe_input = isinstance(text, SafeData)
+	words = word_split_re.split(force_unicode(text))
+	nofollow_attr = nofollow and &#x27; rel=&quot;nofollow&quot;&#x27; or &#x27;&#x27;
+	has_stuff = False
+	for i, word in enumerate(words):
+		if word == &quot;fun1&quot;:
+			word = &quot;http://bleachexile.com/exec/images/emoticons/th_funone3kk.gif&quot;
+		match = None
+		if &#x27;.&#x27; in word or &#x27;@&#x27; in word or &#x27;:&#x27; in word:
+			match = punctuation_re.match(word)
+		if match:
+			lead, middle, trail = match.groups()
+			# Make URL we want to point to.
+			url = None
+			if middle.startswith(&#x27;http://&#x27;) or middle.startswith(&#x27;https://&#x27;):
+				url = urlquote(middle, safe=&#x27;/&amp;=:;#?+*&#x27;)
+			elif middle.startswith(&#x27;www.&#x27;) or (&#x27;@&#x27; not in middle and \
+					middle and middle[0] in string.ascii_letters + string.digits and \
+					(middle.endswith(&#x27;.org&#x27;) or middle.endswith(&#x27;.net&#x27;) or middle.endswith(&#x27;.com&#x27;))):
+				url = urlquote(&#x27;http://%s&#x27; % middle, safe=&#x27;/&amp;=:;#?+*&#x27;)
+			elif &#x27;@&#x27; in middle and not &#x27;:&#x27; in middle and simple_email_re.match(middle):
+				url = &#x27;mailto:%s&#x27; % middle
+				nofollow_attr = &#x27;&#x27;
+			# Make link.
+			if url:
+				trimmed = trim_url(middle)
+				ytregex = re.compile(r&quot;^(http://)?(www\.)?(youtube\.com/watch\?v=)(?P&lt;id&gt;[A-Za-z0-9\-=_]{11})&quot;)
+				vimeoregex = re.compile(r&quot;^(http://)?(www\.)?(vimeo\.com/)(?P&lt;id&gt;\d+)&quot;)
+				dmregex = re.compile(r&quot;^(http://)?(www\.)?(dailymotion\.com/video/)(?P&lt;id&gt;[A-Za-z0-9]+)&quot;)
+				ytmatch = ytregex.match(middle)
+				vimeomatch = vimeoregex.match(middle)
+				dmmatch = dmregex.match(middle)
+				if ytmatch:
+					video_id = ytmatch.group(&#x27;id&#x27;)
+				if vimeomatch:
+					video_id = vimeomatch.group(&#x27;id&#x27;)
+				if dmmatch:
+					video_id = dmmatch.group(&#x27;id&#x27;)
+				if autoescape and not safe_input:
+					lead, trail = escape(lead), escape(trail)
+					url, trimmed = escape(url), escape(trimmed)
+				if any(s in middle for s in [&#x27;.jpg&#x27;, &#x27;.JPG&#x27;, &#x27;.gif&#x27;, &#x27;.GIF&#x27;, &#x27;.bmp&#x27;, &#x27;.BMP&#x27;, &#x27;.png&#x27;, &#x27;.PNG&#x27;, &#x27;.jpeg&#x27;, &#x27;.JPEG&#x27;, &#x27;gstatic.com/images&#x27;]):
+					if has_stuff and mini:
+						middle = &#x27;&#x27;
+					else:
+						if mini:
+							middle = &#x27;&lt;a rel=&quot;lightbox&quot; href=&quot;%s&quot;&gt;&lt;img class=&quot;contentimg&quot; style=&quot;display:block; max-width:100%%;max-height:300px; padding-top:5px; margin-bottom:3px&quot; src=&quot;%s&quot;&gt;&lt;/a&gt;&#x27; % (url, url)
+						else:
+							middle = &#x27;&lt;a rel=&quot;lightbox&quot; href=&quot;%s&quot;&gt;&lt;img class=&quot;contentimg&quot; style=&quot;display:block; max-width:100%%;padding-top:5px; margin-bottom:3px&quot; src=&quot;%s&quot;&gt;&lt;/a&gt;&#x27; % (url, url)
+						has_stuff = True
+				elif middle.startswith(&quot;http://www.youtube.com/watch?v=&quot;) or middle.startswith(&quot;www.youtube.com/watch?v=&quot;):
+					if ytmatch:
+						if has_stuff and mini:
+							middle = &#x27;&#x27;
+						else:
+							middle = &quot;&lt;iframe style=\&quot;display:block;padding-top:5px; margin-bottom:3px\&quot; title=\&quot;YouTube video player\&quot; width=\&quot;600\&quot; height=\&quot;365\&quot; src=\&quot;http://www.youtube.com/embed/%s\&quot; frameborder=\&quot;0\&quot; allowfullscreen&gt;&lt;/iframe&gt;&quot; % (video_id + &quot;?autohide=1&amp;wmode=transparent&quot;)
+							has_stuff = True
+				elif middle.startswith(&quot;http://www.vimeo.com&quot;) or middle.startswith(&quot;www.vimeo.com&quot;) or middle.startswith(&quot;vimeo.com&quot;) or middle.startswith(&quot;http://vimeo.com&quot;):
+					if vimeomatch:
+						if has_stuff and mini:
+							middle = &#x27;&#x27;
+						else:
+							middle = &quot;&lt;iframe style=&#x27;display:block;&#x27;src=\&quot;http://player.vimeo.com/video/%s?title=0&amp;amp;byline=0&amp;amp;portrait=0\&quot; width=\&quot;600\&quot; height=\&quot;405\&quot; frameborder=\&quot;0\&quot;&gt;&lt;/iframe&gt;&quot; % (video_id)
+							has_stuff = True
+				elif middle.startswith(&quot;http://www.dailymotion.com&quot;) or middle.startswith(&quot;www.dailymotion.com&quot;) or middle.startswith(&quot;dailymotion.com&quot;) or middle.startswith(&quot;http://dailymotion.com&quot;):
+					if dmmatch:
+						if has_stuff and mini:
+							middle = &#x27;&#x27;
+						else:
+							middle = &quot;&lt;iframe frameborder=&#x27;0&#x27; width=&#x27;560&#x27; height=&#x27;315&#x27; src=&#x27;http://www.dailymotion.com/embed/video/%s?width=560&#x27;&gt;&lt;/iframe&gt;&quot; % (video_id)
+							has_stuff = True
+				elif middle.endswith(&quot;.ogg&quot;) or middle.endswith(&quot;.mp3&quot;):
+					if has_stuff and mini:
+						middle = &#x27;&#x27;
+					else:
+						middle = &quot;&lt;audio style=\&quot;display:block;padding-top:5px; margin-bottom:6px\&quot; src=\&quot;%s\&quot; controls=\&quot;controls\&quot;&gt;&lt;/audio&gt;&quot; % (url)
+						has_stuff = True
+				else:
+					if has_stuff and mini:
+						middle = &#x27;&#x27;
+					else:
+						middle = &quot;&lt;a style=&#x27;display:block;&#x27; target=&#x27;_blank&#x27; href=&#x27;%s&#x27;%s&gt;%s&lt;/a&gt;&quot; % (url, nofollow_attr, trimmed)
+						has_stuff = True
+				words[i] = mark_safe(&#x27;%s%s%s&#x27; % (lead, middle, trail))
+			else:
+				if safe_input:
+					words[i] = mark_safe(word)
+				elif autoescape:
+					words[i] = escape(word)
+		elif safe_input:
+			words[i] = mark_safe(word)
+		elif autoescape:
+			words[i] = escape(word)
+	return mark_safe(u&#x27;&#x27;.join(words))
+
+ultralize.is_safe=True
+ultralize.needs_autoescape = True
+ultralize = stringfilter(ultralize)
+register.filter(ultralize)
+ultralize = allow_lazy(ultralize, unicode)</pre>

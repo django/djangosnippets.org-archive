@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2528</title>
+<pre>from __future__ import division
+import decimal
+from django.core import exceptions
+from django.db import models
+
+class ByteSplitterField(models.IntegerField):
+    description = &quot;&quot;&quot;
+    A field that stores multiple (positive) number values inside virtual &#x27;subfields&#x27;
+    of an IntegerField. These numbers can be integers or decimals with a defined
+    precision of n binary digits, giving a precision of 2 ** (-n).
+    Remember that you will NOT be able to select or filter by any of the subfields!
+    You can also only save the whole bunch of fields, not single subfields to the db.
+    Configure Field with keywords:
+        - &#x27;subfield_names&#x27; (default=[&#x27;value&#x27;]): iterable of names for your subfields.
+        - &#x27;subfield_lengths (default=[64])&#x27;: iterable of length in bits for each of the fields
+        - &#x27;subfield_decimal_places&#x27; (default=[0, ..., 0]): decimal-precision
+                for each of the fields, omit to set 0 for each field (=int-field)
+        - &#x27;round&#x27; (default=int): choose how to save floats: floor-round &lt;int&gt; or &lt;round&gt;
+        - &#x27;overflow&#x27; (default=&#x27;error&#x27;): choose what happens with out-of-range-values:
+                raise &#x27;error&#x27;, wrap value in case of &#x27;overflow&#x27; or &#x27;truncate&#x27;
+
+    Usage example of a field that stores 3 numbers from [0, 8[ with precison 1, 0.5 and 0.25
+    and otherfield that stores a single value with 3 binary digits (precision 0.125):
+    &gt;&gt;&gt; class MyModel(models.Model):
+    &gt;&gt;&gt;     multifield = ByteSplitterField(subfield_names=[0, 1, &#x27;x&#x27;], subfield_lengths=[3, 4, 5],
+    &gt;&gt;&gt;         subfield_decimal_places=[0, 1, 2], round=round) #will be represented as &#x27;smallint&#x27;
+    &gt;&gt;&gt;     otherfield = ByteSplitterField(subfield_lengths=13, subfield_decimal_places=3,
+    &gt;&gt;&gt;         overflow=&#x27;truncate&#x27;) # single field that saves number 0, 0.125, ... 1023.875
+    &gt;&gt;&gt; # set the fields on &#x27;instance&#x27;, which is an instance of MyModel()
+    &gt;&gt;&gt; instance.multifield = {0: 3, 1: 2.3, &#x27;x&#x27;: 6.78}   #If you&#x27;d omit a subfield, it will be zero
+    &gt;&gt;&gt; instance.otherfield = 2000  # you shouldn&#x27;t do that, because...
+    &gt;&gt;&gt; instance.otherfield         # accessing the attribute again will return {&#x27;value&#x27;: 250}
+    &gt;&gt;&gt; instance.otherfield[&#x27;value&#x27;] = 2000   # this is the correct way
+    &gt;&gt;&gt; instance.save()
+    &gt;&gt;&gt; # after you fetch it again from the db, you can access the fields
+    &gt;&gt;&gt; instance.multifield   # will return {0: 3.0, 1: 2.5, &#x27;x&#x27;: 6.75}
+    &gt;&gt;&gt;     # notice that key 1 would be 2.0 for round=int
+    &gt;&gt;&gt; instance.multifield[0]  # will return 3
+    &gt;&gt;&gt; instance.otherfield[&#x27;value&#x27;]   # will return 1023.875 because of truncation
+    &quot;&quot;&quot;
+    __metaclass__ = models.SubfieldBase
+
+    def __init__(self, *args, **kwargs):
+        self.subfield_names = kwargs.pop(&#x27;subfield_names&#x27;, [&#x27;value&#x27;])
+        if not hasattr(self.subfield_names, &#x27;__iter__&#x27;):
+            self.subfield_names = [self.subfield_names]
+
+        self.subfield_lengths = kwargs.pop(&#x27;subfield_lengths&#x27;, 64)
+        if not hasattr(self.subfield_lengths, &#x27;__iter__&#x27;):
+            self.subfield_lengths = [self.subfield_lengths]
+        for length in self.subfield_lengths:
+            assert type(length) is int, &quot;Please provide &#x27;subfield_lengths&#x27;: an iterable of type(int): %s&quot; %self.subfield_lengths
+            assert length &gt;= 1, &quot;Length of each subfield must be &gt;= 1 bit, but is %d bits&quot; %length
+
+        self.subfield_decimal_places = kwargs.pop(&#x27;subfield_decimal_places&#x27;, None)
+        if self.subfield_decimal_places is None:
+            self.subfield_decimal_places = [0 for i in range(len(self.subfield_lengths))]
+        if not hasattr(self.subfield_decimal_places, &#x27;__iter__&#x27;):
+            self.subfield_decimal_places = [self.subfield_decimal_places]
+        for dec in self.subfield_decimal_places:
+            assert type(dec) is int, &quot;&#x27;subfield_decimal_places&#x27; must be an iterable of type(int): %s&quot; %self.subfield_decimal_places
+        assert len(self.subfield_names) == len(self.subfield_lengths) == len(self.subfield_decimal_places),\
+            &quot;&#x27;subfield_lengths&#x27; must have the same length as &#x27;subfield_names&#x27; (and also &#x27;subfield_decimal_places&#x27; if you pass this keyword)&quot;
+        self.n_bits = reduce(lambda x, y: x+y, self.subfield_lengths)   #required length in bits
+        assert self.n_bits &lt;= 64,\
+            &quot;Sorry, but currently a maximum of 64 bit is supported (stored as &#x27;bigint&#x27; on the db-backend), you requested a total of %d bits&quot; %self.n_bits
+
+        self.round = kwargs.pop(&#x27;round&#x27;, int)
+        assert self.round in (int, round), &quot;Please provide the built-in function &lt;int&gt; or &lt;round&gt; with the keyword &#x27;round&#x27;, not: %s&quot; %self.round
+        if self.round == round:
+            self.round = lambda x: int(round(x))
+
+        self.overflow = kwargs.pop(&#x27;overflow&#x27;, &#x27;error&#x27;)
+        assert self.overflow in (&#x27;error&#x27;, &#x27;overflow&#x27;, &#x27;trunc&#x27;, &#x27;truncate&#x27;),\
+            &quot;&#x27;overflow&#x27; must be set to &#x27;error&#x27;, &#x27;overflow&#x27; or &#x27;truncate&#x27;, not &#x27;%s&#x27;&quot; % self.overflow
+        super(ByteSplitterField, self).__init__(*args, **kwargs)
+
+    def db_type(self, connection):
+        if self.n_bits &lt;= 8 and connection.settings_dict[&#x27;ENGINE&#x27;] == &#x27;django.db.backends.mysql&#x27;:
+            return &quot;tinyint unsigned&quot;
+        elif self.n_bits &lt;= 16:
+            return connection.creation.data_types[&#x27;PositiveSmallIntegerField&#x27;]
+        elif self.n_bits &lt;= 24 and connection.settings_dict[&#x27;ENGINE&#x27;] == &#x27;django.db.backends.mysql&#x27;:
+            return &quot;mediumint unsigned&quot;
+        elif self.n_bits &lt;= 32:
+            return connection.creation.data_types[&#x27;PositiveIntegerField&#x27;]
+        # since django doesn&#x27;t know a PositiveBigIntegerField, the db-representation is made manually (only tested for MySQL!)
+        elif self.n_bits &lt;= 64 and connection.settings_dict[&#x27;ENGINE&#x27;] == &#x27;django.db.backends.mysql&#x27;:
+            return &quot;bigint unsigned&quot;
+        elif self.n_bits &lt;= 64 and connection.settings_dict[&#x27;ENGINE&#x27;] == &#x27;django.db.backends.oracle&#x27;:
+            return &quot;NUMBER(19) CHECK (%(qn_column)s &gt;= 0)&quot;
+        elif self.n_bits &lt;= 64 and connection.settings_dict[&#x27;ENGINE&#x27;] == &#x27;django.db.backends.postgresql&#x27;:
+            return &#x27;bigint CHECK (&quot;%(column)s&quot; &gt;= 0)&#x27;
+        elif self.n_bits &lt;= 64 and connection.settings_dict[&#x27;ENGINE&#x27;] == &#x27;django.db.backends.sqlite3&#x27;:
+            return &quot;bigint unsigned&quot;
+
+    def to_python(self, value):
+        &quot;&quot;&quot;
+        Returns a dict of {&#x27;subfield_name&#x27;: subfield_value, ...}
+        &quot;&quot;&quot;
+        if value == None:
+            return None
+        #if the value is a string-representation, try to evaluate the string
+        if type(value) in (str, unicode):
+            try:
+                value = eval(value)
+            except:
+                raise exceptions.ValidationError(self.error_messages[&#x27;invalid&#x27;])
+        #if value is a dict, check if it fits the model (i.e. contains all subfield_names and has values of correct type)
+        if type(value) is dict:
+            for k, v in value.items():
+                if k not in self.subfield_names:
+                    raise exceptions.ValidationError(&quot;This is not a valid subfield_name: &#x27;%s&#x27;&quot; %k)
+                if type(v) not in (int, float, decimal.Decimal):
+                    raise exceptions.ValidationError(&quot;subfield_name &#x27;%s&#x27; must be of type int, float or Decimal, but is %s&quot; %(k, type(v)))
+            return value  #valid dict is directly returned
+        #now the value must be convertable to int (comes from db or from python via model&#x27;s __setattr__,
+        #which is something that shouldn&#x27;t be done (see field&#x27;s description) but sadly can&#x27;t be distinguished here)
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(self.error_messages[&#x27;invalid&#x27;])
+        #standard-case: value is an int from db: process it
+        result = {}
+        for i in range(len(self.subfield_names) -1, -1, -1):   #reverse range
+            result[self.subfield_names[i]] = (value % (2 ** self.subfield_lengths[i])) / (2 ** self.subfield_decimal_places[i])
+            value &gt;&gt;= self.subfield_lengths[i]
+        return result
+
+
+    def get_prep_value(self, value):
+        if type(value) &lt;&gt; dict:
+            return None
+        for k in value.keys():
+            if k not in self.subfield_names:
+                raise exceptions.ValidationError(&quot;This subfield_name doesn&#x27;t exist: %s. Choices are %s&quot; % (k, value.keys()))
+        result = 0
+        for i in range(len(self.subfield_names)):
+            result &lt;&lt;= self.subfield_lengths[i]
+            number = value.get(self.subfield_names[i], None)
+            if number &lt;&gt; None:
+                value_db = self.round(number * (2 ** self.subfield_decimal_places[i]))
+                value_db_max = (2 ** self.subfield_lengths[i] - 1)
+                if value_db &gt; value_db_max or value_db &lt; 0:
+                    if self.overflow == &#x27;error&#x27;:
+                        raise exceptions.ValidationError(
+                            &quot;The value %(value)f for field &#x27;%(field)s&#x27; (rounded to %(value_round)f) is out of specified range: [0, %(range)f]&quot;
+                            %{&#x27;value&#x27;: value[self.subfield_names[i]], &#x27;value_round&#x27;: value_db / (2 ** self.subfield_decimal_places[i]),
+                            &#x27;field&#x27;: self.subfield_names[i], &#x27;range&#x27;: value_db_max / (2 ** self.subfield_decimal_places[i])})
+                    elif self.overflow in (&#x27;truncate&#x27;, &#x27;trunc&#x27;):
+                        result += max(0, min(value_db_max, value_db))
+                    elif self.overflow == &#x27;overflow&#x27;:
+                        value_db &amp;= (2 ** self.subfield_lengths[i] - 1)
+                        result += value_db
+                else:
+                    result += value_db
+        return result</pre>

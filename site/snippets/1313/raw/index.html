@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1313</title>
+<pre>from django.template import Library, Node, loader, resolve_variable, \
+    TemplateSyntaxError
+from django.template.context import Context
+
+register = Library()
+
+class PartialTemplateNode(Node):
+    &quot;&quot;&quot;
+        Partial template templatetag to pass simple parameters formatted like:
+        
+        {% partial_template template_name:template_name param1:variable1 param2:variable2 param4:&quot;True&quot; param5:22 %}
+        
+        Based on other two django snippets:
+            http://www.djangosnippets.org/snippets/297/
+            http://www.djangosnippets.org/snippets/1302/
+    &quot;&quot;&quot;
+    def __init__(self, template_name, params):
+        self.template_name = template_name
+        self.params = params
+
+    def render(self, context):
+
+        for k,v in self.params.items():
+            if v[0] == &#x27;\&quot;&#x27; or v[0] == &#x27;\&#x27;&#x27;:
+                try:
+                    # Trying to evaluate the python code in quotes (like &quot;True&quot;)
+                    self.params[k] = eval(v[1:-1])
+                    continue
+                except:
+                    pass
+            self.params[k] = resolve_variable(v, context)
+        template = loader.get_template(&#x27;%s&#x27; % (self.template_name,))
+        template_context = Context(self.params)
+        return template.render(template_context)
+
+@register.tag
+def partial_template(parser, token):
+    items = token.split_contents()
+    if len(items)&lt;3:
+        raise TemplateSyntaxError(&#x27;Missing template tag arguments. &#x27;\
+            &#x27;At least 2 arguments needed&#x27;)
+    
+    template_name = items[1]
+    
+    parameters = {}
+    
+    for item in items[2:]:
+        param, value = item.split(&#x27;:&#x27;)
+        param = param.strip()
+        value = value.strip()
+        parameters[param] = value
+        
+    return PartialTemplateNode(template_name, parameters)
+</pre>

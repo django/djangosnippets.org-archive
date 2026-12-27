@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2519</title>
+<pre>#
+# templatetags/localdt.py
+#
+
+from numbers import Number
+from datetime import datetime
+
+import pytz
+from django import template
+from django.template.defaultfilters import timesince
+from django.utils import formats
+
+def utcnow():
+    # note: needed so we can override this during tests
+    return datetime.utcnow()
+
+class LocalBase(template.Node):
+    def __init__(self, args):
+        self.args = args
+
+    @classmethod
+    def usage(cls):
+        return template.TemplateSyntaxError(
+            cls.usage %(cls.tag_name, )
+        )
+
+    @classmethod
+    def parse(cls, parser, token):
+        args = token.split_contents()[1:]
+        if len(args) &lt; 1:
+            raise cls.usage()
+        return cls(args)
+
+    def _parse(self):
+        context = self.context
+        in_args = list(self.args)
+
+        if hasattr(context.get(in_args[0]), &quot;localize&quot;):
+            tz = context[in_args.pop(0)]
+        else:
+            tz = context[&quot;localtz&quot;]
+        self.tz = tz
+
+        # datetime
+        self.datetime = context[in_args.pop(0)]
+
+        # arg
+        arg = None
+        if in_args and in_args[0] != &quot;as&quot;:
+            arg = in_args.pop(0)
+        self.arg = arg
+
+        # output_var
+        output_var = None
+        if in_args:
+            if len(in_args) != 2:
+                raise self.usage()
+            output_var = in_args[1]
+        self.output_var = output_var
+
+    def _localize_datetime(self, tz, value):
+        if isinstance(value, Number):
+            value = datetime.utcfromtimestamp(value)
+        value_utc = value.replace(tzinfo=pytz.utc)
+        return tz.normalize(value_utc.astimezone(tz))
+
+    def _render(self):
+        raise Exception(&quot;Override this!&quot;)
+
+    def render(self, context):
+        self.context = context
+        self._parse()
+        value = self._render()
+
+        if self.output_var:
+            context[self.output_var] = value
+            return &quot;&quot;
+        return value
+
+class LocalDateTimeBase(LocalBase):
+    &quot;&quot;&quot; Returns a localized datetime, date or time.
+
+            {% local{dt,date,time} [tz] datetime [format] [as name] %}
+
+        If ``tz`` is not specified the ``localtz`` context variable is used.
+
+        Formatting is done by ``django.utils.formats``. &quot;&quot;&quot;
+
+    usage = &quot;usage: {%% %s [tz] datetime [format] [as name] %%}&quot;
+
+    def _render(self):
+        format = self.arg
+        localized = self._localize_datetime(self.tz, self.datetime)
+        return self.format_func(localized, format)
+
+
+class LocalDateTime(LocalDateTimeBase):
+    tag_name = &quot;localdt&quot;
+
+    def format_func(self, value, format=None):
+        format = format or &quot;DATETIME_FORMAT&quot;
+        return formats.date_format(value, format)
+
+
+class LocalDate(LocalDateTimeBase):
+    tag_name = &quot;localdate&quot;
+    format_func = staticmethod(formats.date_format)
+
+
+class LocalTime(LocalDateTimeBase):
+    tag_name = &quot;localtime&quot;
+    format_func = staticmethod(formats.time_format)
+
+
+class LocalTimesince(LocalBase):
+    &quot;&quot;&quot; Returns a localized timesince.
+
+            {% timesince [tz] datetime [target] [as name] %} &quot;&quot;&quot;
+
+    tag_name = &quot;localtimesince&quot;
+    usage = &quot;usage: {%% %s [tz] datetime [target] [as name] %%}&quot;
+
+    def _render(self):
+        target = self.arg
+        if target is None:
+            target = utcnow()
+        else:
+            target = self.context[target]
+        target = self._localize_datetime(self.tz, target)
+        localized = self._localize_datetime(self.tz, self.datetime)
+        return timesince(localized, target)
+
+
+def register_all(register, values):
+    for value in values:
+        if hasattr(value, &quot;tag_name&quot;):
+            register.tag(value.tag_name, value.parse)
+
+
+register = template.Library()
+register_all(register, globals().values())
+
+
+#
+# templatetags/tests/test_localdt.py
+#
+
+import pytz
+from datetime import datetime
+
+from django.template import Template, Context
+from nose.tools import assert_equal
+
+from .. import localdt
+
+import new
+from functools import wraps
+
+def parameterized(input):
+    &quot;&quot;&quot; Parameterize a test case:
+        &gt;&gt;&gt; class TestFoo(object):
+        ...     data = [ (1, 2), (3, 4) ]
+        ...     @parameterized(data)
+        ...     def test_add1(self, input, expected):
+        ...         assert_equal(add1(input), expected)
+        &gt;&gt;&gt;
+        &quot;&quot;&quot;
+
+    if not hasattr(input, &quot;__iter__&quot;):
+        raise ValueError(&quot;expected iterable input; got %r&quot; %(input, ))
+
+    def parameterized_heper(f):
+        attached_instance_method = [False]
+        @wraps(f)
+        def parameterized_helper_method(self):
+            if not attached_instance_method[0]:
+                # confusingly, we need to create a named instance method and
+                # attach that to the class...
+                cls = self.__class__
+                im_f = new.instancemethod(f, None, cls)
+                setattr(cls, f.__name__, im_f)
+                attached_instance_method[0] = True
+
+            for args in input:
+                if isinstance(args, basestring):
+                    args = [args]
+                # ... then pull that named instance method off, turning it into
+                # a bound method ...
+                args = [getattr(self, f.__name__)] + list(args)
+                # ... then yield that as a tuple. If those steps aren&#x27;t
+                # followed precicely, Nose gets upset and doesn&#x27;t run the test
+                # or doesn&#x27;t run setup methods.
+                yield tuple(args)
+        f.__name__ = &quot;_helper_for_%s&quot; %(f.__name__, )
+        return parameterized_helper_method
+    return parameterized_heper
+
+
+class TestLocalDateTime(object):
+    test_datetime = datetime.utcfromtimestamp(1313945312.076319)
+    second_datetime = datetime.utcfromtimestamp(1313950000.0)
+    test_tz = pytz.timezone(&quot;Japan&quot;)
+
+    def _render(self, template, context):
+        template = Template(template)
+        context = Context(context)
+        return template.render(context)
+
+    @parameterized([
+        [&quot;localdt&quot;, &quot;Aug. 22, 2011, 1:48 a.m.&quot;],
+        [&quot;localdate&quot;, &quot;Aug. 22, 2011&quot;],
+        [&quot;localtime&quot;, &quot;1:48 a.m.&quot;],
+    ])
+    def test_conversion(self, tag, expected):
+        template = &quot;{%% load localdt %%}{%% %s some_dt %%}&quot; %(tag, )
+        context = {
+            &quot;localtz&quot;: self.test_tz,
+            &quot;some_dt&quot;: self.test_datetime,
+        }
+        result = self._render(template, context)
+        assert_equal(result, expected)
+
+    @parameterized([
+        [&quot;{% localtime other_tz some_dt %}&quot;, &quot;6:48 p.m.&quot;],
+        [&quot;{% localtime other_tz some_dt as foo %}a{{ foo }}b&quot;, &quot;a6:48 p.m.b&quot;],
+        [&quot;{% localtime some_dt as foo %}a{{ foo }}b&quot;, &quot;a1:48 a.m.b&quot;],
+        [&quot;{% localtimesince some_dt %}&quot;, &quot;1 hour, 18 minutes&quot;],
+        [&quot;{% localtimesince other_tz some_dt %}&quot;, &quot;1 hour, 18 minutes&quot;],
+        [&quot;{% localtimesince other_tz some_dt other_dt %}&quot;, &quot;4 hours, 4 minutes&quot;],
+        [&quot;{% localtimesince some_dt as foo %}a{{ foo }}b&quot;, &quot;a1 hour, 18 minutesb&quot;],
+        [&quot;{% localtimesince other_tz some_dt as foo %}a{{ foo }}b&quot;, &quot;a1 hour, 18 minutesb&quot;],
+        [&quot;{% localtimesince other_tz some_dt other_dt as foo %}a{{ foo }}b&quot;, &quot;a4 hours, 4 minutesb&quot;],
+    ])
+    def test_parsing(self, input, expected):
+        oldutcnow = localdt.utcnow
+        localdt.utcnow = lambda: self.second_datetime
+        try:
+            template = &quot;{% load localdt %}&quot; + input
+            context = {
+                &quot;localtz&quot;: self.test_tz,
+                &quot;other_tz&quot;: pytz.timezone(&quot;Africa/Johannesburg&quot;),
+                &quot;some_dt&quot;: self.test_datetime,
+                &quot;other_dt&quot;: datetime.utcfromtimestamp(1313960000.0)
+            }
+            result = self._render(template, context)
+            assert_equal(result, expected)
+        finally:
+            localdt.utcnow = oldutcnow
+</pre>

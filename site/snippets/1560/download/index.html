@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1560</title>
+<pre>class SortableModel(models.Model):
+    &quot;&quot;&quot; 
+    Abstract model which makes an inherited model&#x27;s records sortable
+    by calling instance.move(position)
+    &quot;&quot;&quot;
+    order = models.IntegerField(default=0)
+
+    class Meta:
+        abstract = True
+        ordering = [&#x27;order&#x27;]
+
+    @staticmethod
+    def pre_save(sender, instance, **kwargs):
+        &quot;&quot;&quot; 
+        makes sure we have a value for order. This must be connected to the
+        pre_save event for the inheriting model.
+        &quot;&quot;&quot;
+        if not instance.order or instance.order == 0:
+            #get last order
+            try:
+                last = sender.objects.values(&#x27;order&#x27;).order_by(&#x27;-order&#x27;)[0]
+                instance.order = last[&#x27;order&#x27;] + 1 
+            except IndexError:
+                instance.order = 1 
+     
+
+    def move(self, to):
+        to = int(to)
+        orig = self.order
+        if to == orig:
+            return
+     
+        # make sure initial ordering is &quot;clean&quot;. Not ideal, but sometimes needed
+        for i, f in enumerate(ReportField.objects.all()):
+            f.order = i+1 
+            f.save()
+
+        # make some room
+        shift, range = to &lt; orig and (1, (to, orig-1)) or (-1, (orig+1, to))
+        ReportField.objects.filter(order__range=range).update(order=F(&#x27;order&#x27;)+shift)
+     
+        # move it
+        self.order = to
+        self.save()
+</pre>

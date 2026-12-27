@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 880</title>
+<pre>from django.conf import settings
+from django.http import HttpResponseRedirect, get_host
+import re
+
+SSL = &#x27;SSL&#x27;
+
+class SSLRedirect:
+    urls = tuple([re.compile(url) for url in settings.SSL_URLS])
+    
+    def process_request(self, request):
+        secure = False
+        for url in self.urls:
+            if url.match(request.path):
+                secure = True
+                break
+        if not secure == self._is_secure(request):
+            return self._redirect(request, secure)
+
+    def _is_secure(self, request):
+        if request.is_secure():
+            return True
+
+        #Handle the Webfaction case until this gets resolved in the request.is_secure()
+        if &#x27;HTTP_X_FORWARDED_SSL&#x27; in request.META:
+            return request.META[&#x27;HTTP_X_FORWARDED_SSL&#x27;] == &#x27;on&#x27;
+
+        return False
+
+    def _redirect(self, request, secure):
+        protocol = secure and &quot;https&quot; or &quot;http&quot;
+        if secure:
+            host = getattr(settings, &#x27;SSL_HOST&#x27;, get_host(request))
+        else:
+            host = getattr(settings, &#x27;HTTP_HOST&#x27;, get_host(request))
+        newurl = &quot;%s://%s%s&quot; % (protocol,host,request.get_full_path())
+        if settings.DEBUG and request.method == &#x27;POST&#x27;:
+            raise RuntimeError, \
+        &quot;&quot;&quot;Django can&#x27;t perform a SSL redirect while maintaining POST data.
+           Please structure your views so that redirects only occur during GETs.&quot;&quot;&quot;
+
+        return HttpResponseRedirect(newurl)
+</pre>

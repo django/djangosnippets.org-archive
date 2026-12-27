@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2429</title>
+<pre># admin_list.py
+from django.contrib.admin.templatetags.admin_list import *
+
+
+@register.simple_tag
+def admin_list_filter(cl, spec):
+&quot;&quot;&quot;
+Django stock admin_list_filter is an inclusion_tag, we want to run spec.output instead.
+&quot;&quot;&quot;
+    return spec.output(cl)
+
+
+# filterspecs.py
+from django.contrib.admin.filterspecs import *
+from django.utils.translation import ugettext as _
+
+class UserFieldFilterSpec(RelatedFilterSpec):
+    def __init__(self, f, request, *args, **kwargs):
+        super(UserFieldFilterSpec, self).__init__(f, request, *args, **kwargs)
+        self.lookup_kwarg = &#x27;%s__username__exact&#x27; % self.field_path
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+
+    def output(self, cl):
+        t = []
+        if self.has_output():
+            t.append(_(u&#x27;&lt;h3&gt;By %s:&lt;/h3&gt;\n&lt;ul&gt;\n&#x27;) % escape(self.title()))
+            t.append(&quot;&quot;&quot;\
+                &lt;script type=&quot;text/javascript&quot;&gt;
+                    django.jQuery(function($) {
+                        $(&#x27;input.filter-user-fk&#x27;)
+                            .change(function() {
+                                var $next = $(this).next()
+                                var val = $(this).val()
+                                $next.attr(&#x27;href&#x27;, val ? $next.attr(&#x27;data-querystring&#x27;).replace(&#x27;%25s&#x27;, val) : &#x27;#&#x27;)
+                            })
+                    })
+                &lt;/script&gt;
+            &quot;&quot;&quot;)
+            for choice in self.choices(cl):
+                if choice[&#x27;type&#x27;] == &#x27;input&#x27;:
+                    t.append(u&#x27;&lt;li%s&gt;&lt;input class=&quot;filter-user-fk&quot; type=&quot;text&quot; value=&quot;%s&quot;&gt;&lt;a data-querystring=&quot;%s&quot; href=&quot;#&quot;&gt;&amp;gt;&lt;/a&gt;&lt;/li&gt;\n&#x27; % \
+                        ((choice[&#x27;selected&#x27;] and &#x27; class=&quot;selected&quot;&#x27; or &#x27;&#x27;),
+                         choice[&#x27;display&#x27;],
+                         iri_to_uri(choice[&#x27;query_string&#x27;])))
+                else:
+                    t.append(u&#x27;&lt;li%s&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/li&gt;\n&#x27; % \
+                        ((choice[&#x27;selected&#x27;] and &#x27; class=&quot;selected&quot;&#x27; or &#x27;&#x27;),
+                         iri_to_uri(choice[&#x27;query_string&#x27;]),
+                         choice[&#x27;display&#x27;]))
+            t.append(&#x27;&lt;/ul&gt;\n\n&#x27;)
+        return mark_safe(&quot;&quot;.join(t))
+
+    def choices(self, cl):
+        from django.contrib.admin.views.main import EMPTY_CHANGELIST_VALUE
+        yield {
+            &#x27;selected&#x27;: self.lookup_val is None and not self.lookup_val_isnull,
+            &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg, self.lookup_kwarg_isnull]),
+            &#x27;type&#x27;: &#x27;link&#x27;,
+            &#x27;display&#x27;: _(&#x27;All&#x27;)
+        }
+        yield {
+            &#x27;selected&#x27;: bool(self.lookup_val),
+            &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: &#x27;%s&#x27;}, [self.lookup_kwarg_isnull]),
+            &#x27;type&#x27;: &#x27;input&#x27;,
+            &#x27;display&#x27;: self.lookup_val or &#x27;&#x27;
+        }
+        if isinstance(self.field, models.related.RelatedObject) \
+           and self.field.field.null or hasattr(self.field, &#x27;rel&#x27;) \
+           and self.field.null:
+            yield {
+                &#x27;selected&#x27;: bool(self.lookup_val_isnull),
+                &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg_isnull: &#x27;True&#x27;}, [self.lookup_kwarg]),
+                &#x27;type&#x27;: &#x27;link&#x27;,
+                &#x27;display&#x27;: EMPTY_CHANGELIST_VALUE
+            }
+from django.contrib.auth.models import User
+FilterSpec.filter_specs.insert(0, (lambda f: isinstance(f, models.ForeignKey) and f.rel.to == User, UserFieldFilterSpec))
+</pre>

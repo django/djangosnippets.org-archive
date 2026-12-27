@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1264</title>
+<pre>from copy import copy, deepcopy
+from django import forms
+from django.core.serializers.json import DjangoJSONEncoder
+from django.forms import fields
+from django.forms.forms import BoundField
+from django.forms.models import  ModelChoiceField, ModelMultipleChoiceField
+
+class ExtJSONEncoder(DjangoJSONEncoder):
+    &quot;&quot;&quot;
+    JSONEncoder subclass that knows how to encode django forms into ExtJS config objects.
+    &quot;&quot;&quot;
+
+    CHECKBOX_EDITOR = {
+        &#x27;xtype&#x27;: &#x27;checkbox&#x27;
+    }
+    COMBO_EDITOR = {
+            #&#x27;listWidth&#x27;: &#x27;auto&#x27;,
+            &#x27;width&#x27;: 150,
+            &#x27;xtype&#x27;: &#x27;combo&#x27;,
+            #&#x27;xtype&#x27;: &#x27;jsoncombo&#x27;,
+        }
+    DATE_EDITOR = {
+            &#x27;xtype&#x27;: &#x27;datefield&#x27;
+        }
+    EMAIL_EDITOR = {
+        &#x27;vtype&#x27;:&#x27;email&#x27;,
+        &#x27;xtype&#x27;: &#x27;textfield&#x27;
+    }
+    NUMBER_EDITOR = {
+        &#x27;xtype&#x27;: &#x27;numberfield&#x27;
+    }
+    NULL_EDITOR = {
+        &#x27;fieldHidden&#x27;: True,
+        &#x27;xtype&#x27;: &#x27;textfield&#x27;
+    }
+    TEXT_EDITOR = {
+        &#x27;xtype&#x27;: &#x27;textfield&#x27;
+    }
+    TIME_EDITOR = {
+        &#x27;xtype&#x27;: &#x27;timefield&#x27;
+    }
+    URL_EDITOR = {
+        &#x27;vtype&#x27;:&#x27;url&#x27;,
+        &#x27;xtype&#x27;: &#x27;textfield&#x27;
+    }
+
+    CHAR_PIXEL_WIDTH = 8
+
+    EXT_DEFAULT_CONFIG = {
+        &#x27;editor&#x27;: TEXT_EDITOR
+        #&#x27;labelWidth&#x27;: 300,
+        #&#x27;autoWidth&#x27;: True,
+    }
+
+    DJANGO_EXT_FIELD_TYPES = {
+        fields.BooleanField: [&quot;Ext.form.Checkbox&quot;, CHECKBOX_EDITOR],
+        fields.CharField: [&quot;Ext.form.TextField&quot;, TEXT_EDITOR],
+        fields.ChoiceField: [&quot;Ext.form.ComboBox&quot;, COMBO_EDITOR],
+        fields.DateField: [&quot;Ext.form.DateField&quot;, DATE_EDITOR],
+        fields.DateTimeField: [&quot;Ext.form.DateField&quot;, DATE_EDITOR],
+        fields.DecimalField: [&quot;Ext.form.NumberField&quot;, NUMBER_EDITOR],
+        fields.EmailField: [&quot;Ext.form.TextField&quot;, EMAIL_EDITOR],
+        fields.IntegerField: [&quot;Ext.form.NumberField&quot;, NUMBER_EDITOR],
+        ModelChoiceField: [&quot;Ext.form.ComboBox&quot;, COMBO_EDITOR],
+        ModelMultipleChoiceField: [&quot;Ext.form.ComboBox&quot;, COMBO_EDITOR],
+        fields.MultipleChoiceField: [&quot;Ext.form.ComboBox&quot;,COMBO_EDITOR],
+        #NullField: [&quot;Ext.form.TextField&quot;, NULL_EDITOR],
+        fields.NullBooleanField: [&quot;Ext.form.Checkbox&quot;, CHECKBOX_EDITOR],
+        #BooleanField: [&quot;Ext.form.Checkbox&quot;, CHECKBOX_EDITOR],
+        fields.SplitDateTimeField: [&quot;Ext.form.DateField&quot;, DATE_EDITOR],
+        fields.TimeField: [&quot;Ext.form.DateField&quot;, TIME_EDITOR],
+        fields.URLField: [&quot;Ext.form.TextField&quot;, URL_EDITOR],
+    }
+
+    EXT_DATE_ALT_FORMATS = &#x27;m/d/Y|n/j/Y|n/j/y|m/j/y|n/d/y|m/j/Y|n/d/Y|m-d-y|m-d-Y|m/d|m-d|md|mdy|mdY|d|Y-m-d&#x27;
+
+    EXT_TIME_ALT_FORMATS = &#x27;m/d/Y|m-d-y|m-d-Y|m/d|m-d|d&#x27;
+
+    DJANGO_EXT_FIELD_ATTRS = {
+        #Key: django field attribute name
+        #Value: tuple[0] = ext field attribute name,
+        #       tuple[1] = default value
+        &#x27;choices&#x27;: [&#x27;store&#x27;, None],
+        #&#x27;default&#x27;: [&#x27;value&#x27;, None],
+        &#x27;fieldset&#x27;: [&#x27;fieldSet&#x27;, None],
+        &#x27;help_text&#x27;: [&#x27;helpText&#x27;, None],
+        &#x27;initial&#x27;: [&#x27;value&#x27;, None],
+        #&#x27;input_formats&#x27;: [&#x27;altFormats&#x27;, None],
+        &#x27;label&#x27;: [&#x27;fieldLabel&#x27;, None],
+        &#x27;max_length&#x27;: [&#x27;maxLength&#x27;, None],
+        &#x27;max_value&#x27;: [&#x27;maxValue&#x27;, None],
+        &#x27;min_value&#x27;: [&#x27;minValue&#x27;, None],
+        &#x27;name&#x27;: [&#x27;name&#x27;, None],
+        &#x27;required&#x27;: [&#x27;allowBlank&#x27;, False],
+        &#x27;size&#x27;: [&#x27;width&#x27;, None],
+        &#x27;hidden&#x27;: [&#x27;fieldHidden&#x27;, False],
+    }
+
+    def default(self, o, form=None, field_name=None):
+        if issubclass(o.__class__, (forms.Form,forms.BaseForm)):
+            flds = []
+
+            for name, field in o.fields.items():
+                if isinstance(field, dict):
+                    field[&#x27;title&#x27;] = name
+                else:
+                    field.name = name
+                cfg = self.default(field, o, name)
+                flds.append(cfg)
+
+            return flds
+        elif isinstance(o, dict):
+            #Fieldset
+            default_config = {
+                &#x27;autoHeight&#x27;: True,
+                &#x27;collapsible&#x27;: True,
+                &#x27;items&#x27;: [],
+                &#x27;labelWidth&#x27;: 200,
+                &#x27;title&#x27;: o[&#x27;title&#x27;],
+                &#x27;xtype&#x27;:&#x27;fieldset&#x27;,
+            }
+            del o[&#x27;title&#x27;]
+
+            #Ensure fields are added sorted by position
+            for name, field in sorted(o.items()):
+                field.name = name
+                default_config[&#x27;items&#x27;].append(self.default(field))
+            return default_config
+        elif issubclass(o.__class__, fields.Field):
+            #bf = form and form.is_bound and BoundField(form, o, field_name) or None
+            bf = BoundField(form, o, field_name)
+            print field_name , o.__class__
+
+            default_config = {}
+            if o.__class__ in self.DJANGO_EXT_FIELD_TYPES:
+                default_config.update(self.DJANGO_EXT_FIELD_TYPES[o.__class__][1])
+            else:
+                default_config.update(self.EXT_DEFAULT_CONFIG[&#x27;editor&#x27;])
+            config = deepcopy(default_config)
+            if bf:
+                config[&#x27;invalidText&#x27;]=&quot;&quot;.join(form[field_name].errors)
+
+            if form and form.is_bound:
+                data = bf.data
+            else:
+                if field_name:
+                    data = form.initial.get(field_name, o.initial)
+                    if callable(data):
+                        data = data()
+                else:
+                    data = None
+            config[&#x27;value&#x27;] = data
+            for dj, ext in self.DJANGO_EXT_FIELD_ATTRS.items():
+                v = None
+                if dj == &#x27;size&#x27;:
+                    v = o.widget.attrs.get(dj, None)
+                    if v is not None:
+                        if o.__class__ in (fields.DateField, fields.DateTimeField,
+                           fields.SplitDateTimeField, fields.TimeField):
+                            v += 8
+                        #Django&#x27;s size attribute is the number of characters,
+                        #so multiply by the pixel width of a character
+                        v = v * self.CHAR_PIXEL_WIDTH
+                elif dj == &#x27;hidden&#x27;:
+                    v = o.widget.attrs.get(dj, default_config.get(&#x27;fieldHidden&#x27;, ext[1]))
+                elif dj == &#x27;name&#x27;:
+                    v = bf and bf.html_name or field_name
+                elif dj == &#x27;label&#x27;:
+                    v = bf and bf.label or getattr(o, dj, ext[1])
+                elif getattr(o, dj, ext[1]) is None:
+                    #print &quot;dj:%s field name:%s&quot;%(dj,field_name)
+                    pass
+                #elif dj == &#x27;input_formats&#x27;:
+                    #alt_fmts = []
+                    ##Strip out the &#x27;%&#x27;  placeholders
+                    #for fmt in getattr(field, dj, ext[1]):
+                        #alt_fmts.append(fmt.replace(&#x27;%&#x27;, &#x27;&#x27;))
+                    #v = u&#x27;|&#x27;.join(alt_fmts)
+                elif isinstance(ext[1], basestring):
+                    v = getattr(o, dj, getattr(field, ext[1]))
+                elif ext[0] == &#x27;store&#x27;:
+                    v = {
+                        &#x27;autoLoad&#x27;: True,
+                        &#x27;storeId&#x27;: o.name,
+                        &#x27;url&#x27;: &#x27;/csds/ext/rdo/queryset/%s/&#x27; % (o.name.lower(),),
+                        #&#x27;xtype&#x27;: &#x27;jsonstore&#x27;,
+                    }
+                elif dj == &#x27;required&#x27;:
+                    try:
+                        v = not getattr(o, dj)
+                    except AttributeError :
+                        v = ext[1]
+                else:
+                    v = getattr(o, dj, ext[1])
+                if v is not None:
+                    if ext[0] == &#x27;name&#x27;:
+                        config[ext[0]] = v
+                        config[&#x27;header&#x27;] = v
+                    elif ext[0] not in (&#x27;name&#x27;, &#x27;dataIndex&#x27;, &#x27;fieldLabel&#x27;, &#x27;header&#x27;, &#x27;defaultValue&#x27;):
+                    #elif ext[0] in (&#x27;allowBlank&#x27;, &#x27;listWidth&#x27;, &#x27;store&#x27;, &#x27;width&#x27;):
+                            #if isinstance(v, QuerySetIterator):
+                            #    config[&#x27;editor&#x27;][ext[0]] = list(v)
+                        config[ext[0]] = v
+                        if ext[0] == &#x27;store&#x27;:
+                            #config[&#x27;url&#x27;] = v[&#x27;url&#x27;]
+                            choices = [(c[0],c[1]) for c in o.choices]
+                            config[&#x27;store&#x27;] = choices
+                            config[&#x27;displayField&#x27;] = &#x27;display&#x27;
+                            config[&#x27;editable&#x27;] = False
+                            #config[&#x27;editor&#x27;][&#x27;forceSelection&#x27;] = True
+                            config[&#x27;hiddenName&#x27;] = o.name
+                            #config[&#x27;lastQuery&#x27;] = &#x27;&#x27;
+                            config[&#x27;mode&#x27;] = &#x27;local&#x27;
+                            config[&#x27;triggerAction&#x27;] = &#x27;all&#x27;
+                            #config[&#x27;valueField&#x27;] = &#x27;id&#x27;
+
+                    elif isinstance(v, unicode):
+                        config[ext[0]] = v.encode(&#x27;utf8&#x27;)
+                    else:
+                        config[ext[0]] = v
+            return config
+        else:
+            return super(ExtJSONEncoder, self).default(o)</pre>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2847</title>
+<pre># by Michal migajek Gajek
+
+class NBResource(ModelResource):
+    class Meta:        
+        abstract = True
+        
+        # there are three options for specifying filters.
+        # it&#x27;s either a dictionary of &#x27;filter_name&#x27;: queryset
+        # or a tuple of filter names
+        # in the second case, if the default_manager attribute is provided
+        # the filter name is assumed to be Manager method, 
+        # otherwise it&#x27;s assumed to be QuerySet method
+        default_manager = None 
+        manager_filters = ()
+        
+    def prepend_urls(self):
+        &quot;&quot;&quot; if there are allowed custom Manager methods, add special url for that&quot;&quot;&quot;
+        return [
+                 url(r&quot;^(?P&lt;resource_name&gt;%s)/filtered_list/(?P&lt;filter&gt;\w+)%s$&quot; % (self._meta.resource_name, trailing_slash()), self.wrap_view(&#x27;dispatch_list_filtered&#x27;), name=&quot;api_dispatch_list_filtered&quot;),
+        ] if self._meta.manager_filters else []
+        
+    def dispatch_list_filtered(self, request, **kwargs):
+        &quot;&quot;&quot; check if the provided filter name is valid, and - if so - proceed to the get_object_list &quot;&quot;&quot; 
+        mfilter = kwargs.pop(&#x27;filter&#x27;)
+        filters = self._meta.manager_filters        
+        if (isinstance(filters, dict) and not mfilter in filters.keys()) or \
+            not mfilter in filters:
+                raise Exception(&#x27;Invalid filter (%s) name provided&#x27; % filter)
+                
+        request.custom_filter = mfilter
+        return self.dispatch_list(request)
+        
+    def get_object_list(self, request):        
+        &quot;&quot;&quot; applies custom filtering if the filter name was provided &quot;&quot;&quot;
+        if hasattr(request, &#x27;custom_filter&#x27;):
+            filters = self._meta.manager_filters
+            if isinstance(filters, dict):
+                # filter to apply is in fact a name of queryset specified in Resource 
+                queryset = filters[request.custom_filter]._clone()
+            else:
+                # if there&#x27;s a default_manager, filter is it&#x27;s method
+                # otherwise we assume filter is a method of default QuerySet
+                manager_or_queryset = self._meta.default_manager or super(NBResource, self).get_object_list(request)
+                method = getattr(manager_or_queryset, request.custom_filter)
+                if not method:
+                    raise Exception(&#x27;Manager or QuerySet does not have method named %s&#x27; % request.custom_filter)
+                
+                #FIXME: very, very ugly trick...                
+                kwargs = request.GET.dict()
+                if &#x27;format&#x27; in kwargs.keys():
+                    kwargs = deepcopy(kwargs)
+                    kwargs.pop(&#x27;format&#x27;)
+                queryset = method(**kwargs) 
+        else:
+            queryset = super(NBResource, self).get_object_list(request)
+        return queryset
+
+
+
+
+
+
+
+
+#### example usage
+
+# scenario one - simple - define filters as querysets directly in the ModelResource
+class FooResource(NBResource)
+    class Meta:
+        queryset = Foo.objects.all() #standard definition for TastyPie
+        manager_filters = {&#x27;active&#x27;: Foo.objects.filter(active = True) }
+# calling /api/foo/filtered_list/active 
+# will return only items with active = True attribute
+        
+
+
+
+# scenario two - complex filtering based on custom Manager&#x27;s method
+class FooManager(models.Manager)
+    def recent_active_items(some_parameter)
+        return filteredQuerySet
+
+class Foo(models.Model)
+   ...
+   objects = FooManager()
+
+
+class FooResource(NBResource)
+    class Meta:
+        queryset = Foo.objects.all() #standard definition for TastyPie
+        manager_filters = (&#x27;recent_active_items&#x27;,)
+        default_manager = Foo.objects 
+# calling /api/foo/filtered_list/recent_active_items?some_parameter=value
+# will call FooManager&#x27;s method with some_parameter as keyword argument</pre>

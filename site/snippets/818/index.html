@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Command to dump data as a python script</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Command to dump data as a python script</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Command to dump data as a python script</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/willhardy/">willhardy</a></dd>
+    <dt>Posted:</dt>
+    <dd>June 20, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/dump/">dump</a> <a href="/tags/managepy/">manage.py</a> <a href="/tags/serialization/">serialization</a> <a href="/tags/fixtures/">fixtures</a> <a href="/tags/migration/">migration</a> <a href="/tags/data/">data</a> <a href="/tags/schema-evolution/">schema-evolution</a> <a href="/tags/management/">management</a> <a href="/tags/commands/">commands</a> <a href="/tags/command/">command</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>9 (after 9 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/818/download.txt" download="818.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/818/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This creates a fixture in the form of a python script.</p>
+<p>Handles:</p>
+<ol>
+<li><code>ForeignKey</code> and <code>ManyToManyField</code>s (using python variables, not IDs)</li>
+<li>Self-referencing <code>ForeignKey</code> (and M2M) fields</li>
+<li>Sub-classed models</li>
+<li><code>ContentType</code> fields</li>
+<li>Recursive references</li>
+<li><code>AutoField</code>s are excluded</li>
+<li>Parent models are only included when no other child model links to it</li>
+</ol>
+<p>There are a few benefits to this:</p>
+<ol>
+<li>edit script to create 1,000s of generated entries using <code>for</code> loops, python modules etc.</li>
+<li>little drama with model evolution: foreign keys handled naturally without IDs, new and removed columns are ignored</li>
+</ol>
+<p>The <a href="http://code.djangoproject.com/ticket/6243">runscript command by poelzi</a>, complements this command very nicely! e.g.</p>
+<pre><code>$ ./manage.py dumpscript appname &gt; scripts/testdata.py
+$ ./manage.py reset appname
+$ ./manage.py runscript testdata
+</code></pre></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128
+129
+130
+131
+132
+133
+134
+135
+136
+137
+138
+139
+140
+141
+142
+143
+144
+145
+146
+147
+148
+149
+150
+151
+152
+153
+154
+155
+156
+157
+158
+159
+160
+161
+162
+163
+164
+165
+166
+167
+168
+169
+170
+171
+172
+173
+174
+175
+176
+177
+178
+179
+180
+181
+182
+183
+184
+185
+186
+187
+188
+189
+190
+191
+192
+193
+194
+195
+196
+197
+198
+199
+200
+201
+202
+203
+204
+205
+206
+207
+208
+209
+210
+211
+212
+213
+214
+215
+216
+217
+218
+219
+220
+221
+222
+223
+224
+225
+226
+227
+228
+229
+230
+231
+232
+233
+234
+235
+236
+237
+238
+239
+240
+241
+242
+243
+244
+245
+246
+247
+248
+249
+250
+251
+252
+253
+254
+255
+256
+257
+258
+259
+260
+261
+262
+263
+264
+265
+266
+267
+268
+269
+270
+271
+272
+273
+274
+275
+276
+277
+278
+279
+280
+281
+282
+283
+284
+285
+286
+287
+288
+289
+290
+291
+292
+293
+294
+295
+296
+297
+298
+299
+300
+301
+302
+303
+304
+305
+306
+307
+308
+309
+310
+311
+312
+313
+314
+315
+316
+317
+318
+319
+320
+321
+322
+323
+324
+325
+326
+327
+328
+329
+330
+331
+332
+333
+334
+335
+336
+337
+338
+339
+340
+341
+342
+343
+344
+345
+346
+347
+348
+349
+350
+351
+352
+353
+354
+355
+356
+357
+358
+359
+360
+361
+362
+363
+364
+365
+366
+367
+368
+369
+370
+371
+372
+373
+374
+375
+376
+377
+378
+379
+380
+381
+382
+383
+384
+385
+386
+387
+388
+389
+390
+391
+392
+393
+394
+395
+396
+397
+398
+399
+400
+401
+402
+403
+404
+405
+406
+407
+408
+409
+410
+411
+412
+413
+414
+415
+416
+417
+418
+419
+420
+421
+422
+423
+424
+425
+426
+427
+428
+429
+430
+431
+432
+433
+434
+435
+436
+437
+438
+439
+440
+441
+442
+443
+444
+445
+446
+447
+448
+449
+450
+451
+452
+453
+454
+455
+456
+457
+458
+459
+460
+461
+462
+463
+464
+465
+466
+467
+468
+469
+470
+471
+472
+473
+474
+475
+476
+477
+478
+479
+480
+481
+482
+483
+484
+485
+486</pre></div></td><td class="code"><div class="highlight"><pre><span class="c">#!/usr/bin/env python</span>
+<span class="c"># -*- coding: UTF-8 -*-</span>
+<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">      Title: Dumpscript management command</span>
+<span class="sd">    Project: Hardytools (queryset-refactor version)</span>
+<span class="sd">     Author: Will Hardy (http://willhardy.com.au)</span>
+<span class="sd">       Date: June 2008</span>
+<span class="sd">      Usage: python manage.py dumpscript appname &gt; scripts/scriptname.py</span>
+<span class="sd">  $Revision: 217 $</span>
+
+<span class="sd">Description: </span>
+<span class="sd">    Generates a Python script that will repopulate the database using objects.</span>
+<span class="sd">    The advantage of this approach is that it is easy to understand, and more</span>
+<span class="sd">    flexible than directly populating the database, or using XML.</span>
+
+<span class="sd">    * It also allows for new defaults to take effect and only transfers what is</span>
+<span class="sd">      needed.</span>
+<span class="sd">    * If a new database schema has a NEW ATTRIBUTE, it is simply not</span>
+<span class="sd">      populated (using a default value will make the transition smooth :)</span>
+<span class="sd">    * If a new database schema REMOVES AN ATTRIBUTE, it is simply ignored</span>
+<span class="sd">      and the data moves across safely (I&#39;m assuming we don&#39;t want this</span>
+<span class="sd">      attribute anymore.</span>
+<span class="sd">    * Problems may only occur if there is a new model and is now a required</span>
+<span class="sd">      ForeignKey for an existing model. But this is easy to fix by editing the</span>
+<span class="sd">      populate script :)</span>
+
+<span class="sd">Improvements:</span>
+<span class="sd">    See TODOs and FIXMEs scattered throughout :-)</span>
+
+<span class="sd">&quot;&quot;&quot;</span>
+
+<span class="kn">import</span> <span class="nn">sys</span>
+<span class="kn">from</span> <span class="nn">django.db</span> <span class="kn">import</span> <span class="n">models</span>
+<span class="kn">from</span> <span class="nn">django.core.exceptions</span> <span class="kn">import</span> <span class="n">ObjectDoesNotExist</span>
+<span class="kn">from</span> <span class="nn">django.core.management.base</span> <span class="kn">import</span> <span class="n">BaseCommand</span>
+<span class="kn">from</span> <span class="nn">django.utils.encoding</span> <span class="kn">import</span> <span class="n">smart_unicode</span>
+<span class="kn">from</span> <span class="nn">django.contrib.contenttypes.models</span> <span class="kn">import</span> <span class="n">ContentType</span>
+
+<span class="k">class</span> <span class="nc">Command</span><span class="p">(</span><span class="n">BaseCommand</span><span class="p">):</span>
+    <span class="n">help</span> <span class="o">=</span> <span class="s">&#39;Dumps the data as a customised python script.&#39;</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="s">&#39;[appname ...]&#39;</span>
+
+    <span class="k">def</span> <span class="nf">handle</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">app_labels</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">):</span>
+
+        <span class="c"># Get the models we want to export</span>
+        <span class="n">models</span> <span class="o">=</span> <span class="n">get_models</span><span class="p">(</span><span class="n">app_labels</span><span class="p">)</span>
+
+        <span class="c"># A dictionary is created to keep track of all the processed objects,</span>
+        <span class="c"># so that foreign key references can be made using python variable names.</span>
+        <span class="c"># This variable &quot;context&quot; will be passed around like the town bicycle.</span>
+        <span class="n">context</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="c"># Create a dumpscript object and let it format itself as a string</span>
+        <span class="k">print</span> <span class="n">Script</span><span class="p">(</span><span class="n">models</span><span class="o">=</span><span class="n">models</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">get_models</span><span class="p">(</span><span class="n">app_labels</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Gets a list of models for the given app labels, with some exceptions. </span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="kn">from</span> <span class="nn">django.db.models</span> <span class="kn">import</span> <span class="n">get_app</span><span class="p">,</span> <span class="n">get_apps</span>
+    <span class="kn">from</span> <span class="nn">django.db.models</span> <span class="kn">import</span> <span class="n">get_models</span> <span class="k">as</span> <span class="n">get_all_models</span>
+
+    <span class="c"># These models are not to be output, e.g. because they can be generated automatically</span>
+    <span class="c"># TODO: This should also specify the app, in case model</span>
+    <span class="n">EXCLUDED_MODELS</span> <span class="o">=</span> <span class="p">(</span><span class="s">&#39;ContentType&#39;</span><span class="p">,</span> <span class="p">)</span>
+
+    <span class="c"># Get all relevant apps</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">app_labels</span><span class="p">:</span>
+        <span class="n">app_list</span> <span class="o">=</span> <span class="n">get_apps</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">app_list</span> <span class="o">=</span> <span class="p">[</span> <span class="n">get_app</span><span class="p">(</span><span class="n">app_label</span><span class="p">)</span> <span class="k">for</span> <span class="n">app_label</span> <span class="ow">in</span> <span class="n">app_labels</span> <span class="p">]</span>
+
+    <span class="c"># Get a list of all the relevant models</span>
+    <span class="n">models</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="n">app_list</span><span class="p">:</span>
+        <span class="c"># Get all models for each app, except any excluded ones</span>
+        <span class="n">models</span> <span class="o">+=</span> <span class="p">[</span> <span class="n">m</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">get_all_models</span><span class="p">(</span><span class="n">app</span><span class="p">)</span> <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">__name__</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">EXCLUDED_MODELS</span> <span class="p">]</span>
+
+    <span class="k">return</span> <span class="n">models</span>
+
+
+
+
+<span class="k">class</span> <span class="nc">Code</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; A snippet of python script. </span>
+<span class="sd">        This keeps track of import statements and can be output to a string.</span>
+<span class="sd">        In the future, other features such as custom indentation might be included</span>
+<span class="sd">        in this class.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">imports</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">indent</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span> 
+
+    <span class="k">def</span> <span class="nf">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Returns a string representation of this script. </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">imports</span><span class="p">:</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">import_lines</span><span class="p">))</span>
+            <span class="k">return</span> <span class="n">flatten_blocks</span><span class="p">([</span><span class="s">&quot;&quot;</span><span class="p">]</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">import_lines</span> <span class="o">+</span> <span class="p">[</span><span class="s">&quot;&quot;</span><span class="p">]</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">lines</span><span class="p">,</span> <span class="n">num_indents</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">indent</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">flatten_blocks</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">lines</span><span class="p">,</span> <span class="n">num_indents</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">indent</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">get_import_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Takes the stored imports and converts them to lines</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">imports</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[</span> <span class="s">&quot;from </span><span class="si">%s</span><span class="s"> import </span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">imports</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="p">]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">import_lines</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span><span class="n">get_import_lines</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">ModelCode</span><span class="p">(</span><span class="n">Code</span><span class="p">):</span>
+    <span class="s">&quot; Produces a python script that can recreate data for a given model class. &quot;</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="p">{}):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="o">=</span> <span class="n">model</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">context</span> <span class="o">=</span> <span class="n">context</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">instances</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">indent</span> <span class="o">=</span> <span class="mi">0</span>
+
+    <span class="k">def</span> <span class="nf">get_imports</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Returns a dictionary of import statements, with the variable being</span>
+<span class="sd">            defined as the key. </span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="k">return</span> <span class="p">{</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">:</span> <span class="n">smart_unicode</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__module__</span><span class="p">)</span> <span class="p">}</span>
+    <span class="n">imports</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span><span class="n">get_imports</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">get_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Returns a list of lists or strings, representing the code body. </span>
+<span class="sd">            Each list is a block, each string is a statement.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">code</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="k">for</span> <span class="n">counter</span><span class="p">,</span> <span class="n">item</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">all</span><span class="p">()):</span>
+            <span class="n">instance</span> <span class="o">=</span> <span class="n">InstanceCode</span><span class="p">(</span><span class="n">instance</span><span class="o">=</span><span class="n">item</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="n">counter</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">context</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">instances</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">instance</span><span class="o">.</span><span class="n">waiting_list</span><span class="p">:</span>
+                <span class="n">code</span> <span class="o">+=</span> <span class="n">instance</span><span class="o">.</span><span class="n">lines</span>
+ 
+        <span class="c"># After each instance has been processed, try again.</span>
+        <span class="c"># This allows self referencing fields to work.</span>
+        <span class="k">for</span> <span class="n">instance</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">instances</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">instance</span><span class="o">.</span><span class="n">waiting_list</span><span class="p">:</span>
+                <span class="n">code</span> <span class="o">+=</span> <span class="n">instance</span><span class="o">.</span><span class="n">lines</span>
+
+        <span class="k">return</span> <span class="n">code</span>
+
+    <span class="n">lines</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span><span class="n">get_lines</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">InstanceCode</span><span class="p">(</span><span class="n">Code</span><span class="p">):</span>
+    <span class="s">&quot; Produces a python script that can recreate data for a given model instance. &quot;</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="nb">id</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="p">{}):</span>
+        <span class="sd">&quot;&quot;&quot; We need the instance in question and an id &quot;&quot;&quot;</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">instance</span> <span class="o">=</span> <span class="n">instance</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="o">.</span><span class="n">__class__</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">context</span> <span class="o">=</span> <span class="n">context</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">variable_name</span> <span class="o">=</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s">_</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">db_table</span><span class="p">,</span> <span class="nb">id</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">skip_me</span> <span class="o">=</span> <span class="bp">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">instantiated</span> <span class="o">=</span> <span class="bp">False</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">indent</span>  <span class="o">=</span> <span class="mi">0</span> 
+        <span class="bp">self</span><span class="o">.</span><span class="n">imports</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">waiting_list</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span><span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">many_to_many_waiting_list</span> <span class="o">=</span> <span class="p">{}</span> 
+        <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">many_to_many</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">many_to_many_waiting_list</span><span class="p">[</span><span class="n">field</span><span class="p">]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">())</span>
+
+    <span class="k">def</span> <span class="nf">get_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Returns a list of lists or strings, representing the code body. </span>
+<span class="sd">            Each list is a block, each string is a statement.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">code_lines</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="c"># Don&#39;t return anything if this is an instance that should be skipped</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip</span><span class="p">():</span>
+            <span class="k">return</span> <span class="p">[]</span>
+
+        <span class="c"># Initialise our new object</span>
+        <span class="c"># e.g. model_name_35 = Model()</span>
+        <span class="n">code_lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">instantiate</span><span class="p">()</span>
+
+        <span class="c"># Add each field</span>
+        <span class="c"># e.g. model_name_35.field_one = 1034.91</span>
+        <span class="c">#      model_name_35.field_two = &quot;text&quot;</span>
+        <span class="n">code_lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_waiting_list</span><span class="p">()</span>
+
+        <span class="c"># Print the save command for our new object</span>
+        <span class="c"># e.g. model_name_35.save()</span>
+        <span class="k">if</span> <span class="n">code_lines</span><span class="p">:</span>
+            <span class="n">code_lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&quot;</span><span class="si">%s</span><span class="s">.save()</span><span class="se">\n</span><span class="s">&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">variable_name</span><span class="p">))</span>
+
+        <span class="n">code_lines</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_many_to_many_lines</span><span class="p">()</span>
+
+        <span class="k">return</span> <span class="n">code_lines</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span><span class="n">get_lines</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">skip</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Determine whether or not this object should be skipped.</span>
+<span class="sd">            If this model is a parent of a single subclassed instance, skip it.</span>
+<span class="sd">            The subclassed instance will create this parent instance for us.</span>
+
+<span class="sd">            TODO: Allow the user to force its creation?</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip_me</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip_me</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="c"># Django trunk since r7722 uses CollectedObjects instead of dict</span>
+            <span class="kn">from</span> <span class="nn">django.db.models.query</span> <span class="kn">import</span> <span class="n">CollectedObjects</span>
+            <span class="n">sub_objects</span> <span class="o">=</span> <span class="n">CollectedObjects</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+            <span class="c"># previous versions don&#39;t have CollectedObjects</span>
+            <span class="n">sub_objects</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="o">.</span><span class="n">_collect_sub_objects</span><span class="p">(</span><span class="n">sub_objects</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">reduce</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">:</span> <span class="n">x</span><span class="o">+</span><span class="n">y</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span> <span class="ow">in</span> <span class="n">so</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">parents</span> <span class="k">for</span> <span class="n">so</span> <span class="ow">in</span> <span class="n">sub_objects</span><span class="o">.</span><span class="n">keys</span><span class="p">()])</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">pk_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">_</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="p">,</span> <span class="n">pk_name</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">context</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="bp">None</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">skip_me</span> <span class="o">=</span> <span class="bp">True</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">skip_me</span> <span class="o">=</span> <span class="bp">False</span>
+
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">skip_me</span>
+
+    <span class="k">def</span> <span class="nf">instantiate</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="s">&quot; Write lines for instantiation &quot;</span>
+        <span class="c"># e.g. model_name_35 = Model()</span>
+        <span class="n">code_lines</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">instantiated</span><span class="p">:</span>
+            <span class="n">code_lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&quot;</span><span class="si">%s</span><span class="s"> = </span><span class="si">%s</span><span class="s">()&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">variable_name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">instantiated</span> <span class="o">=</span> <span class="bp">True</span>
+
+            <span class="c"># Store our variable name for future foreign key references</span>
+            <span class="n">pk_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">_</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="p">,</span> <span class="n">pk_name</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">context</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">variable_name</span>
+
+        <span class="k">return</span> <span class="n">code_lines</span>
+
+
+    <span class="k">def</span> <span class="nf">get_waiting_list</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="s">&quot; Add lines for any waiting fields that can be completed now. &quot;</span>
+
+        <span class="n">code_lines</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="c"># Process normal fields</span>
+        <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">waiting_list</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="c"># Find the value, add the line, remove from waiting list and move on</span>
+                <span class="n">value</span> <span class="o">=</span> <span class="n">get_attribute_value</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">instance</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">context</span><span class="p">)</span>
+                <span class="n">code_lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s"> = </span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">waiting_list</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
+            <span class="k">except</span> <span class="n">SkipValue</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+                <span class="c"># Remove from the waiting list and move on</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">waiting_list</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">except</span> <span class="n">DoLater</span><span class="p">,</span> <span class="n">e</span><span class="p">:</span>
+                <span class="c"># Move on, maybe next time</span>
+                <span class="k">continue</span>
+
+
+        <span class="k">return</span> <span class="n">code_lines</span>
+
+    <span class="k">def</span> <span class="nf">get_many_to_many_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Generates lines that define many to many relations for this instance. &quot;&quot;&quot;</span>
+
+        <span class="n">lines</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="k">for</span> <span class="n">field</span><span class="p">,</span> <span class="n">rel_items</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">many_to_many_waiting_list</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">for</span> <span class="n">rel_item</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">rel_items</span><span class="p">):</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">pk_name</span> <span class="o">=</span> <span class="n">rel_item</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span>
+                    <span class="n">key</span> <span class="o">=</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">_</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">rel_item</span><span class="o">.</span><span class="n">__class__</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">rel_item</span><span class="p">,</span> <span class="n">pk_name</span><span class="p">))</span>
+                    <span class="n">value</span> <span class="o">=</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">context</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+                    <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&#39;</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">.add(</span><span class="si">%s</span><span class="s">)&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">many_to_many_waiting_list</span><span class="p">[</span><span class="n">field</span><span class="p">]</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">rel_item</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+                    <span class="k">pass</span>
+
+        <span class="k">if</span> <span class="n">lines</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&quot;&quot;</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">lines</span>
+
+
+<span class="k">class</span> <span class="nc">Script</span><span class="p">(</span><span class="n">Code</span><span class="p">):</span>
+    <span class="s">&quot; Produces a complete python script that can recreate data for the given apps. &quot;</span>
+
+    <span class="k">def</span> <span class="nf">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">models</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="p">{}):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">models</span> <span class="o">=</span> <span class="n">models</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">context</span> <span class="o">=</span> <span class="n">context</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">indent</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span> 
+        <span class="bp">self</span><span class="o">.</span><span class="n">imports</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="k">def</span> <span class="nf">get_lines</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="sd">&quot;&quot;&quot; Returns a list of lists or strings, representing the code body. </span>
+<span class="sd">            Each list is a block, each string is a statement.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
+        <span class="n">code</span> <span class="o">=</span> <span class="p">[</span> <span class="bp">self</span><span class="o">.</span><span class="n">FILE_HEADER</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="p">]</span>
+
+        <span class="c"># Queue and process the required models</span>
+        <span class="k">for</span> <span class="n">model_class</span> <span class="ow">in</span> <span class="n">queue_models</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">models</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">context</span><span class="p">):</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s">&#39;Processing model: </span><span class="si">%s</span><span class="se">\n</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">model_class</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">)</span>
+            <span class="n">code</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">model_class</span><span class="o">.</span><span class="n">import_lines</span><span class="p">)</span>
+            <span class="n">code</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s">&quot;&quot;</span><span class="p">)</span>
+            <span class="n">code</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">model_class</span><span class="o">.</span><span class="n">lines</span><span class="p">)</span>
+
+        <span class="c"># Process left over foreign keys from cyclic models</span>
+        <span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">models</span><span class="p">:</span>
+            <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s">&#39;Re-processing model: </span><span class="si">%s</span><span class="se">\n</span><span class="s">&#39;</span> <span class="o">%</span> <span class="n">model</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">instance</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">instances</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">instance</span><span class="o">.</span><span class="n">waiting_list</span><span class="p">:</span>
+                    <span class="n">code</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">instance</span><span class="o">.</span><span class="n">lines</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">code</span>
+
+    <span class="n">lines</span> <span class="o">=</span> <span class="nb">property</span><span class="p">(</span><span class="n">get_lines</span><span class="p">)</span>
+
+    <span class="c"># A user-friendly file header</span>
+    <span class="n">FILE_HEADER</span> <span class="o">=</span> <span class="s">&quot;&quot;&quot;</span>
+
+<span class="s">#!/usr/bin/env python</span>
+<span class="s"># -*- coding: utf-8 -*-</span>
+
+<span class="s"># This file has been automatically generated, changes may be lost if you</span>
+<span class="s"># go and generate it again. It was generated with the following command:</span>
+<span class="s"># </span><span class="si">%s</span><span class="s"></span>
+
+<span class="s">import datetime</span>
+<span class="s">from decimal import Decimal</span>
+<span class="s">from django.contrib.contenttypes.models import ContentType</span>
+
+<span class="s">def run():</span>
+
+<span class="s">&quot;&quot;&quot;</span> <span class="o">%</span> <span class="s">&quot; &quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span>
+
+
+
+<span class="c"># HELPER FUNCTIONS</span>
+<span class="c">#-------------------------------------------------------------------------------</span>
+
+<span class="k">def</span> <span class="nf">flatten_blocks</span><span class="p">(</span><span class="n">lines</span><span class="p">,</span> <span class="n">num_indents</span><span class="o">=-</span><span class="mi">1</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Takes a list (block) or string (statement) and flattens it into a string</span>
+<span class="sd">        with indentation. </span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="c"># The standard indent is four spaces</span>
+    <span class="n">INDENTATION</span> <span class="o">=</span> <span class="s">&quot; &quot;</span> <span class="o">*</span> <span class="mi">4</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">lines</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s">&quot;&quot;</span>
+
+    <span class="c"># If this is a string, add the indentation and finish here</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">lines</span><span class="p">,</span> <span class="nb">basestring</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">INDENTATION</span> <span class="o">*</span> <span class="n">num_indents</span> <span class="o">+</span> <span class="n">lines</span>
+
+    <span class="c"># If this is not a string, join the lines and recurse</span>
+    <span class="k">return</span> <span class="s">&quot;</span><span class="se">\n</span><span class="s">&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">([</span> <span class="n">flatten_blocks</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">num_indents</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">lines</span> <span class="p">])</span>
+
+
+
+
+<span class="k">def</span> <span class="nf">get_attribute_value</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Gets a string version of the given attribute&#39;s value, like repr() might. &quot;&quot;&quot;</span>
+
+    <span class="c"># Find the value of the field, catching any database issues</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ObjectDoesNotExist</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">SkipValue</span><span class="p">(</span><span class="s">&#39;Could not find object for </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">, ignoring.</span><span class="se">\n</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">__class__</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
+
+    <span class="c"># AutoField: We don&#39;t include the auto fields, they&#39;ll be automatically recreated</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">models</span><span class="o">.</span><span class="n">AutoField</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">SkipValue</span><span class="p">()</span><span class="c">#&quot;AutoField %s.%s&quot; % (item.__class__, field.name))</span>
+
+    <span class="c"># ForeignKey fields, link directly using our stored python variable name</span>
+    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="n">models</span><span class="o">.</span><span class="n">ForeignKey</span><span class="p">)</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="bp">None</span><span class="p">:</span>
+
+        <span class="c"># Special case for contenttype foreign keys: no need to output any</span>
+        <span class="c"># content types in this script, as they can be generated again </span>
+        <span class="c"># automatically.</span>
+        <span class="c"># NB: Not sure if &quot;is&quot; will always work</span>
+        <span class="k">if</span> <span class="n">field</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span> <span class="ow">is</span> <span class="n">ContentType</span><span class="p">:</span>
+            <span class="k">return</span> <span class="s">&#39;ContentType.objects.get(app_label=&quot;</span><span class="si">%s</span><span class="s">&quot;, model=&quot;</span><span class="si">%s</span><span class="s">&quot;)&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">app_label</span><span class="p">,</span> <span class="n">value</span><span class="o">.</span><span class="n">model</span><span class="p">)</span>
+
+        <span class="c"># Generate an identifier (key) for this foreign object</span>
+        <span class="n">pk_name</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">pk</span><span class="o">.</span><span class="n">name</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">_</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">__class__</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">pk_name</span><span class="p">))</span>
+
+        <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">context</span><span class="p">:</span>
+            <span class="n">variable_name</span> <span class="o">=</span> <span class="n">context</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+            <span class="c"># If the context value is set to None, this should be skipped.</span>
+            <span class="c"># This identifies models that have been skipped (inheritance)</span>
+            <span class="k">if</span> <span class="n">variable_name</span> <span class="ow">is</span> <span class="bp">None</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">SkipValue</span><span class="p">()</span>
+            <span class="c"># Return the variable name listed in the context </span>
+            <span class="k">return</span> <span class="s">&quot;</span><span class="si">%s</span><span class="s">&quot;</span> <span class="o">%</span> <span class="n">variable_name</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">DoLater</span><span class="p">(</span><span class="s">&#39;(FK) </span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="se">\n</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">__class__</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="n">field</span><span class="o">.</span><span class="n">name</span><span class="p">))</span>
+
+
+    <span class="c"># A normal field (e.g. a python built-in)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">repr</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">queue_models</span><span class="p">(</span><span class="n">models</span><span class="p">,</span> <span class="n">context</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Works an an appropriate ordering for the models.</span>
+<span class="sd">        This isn&#39;t essential, but makes the script look nicer because </span>
+<span class="sd">        more instances can be defined on their first try.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="c"># Max number of cycles allowed before we call it an infinite loop.</span>
+    <span class="n">MAX_CYCLES</span> <span class="o">=</span> <span class="mi">5</span>
+
+    <span class="n">model_queue</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">number_remaining_models</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">models</span><span class="p">)</span>
+    <span class="n">allowed_cycles</span> <span class="o">=</span> <span class="n">MAX_CYCLES</span>
+
+    <span class="k">while</span> <span class="n">number_remaining_models</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">previous_number_remaining_models</span> <span class="o">=</span> <span class="n">number_remaining_models</span>
+
+        <span class="n">model</span> <span class="o">=</span> <span class="n">models</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        
+        <span class="c"># If the model is ready to be processed, add it to the list</span>
+        <span class="k">if</span> <span class="n">check_dependencies</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">model_queue</span><span class="p">):</span>
+            <span class="n">model_class</span> <span class="o">=</span> <span class="n">ModelCode</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">model</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
+            <span class="n">model_queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">model_class</span><span class="p">)</span>
+
+        <span class="c"># Otherwise put the model back at the end of the list</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">models</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+
+        <span class="c"># Check for infinite loops. </span>
+        <span class="c"># This means there is a cyclic foreign key structure</span>
+        <span class="c"># That cannot be resolved by re-ordering</span>
+        <span class="n">number_remaining_models</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">models</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">number_remaining_models</span> <span class="o">==</span> <span class="n">previous_number_remaining_models</span><span class="p">:</span>
+            <span class="n">allowed_cycles</span> <span class="o">-=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">allowed_cycles</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="c"># Add the remaining models, but do not remove them from the model list</span>
+                <span class="n">missing_models</span> <span class="o">=</span> <span class="p">[</span> <span class="n">ModelCode</span><span class="p">(</span><span class="n">model</span><span class="o">=</span><span class="n">m</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">models</span> <span class="p">]</span>
+                <span class="n">model_queue</span> <span class="o">+=</span> <span class="n">missing_models</span>
+                <span class="c"># Replace the models with the model class objects </span>
+                <span class="c"># (sure, this is a little bit of hackery)</span>
+                <span class="n">models</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">missing_models</span>
+                <span class="k">break</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">allowed_cycles</span> <span class="o">=</span> <span class="n">MAX_CYCLES</span>
+
+    <span class="k">return</span> <span class="n">model_queue</span>
+
+
+<span class="k">def</span> <span class="nf">check_dependencies</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">model_queue</span><span class="p">):</span>
+    <span class="s">&quot; Check that all the depenedencies for this model are already in the queue. &quot;</span>
+
+    <span class="c"># A list of allowed links: existing fields, itself and the special case ContentType</span>
+    <span class="n">allowed_links</span> <span class="o">=</span> <span class="p">[</span> <span class="n">m</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">model_queue</span> <span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">model</span><span class="o">.</span><span class="n">__name__</span><span class="p">,</span> <span class="s">&#39;ContentType&#39;</span><span class="p">]</span>
+
+    <span class="c"># For each ForeignKey or ManyToMany field, check that a link is possible</span>
+    <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">fields</span> <span class="o">+</span> <span class="n">model</span><span class="o">.</span><span class="n">_meta</span><span class="o">.</span><span class="n">many_to_many</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">field</span><span class="o">.</span><span class="n">rel</span> <span class="ow">and</span> <span class="n">field</span><span class="o">.</span><span class="n">rel</span><span class="o">.</span><span class="n">to</span><span class="o">.</span><span class="n">__name__</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">allowed_links</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">False</span>
+
+    <span class="k">return</span> <span class="bp">True</span>
+
+
+
+<span class="c"># EXCEPTIONS</span>
+<span class="c">#-------------------------------------------------------------------------------</span>
+
+<span class="k">class</span> <span class="nc">SkipValue</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Value could not be parsed or should simply be skipped. &quot;&quot;&quot;</span>
+
+<span class="k">class</span> <span class="nc">DoLater</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot; Value could not be parsed or should simply be skipped. &quot;&quot;&quot;</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1001" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/jokull/">jokull</a> (on June 24, 2008):</dt>
+          <dd class="px-2 pt-2"><p>+1 for ./manage.py dumpdata --format python</p>
+          <p class="px-2"><a href="#c1001">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1002" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/trbs/">trbs</a> (on June 24, 2008):</dt>
+          <dd class="px-2 pt-2"><p>dumpscript is now part of django-command-extensions :)</p>
+          <p class="px-2"><a href="#c1002">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1004" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/gorans/">gorans</a> (on June 25, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Nice one Will!</p>
+          <p class="px-2"><a href="#c1004">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1005" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/buriy/">buriy</a> (on June 26, 2008):</dt>
+          <dd class="px-2 pt-2"><p>nice one.
+how about object and model cherry-picking? ;)</p>
+          <p class="px-2"><a href="#c1005">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1014" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/willhardy/">willhardy</a> (on July 1, 2008):</dt>
+          <dd class="px-2 pt-2"><p>object and model cherry-picking?</p>
+<pre><code>./manage.py dumpscript | grep "appname_modelname_"
+</code></pre>
+<p>But please no bug reports on this one :-P</p>
+          <p class="px-2"><a href="#c1014">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1068" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/aj/">aj</a> (on July 17, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Great script Will - thanks.</p>
+<p>I found (and fixed) a bug against the latest trunk and have added model include and exclude options on the command line. Would you like a copy so you can choose whether to update your snippet and perhaps point out where what I've done screws everything up? ;) If so I'm on aj 'at' cubbyhole 'dot' net.</p>
+<p>AJ</p>
+          <p class="px-2"><a href="#c1068">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1123" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/tjurewicz/">tjurewicz</a> (on July 30, 2008):</dt>
+          <dd class="px-2 pt-2"><p>I'm relatively new to Django and am trying to get this script to work.  Can somebody point me in a direction to running these types of scripts?</p>
+<p>Thanks,
+Trent</p>
+          <p class="px-2"><a href="#c1123">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1681" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/johnboxall/">johnboxall</a> (on February 27, 2009):</dt>
+          <dd class="px-2 pt-2"><p>Awesome but don't try this one with more than a handful of records unless you've got something beefy!</p>
+          <p class="px-2"><a href="#c1681">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

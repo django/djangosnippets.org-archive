@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: geodjango Metric Buffer</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>geodjango Metric Buffer</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">geodjango Metric Buffer</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/dhke/">dhke</a></dd>
+    <dt>Posted:</dt>
+    <dd>December 1, 2014</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>1.7</dd>
+    
+    <dt>Score:</dt>
+    <dd>0 (after 0 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/10428/download.txt" download="10428.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/10428/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>GEOSGeometry.buffer() accepts a distance argument which is in the unit of the coordinate reference system of the geometry.</p>
+<p>It is often necessary, however, to specify the buffer size in a more down-to-earth coordinate system, for example meters.</p>
+<p>with_metric_buffer(geom, buf_size) implements this functionality.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre>  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10
+ 11
+ 12
+ 13
+ 14
+ 15
+ 16
+ 17
+ 18
+ 19
+ 20
+ 21
+ 22
+ 23
+ 24
+ 25
+ 26
+ 27
+ 28
+ 29
+ 30
+ 31
+ 32
+ 33
+ 34
+ 35
+ 36
+ 37
+ 38
+ 39
+ 40
+ 41
+ 42
+ 43
+ 44
+ 45
+ 46
+ 47
+ 48
+ 49
+ 50
+ 51
+ 52
+ 53
+ 54
+ 55
+ 56
+ 57
+ 58
+ 59
+ 60
+ 61
+ 62
+ 63
+ 64
+ 65
+ 66
+ 67
+ 68
+ 69
+ 70
+ 71
+ 72
+ 73
+ 74
+ 75
+ 76
+ 77
+ 78
+ 79
+ 80
+ 81
+ 82
+ 83
+ 84
+ 85
+ 86
+ 87
+ 88
+ 89
+ 90
+ 91
+ 92
+ 93
+ 94
+ 95
+ 96
+ 97
+ 98
+ 99
+100
+101
+102
+103
+104
+105
+106
+107
+108
+109
+110
+111
+112
+113
+114
+115
+116
+117
+118
+119
+120
+121
+122
+123
+124
+125
+126
+127
+128</pre></div></td><td class="code"><div class="highlight"><pre><span class="c"># -*- encoding=utf-8 -*-</span>
+
+<span class="kn">import</span> <span class="nn">math</span>
+
+<span class="n">UTM_NORTHERN_BASE</span> <span class="o">=</span> <span class="mi">32600</span>
+<span class="n">UTM_SOUTHERN_BASE</span> <span class="o">=</span> <span class="mi">32700</span>
+
+<span class="n">DEFAULT_MAP_SRID</span> <span class="o">=</span> <span class="mi">3857</span>
+
+
+<span class="k">def</span> <span class="nf">get_utm_zone</span><span class="p">(</span><span class="n">point</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Guess the UTM zone ID for the supplied point</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="c"># hardcode the target reference system:</span>
+	<span class="c"># this is WGS84 by spec</span>
+	<span class="n">wgspoint</span> <span class="o">=</span> <span class="n">point</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="s">&#39;WGS84&#39;</span><span class="p">,</span> <span class="n">clone</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+	<span class="c"># remember, geographers are sideways</span>
+	<span class="n">lon</span> <span class="o">=</span> <span class="n">wgspoint</span><span class="o">.</span><span class="n">x</span>
+	<span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="p">(</span><span class="n">lon</span> <span class="o">+</span> <span class="mf">180.0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">6.0</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">is_utm_northern</span><span class="p">(</span><span class="n">point</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Determine if the supplied point is in the northern or southern part</span>
+<span class="sd">		for the UTM coordinate system.</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="n">wgspoint</span> <span class="o">=</span> <span class="n">point</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="s">&#39;WGS84&#39;</span><span class="p">,</span> <span class="n">clone</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+	<span class="n">lat</span> <span class="o">=</span> <span class="n">wgspoint</span><span class="o">.</span><span class="n">y</span>
+	<span class="k">return</span> <span class="n">lat</span> <span class="o">&gt;=</span> <span class="mf">0.0</span>
+
+
+<span class="k">def</span> <span class="nf">get_utm_srid</span><span class="p">(</span><span class="n">point</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Given the input point, guess the UTM zone and hemissphere and</span>
+<span class="sd">		return the SRID for the UTM appropriate UTM zone.</span>
+
+<span class="sd">		Note that this does not do any range checking, so supplying bogus</span>
+<span class="sd">		points yields undefined results.</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="n">utm_zone</span> <span class="o">=</span> <span class="n">get_utm_zone</span><span class="p">(</span><span class="n">point</span><span class="p">)</span>
+	<span class="n">is_northern</span> <span class="o">=</span> <span class="n">is_utm_northern</span><span class="p">(</span><span class="n">point</span><span class="p">)</span>
+	<span class="k">if</span> <span class="n">is_northern</span><span class="p">:</span>
+		<span class="k">return</span> <span class="n">UTM_NORTHERN_BASE</span> <span class="o">+</span> <span class="n">utm_zone</span>
+	<span class="k">else</span><span class="p">:</span>
+		<span class="k">return</span> <span class="n">UTM_SOUTHERN_BASE</span> <span class="o">+</span> <span class="n">utm_zone</span>
+
+
+<span class="k">def</span> <span class="nf">buffer_from_meters</span><span class="p">(</span><span class="n">geom</span><span class="p">,</span> <span class="n">buffer_meters</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Create a buffer around the supplied geometry</span>
+<span class="sd">		with the specified distance.</span>
+
+<span class="sd">		This is a wrapper around GEOMSGeometry.buffer()</span>
+<span class="sd">		but with the buffer distance specified in meters.</span>
+
+<span class="sd">		GEOM should be in the coordinate system the map will be drawn in,</span>
+<span class="sd">		this is usually &quot;web mercator&quot;, i.e. EPSG:3857</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="c"># The buffer calculation needs to happen in the source</span>
+	<span class="c"># coordinate system, otherwise stretching occurs</span>
+	<span class="c"># (e.g. circles become more and more egg-like further away from the equator)</span>
+	<span class="c">#</span>
+	<span class="c"># At the same time we want distances in meters to be</span>
+	<span class="c"># as close to correct as possible given the local environment.</span>
+	<span class="c">#</span>
+	<span class="c"># The approach taken here is</span>
+	<span class="c"># (1) use the centroid of the input geometry to determine a single reference</span>
+	<span class="c">#     point</span>
+	<span class="c"># (2) transform this reference point into the appropriate UTM coordinate system</span>
+	<span class="c">#     This is done using the correct UTM zone for the reference put.</span>
+	<span class="c">#     to keep differences to a minimum.</span>
+	<span class="c"># (3) shift the UTM version of the reference point to the north and east</span>
+	<span class="c">#     by buffer_meters / sqrt(2).</span>
+	<span class="c"># (4) transform the shifted point back from UTM to the input coordinate system</span>
+	<span class="c">#     and calculate the distance between the shifted point and the original point</span>
+	<span class="c">#     in the input coordinate system.</span>
+	<span class="c"># (5) Use this newly obtain distance value to create</span>
+	<span class="c">#     a buffered geometry from the original.</span>
+	<span class="n">ref_point</span> <span class="o">=</span> <span class="n">geom</span><span class="o">.</span><span class="n">centroid</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
+	<span class="k">if</span> <span class="ow">not</span> <span class="n">ref_point</span><span class="o">.</span><span class="n">srid</span><span class="p">:</span>
+		<span class="c"># default to WGS84</span>
+		<span class="n">ref_point</span><span class="o">.</span><span class="n">srid</span> <span class="o">=</span> <span class="mi">4326</span>
+
+	<span class="n">utm_srid</span> <span class="o">=</span> <span class="n">get_utm_srid</span><span class="p">(</span><span class="n">ref_point</span><span class="p">)</span>
+	<span class="n">utm_point</span> <span class="o">=</span> <span class="n">ref_point</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">utm_srid</span><span class="p">,</span> <span class="n">clone</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+
+	<span class="n">shift_distance</span> <span class="o">=</span> <span class="n">buffer_meters</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)</span>
+	<span class="n">shifted_point</span> <span class="o">=</span> <span class="n">utm_point</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
+	<span class="n">shifted_point</span><span class="o">.</span><span class="n">set_x</span><span class="p">(</span><span class="n">shifted_point</span><span class="o">.</span><span class="n">get_x</span><span class="p">()</span> <span class="o">+</span> <span class="n">shift_distance</span><span class="p">)</span>
+	<span class="n">shifted_point</span><span class="o">.</span><span class="n">set_y</span><span class="p">(</span><span class="n">shifted_point</span><span class="o">.</span><span class="n">get_y</span><span class="p">()</span> <span class="o">+</span> <span class="n">shift_distance</span><span class="p">)</span>
+
+	<span class="n">shifted_ref</span> <span class="o">=</span> <span class="n">shifted_point</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">ref_point</span><span class="o">.</span><span class="n">srid</span><span class="p">,</span> <span class="n">clone</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+
+	<span class="n">distance</span> <span class="o">=</span> <span class="n">shifted_ref</span><span class="o">.</span><span class="n">distance</span><span class="p">(</span><span class="n">ref_point</span><span class="p">)</span>
+	<span class="k">return</span> <span class="n">distance</span>
+
+
+<span class="k">def</span> <span class="nf">with_metric_buffer</span><span class="p">(</span><span class="n">geom</span><span class="p">,</span> <span class="n">buffer_meters</span><span class="p">,</span> <span class="n">map_srid</span><span class="o">=</span><span class="n">DEFAULT_MAP_SRID</span><span class="p">):</span>
+	<span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">		Create a buffer around geom of the specified</span>
+<span class="sd">		size.</span>
+
+<span class="sd">		BUFFER_METERS is the size of the geometry buffer in meters.</span>
+<span class="sd">		This is calculated regardless of the input coordinate system.</span>
+
+<span class="sd">		MAP_SRID is the coordinate system for the map display.</span>
+<span class="sd">		This defaults to DEFAULT_MAP_SRID, i.e. web mercator, EPSG:3857.</span>
+<span class="sd">		The buffer is actually created in this coordinate system</span>
+<span class="sd">		so that geometric figures (circles) are preserved as</span>
+<span class="sd">		much as possible in the display.</span>
+
+<span class="sd">		For example, creating a buffer around a point object</span>
+<span class="sd">		results in a polygon that will largely resemble a circle</span>
+<span class="sd">		on the map even if it is clearly elliptical in real coordinates.</span>
+<span class="sd">	&quot;&quot;&quot;</span>
+	<span class="k">if</span> <span class="ow">not</span> <span class="n">geom</span><span class="o">.</span><span class="n">srid</span><span class="p">:</span>
+		<span class="n">geom</span> <span class="o">=</span> <span class="n">geom</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
+		<span class="n">geom</span><span class="o">.</span><span class="n">srid</span> <span class="o">=</span> <span class="mi">4326</span>
+
+	<span class="k">if</span> <span class="n">map_srid</span><span class="p">:</span>
+		<span class="n">map_geom</span> <span class="o">=</span> <span class="n">geom</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">map_srid</span><span class="p">,</span> <span class="n">clone</span><span class="o">=</span><span class="bp">True</span><span class="p">)</span>
+	<span class="k">else</span><span class="p">:</span>
+		<span class="n">map_geom</span> <span class="o">=</span> <span class="n">geom</span>
+	<span class="n">buf_size</span> <span class="o">=</span> <span class="n">buffer_from_meters</span><span class="p">(</span><span class="n">map_geom</span><span class="p">,</span> <span class="n">buffer_meters</span><span class="p">)</span>
+	<span class="n">buffered_geom</span> <span class="o">=</span> <span class="n">map_geom</span><span class="o">.</span><span class="n">buffer</span><span class="p">(</span><span class="n">buf_size</span><span class="p">)</span>
+	<span class="n">buffered_geom</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">geom</span><span class="o">.</span><span class="n">srid</span><span class="p">)</span>
+	<span class="k">return</span> <span class="n">buffered_geom</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: User/IP Banning Middleware</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>User/IP Banning Middleware</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">User/IP Banning Middleware</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/justquick/">justquick</a></dd>
+    <dt>Posted:</dt>
+    <dd>April 26, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/middleware/">middleware</a> <a href="/tags/python/">python</a> <a href="/tags/ban/">ban</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/725/download.txt" download="725.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/725/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Banning middleware with allow,deny functionality. Can select by User id/username and IP addresses. Returns a HttpResponseForbidden when banning requests. Banning by users is real nice because no matter which IP a pest comes from, they can never retrieve anything that they log into. Very handy for keeping out those unwanted pests! I personally developed this further to use a Ban model to keep track of different bans on different sites. Maybe ill post that eventually, but this runs as is with static vars. Implementation from <a href="http://www.hvzsource.com">HvZ Source</a>
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+72
+73
+74
+75
+76
+77
+78
+79
+80
+81
+82
+83
+84
+85
+86
+87
+88
+89
+90
+91
+92
+93
+94
+95
+96
+97
+98</pre></td><td class="code"><div class="highlight"><pre><span class="k">from</span> <span class="nn">django.http</span> <span class="k">import</span> <span class="n">HttpResponseForbidden</span>
+<span class="k">from</span> <span class="nn">django.contrib.auth.models</span> <span class="k">import</span> <span class="n">User</span>
+
+<span class="c"># SETUP THE VARS! all comma sep lists</span>
+<span class="c"># some vars you should override</span>
+<span class="n">allow_ips</span> <span class="o">=</span> <span class="s">&#39;192.168.1.%&#39;</span> <span class="c"># ipaddr list, % is wildcard</span>
+<span class="n">allow_users</span> <span class="o">=</span> <span class="s">&#39;admin&#39;</span> <span class="c"># by username or id num</span>
+<span class="n">deny_ips</span> <span class="o">=</span> <span class="s">&#39;%.%.%.%&#39;</span>
+<span class="n">deny_users</span> <span class="o">=</span> <span class="s">&#39;AnonymousUser&#39;</span>
+<span class="n">order</span> <span class="o">=</span> <span class="s">&#39;allow,deny&#39;</span> <span class="c"># either &#39;allow,deny&#39; &#39;deny,allow&#39; or any ONE of the choices</span>
+<span class="c"># a var you could override</span>
+<span class="n">forbid</span> <span class="o">=</span> <span class="n">HttpResponseForbidden</span><span class="p">(</span><span class="s">&quot;&quot;&quot;</span>
+<span class="s">    &lt;html&gt;</span>
+<span class="s">    &lt;head&gt;</span>
+<span class="s">        &lt;title&gt;403 Forbidden&lt;/title&gt;</span>
+<span class="s">    &lt;/head&gt;</span>
+<span class="s">    &lt;body&gt;</span>
+<span class="s">        &lt;h1&gt;403 Forbidden&lt;/h1&gt;</span>
+<span class="s">        &lt;p&gt;This resource is unavailable at this time from this computer.&lt;/p&gt;</span>
+<span class="s">    &lt;/body&gt;</span>
+<span class="s">    &lt;/html&gt;&quot;&quot;&quot;</span><span class="p">)</span>
+    
+<span class="n">splits</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">&#39; &#39;</span><span class="p">,</span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&#39;,&#39;</span><span class="p">)</span>
+<span class="n">vsplits</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="n">x</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s">&#39;%&#39;</span><span class="p">,</span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s">&#39;.&#39;</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">getIP</span><span class="p">(</span><span class="n">req</span><span class="p">):</span>
+    <span class="n">ip</span> <span class="o">=</span> <span class="n">req</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;REMOTE_ADDR&#39;</span><span class="p">]</span>
+    <span class="c"># forwarded proxy fix for webfaction</span>
+    <span class="k">if</span> <span class="p">(</span><span class="ow">not</span> <span class="n">ip</span> <span class="ow">or</span> <span class="n">ip</span> <span class="o">==</span> <span class="s">&#39;127.0.0.1&#39;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">req</span><span class="o">.</span><span class="n">META</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;HTTP_X_FORWARDED_FOR&#39;</span><span class="p">):</span>
+        <span class="n">ip</span> <span class="o">=</span> <span class="n">req</span><span class="o">.</span><span class="n">META</span><span class="p">[</span><span class="s">&#39;HTTP_X_FORWARDED_FOR&#39;</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">ip</span> 
+
+<span class="k">def</span> <span class="nf">cmpIP</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">):</span> 
+    <span class="c"># Returns boolean whether or not the ip matterns match, % is a wildcard  </span>
+    <span class="k">print</span> <span class="n">x</span><span class="p">,</span><span class="n">y</span> 
+    <span class="n">x</span> <span class="o">=</span> <span class="n">vsplits</span><span class="p">(</span><span class="n">x</span><span class="p">);</span> <span class="n">y</span> <span class="o">=</span> <span class="n">vsplits</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mf">4</span><span class="p">):</span> 
+        <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">and</span> <span class="n">y</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">and</span> <span class="n">x</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">!=</span> <span class="n">y</span><span class="p">[</span><span class="n">i</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="bp">False</span>
+    <span class="k">return</span> <span class="bp">True</span>
+    
+<span class="k">def</span> <span class="nf">cmpU</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="n">y</span><span class="p">):</span>
+    <span class="c"># Do a similar cmp on users</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="o">==</span> <span class="s">&#39;%&#39;</span><span class="p">:</span> <span class="k">return</span> <span class="bp">True</span>
+    <span class="n">u</span> <span class="o">=</span> <span class="s">&#39;AnonymousUser&#39;</span>
+    <span class="k">try</span><span class="p">:</span> <span class="n">u</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pk</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">x</span><span class="p">))</span>
+    <span class="k">except</span><span class="p">:</span> 
+        <span class="k">try</span><span class="p">:</span> <span class="n">u</span> <span class="o">=</span> <span class="n">User</span><span class="o">.</span><span class="n">objects</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="n">x</span><span class="p">)</span>
+        <span class="k">except</span><span class="p">:</span> <span class="k">pass</span>
+    <span class="k">return</span> <span class="n">u</span> <span class="o">==</span> <span class="nb">str</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>
+    
+<span class="k">def</span> <span class="nf">action</span><span class="p">(</span><span class="n">xset</span><span class="p">,</span><span class="n">yval</span><span class="p">,</span><span class="n">mode</span><span class="o">=</span><span class="s">&#39;ip&#39;</span><span class="p">):</span>
+    <span class="c"># Determine action on a user set and ip set</span>
+    <span class="k">print</span> <span class="n">xset</span><span class="p">,</span><span class="n">yval</span><span class="p">,</span><span class="n">mode</span>
+    <span class="k">if</span> <span class="n">mode</span> <span class="o">==</span> <span class="s">&#39;user&#39;</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">xset</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">x</span> <span class="ow">and</span> <span class="n">cmpU</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="n">yval</span><span class="p">):</span>
+                <span class="k">return</span> <span class="bp">True</span>
+    <span class="k">elif</span> <span class="n">mode</span> <span class="o">==</span> <span class="s">&#39;ip&#39;</span><span class="p">:</span>                
+        <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">xset</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">x</span> <span class="ow">and</span> <span class="n">cmpIP</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="n">yval</span><span class="p">):</span>
+                <span class="k">return</span> <span class="bp">True</span>
+    <span class="k">return</span> <span class="bp">False</span>
+    
+<span class="k">class</span> <span class="nc">BanWare</span><span class="p">(</span><span class="nb">object</span><span class="p">):</span>
+    <span class="k">def</span> <span class="nf">process_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">):</span>    
+        <span class="c"># gather some info</span>
+        <span class="n">user</span> <span class="o">=</span> <span class="bp">None</span>
+        <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="s">&#39;user&#39;</span><span class="p">):</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">user</span>
+        <span class="k">elif</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">has_key</span><span class="p">(</span><span class="s">&#39;_auth_user_id&#39;</span><span class="p">):</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="s">&#39;_auth_user_id&#39;</span><span class="p">]</span>                 
+        <span class="n">ip</span> <span class="o">=</span> <span class="n">getIP</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+        <span class="n">allow</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span>  <span class="n">action</span><span class="p">(</span><span class="n">splits</span><span class="p">(</span><span class="n">allow_users</span><span class="p">),</span> <span class="n">user</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s">&#39;user&#39;</span><span class="p">)</span> <span class="ow">or</span> \
+             <span class="n">action</span><span class="p">(</span><span class="n">splits</span><span class="p">(</span><span class="n">allow_ips</span><span class="p">),</span> <span class="n">ip</span><span class="p">)</span>
+        <span class="n">deny</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">action</span><span class="p">(</span><span class="n">splits</span><span class="p">(</span><span class="n">deny_users</span><span class="p">),</span> <span class="n">user</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s">&#39;user&#39;</span><span class="p">)</span> <span class="ow">or</span> \
+            <span class="n">action</span><span class="p">(</span><span class="n">splits</span><span class="p">(</span><span class="n">deny_ips</span><span class="p">),</span> <span class="n">ip</span><span class="p">)</span>
+
+        <span class="c"># depending on order, 1 if request is allowed, 0 if its denied</span>
+        <span class="n">ra</span> <span class="o">=</span> <span class="bp">None</span>
+        <span class="n">opts</span> <span class="o">=</span> <span class="nb">filter</span><span class="p">(</span><span class="bp">None</span><span class="p">,</span><span class="n">splits</span><span class="p">(</span><span class="n">order</span><span class="p">)[:</span><span class="mf">2</span><span class="p">])</span>
+        <span class="k">print</span> <span class="n">opts</span>
+        <span class="k">print</span> <span class="n">allow</span><span class="p">(),</span><span class="n">deny</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">opts</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="n">opts</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">opt</span><span class="o">==</span><span class="s">&#39;allow&#39;</span> <span class="ow">and</span> <span class="n">allow</span><span class="p">():</span>
+                    <span class="n">ra</span> <span class="o">=</span> <span class="mf">1</span>
+                <span class="k">elif</span> <span class="n">opt</span><span class="o">==</span><span class="s">&#39;deny&#39;</span> <span class="ow">and</span> <span class="n">deny</span><span class="p">():</span>
+                    <span class="n">ra</span> <span class="o">=</span> <span class="mf">0</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">allow</span><span class="p">():</span> <span class="n">ra</span> <span class="o">=</span> <span class="mf">1</span>
+            <span class="k">elif</span> <span class="n">deny</span><span class="p">():</span> <span class="n">ra</span> <span class="o">=</span> <span class="mf">0</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ra</span><span class="p">:</span>
+            <span class="c"># delete sessions when denied</span>
+            <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+                <span class="k">del</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">forbid</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

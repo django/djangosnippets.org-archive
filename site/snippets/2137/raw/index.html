@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2137</title>
+<pre>import urlparse
+
+from django.contrib import admin
+from django.core.urlresolvers import reverse
+from django.http import HttpResponseRedirect
+from django.utils.translation import ugettext_lazy, ugettext as _
+from django.utils.encoding import force_unicode
+
+class MyModelAdmin(admin.ModelAdmin):
+    
+    def response_change(self, request, obj):
+        &quot;&quot;&quot;
+        Determines the HttpResponse for the change_view stage.
+        
+        We are returning the user to a filtered changelist page
+        from the change screen when the user presses save.
+        This makes for more intutive editing of filtered objects
+        since upon saving you will be redirected back to the filtered
+        changelist page.
+        
+        Requires that in your admin/change_form.html you add a hidden
+        form input named &quot;_go_to_on_save&quot; that you can populate with
+        the value from request.META.HTTP_REFERER as below:
+        {% block after_related_objects %}{% if request.META.HTTP_REFERER %}&lt;input type=&quot;hidden&quot; name=&quot;_go_to_on_save&quot; value=&quot;{{ request.META.HTTP_REFERER }}&quot; /&gt;{% endif %}{% endblock %}
+        &quot;&quot;&quot;
+        opts = obj._meta
+
+        msg = _(&#x27;The %(name)s &quot;%(obj)s&quot; was changed successfully.&#x27;) % {&#x27;name&#x27;: force_unicode(opts.verbose_name), &#x27;obj&#x27;: force_unicode(obj)}
+        
+        if request.POST.has_key(&quot;_go_to_on_save&quot;) and urlparse.urlparse(request.POST[&#x27;_go_to_on_save&#x27;]).query\
+                and request.get_host() in request.POST[&#x27;_go_to_on_save&#x27;]\
+                and not (request.POST.has_key(&quot;_continue&quot;) or request.POST.has_key(&quot;_saveasnew&quot;) or\
+                request.POST.has_key(&quot;_addanother&quot;)):
+            self.message_user(request, msg)
+            change_url = reverse(&#x27;admin:%s_%s_changelist&#x27; % (self.model._meta.app_label, self.model._meta.module_name))
+            potential_go_to_url = urlparse.urlparse(request.POST[&#x27;_go_to_on_save&#x27;])
+            if change_url == potential_go_to_url.path:
+                query = urlparse.urlparse(request.POST[&#x27;_go_to_on_save&#x27;]).query
+                return HttpResponseRedirect(change_url+&#x27;?&#x27;+query)
+        
+        return super(MyModelAdmin, self).response_change(request, obj)</pre>

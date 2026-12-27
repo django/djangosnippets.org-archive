@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2883</title>
+<pre>########################
+###   myapp.finders.py
+########################
+
+from django.contrib.staticfiles.finders import BaseStorageFinder
+from django.contrib.staticfiles.finders import get_finders
+from django.core.files.storage import FileSystemStorage
+from contextlib import contextmanager
+from django.core.files import File
+from django.conf import settings
+from itertools import takewhile
+import subprocess
+import tempfile
+import operator
+import shlex
+import os
+
+class CoffeeStorage(FileSystemStorage):
+    def path(self, path):
+        &quot;&quot;&quot;Get path to the actual coffeescript file&quot;&quot;&quot;
+        coffee_path = &quot;{}.coffee&quot;.format(path[:-3])
+        return os.path.join(self.location, coffee_path)
+
+    def compile(self, src):
+        &quot;&quot;&quot;Let&#x27;s compile some coffeescript!&quot;&quot;&quot;
+        cmd = &#x27;coffee -c -p {}&#x27;.format(src)
+
+        proc = subprocess.Popen(shlex.split(cmd)
+            , stdout=subprocess.PIPE, stdin=subprocess.PIPE, stderr=subprocess.PIPE
+            )
+        out, err = proc.communicate()
+
+        if proc.returncode != 0 or err:
+            raise Exception(&#x27;%s\n\n%s&#x27; % (err, out))
+        else:
+            return out
+
+    @contextmanager
+    def open(self, path):
+        &quot;&quot;&quot;Open the coffeescript file as a javascript file&quot;&quot;&quot;
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(self.compile(self.path(path)))
+            yield File(f)
+
+class CoffeescriptFinder(BaseStorageFinder):
+    storage = CoffeeStorage
+
+    def other_finders(self):
+        &quot;&quot;&quot;Get all the finders that come before this one&quot;&quot;&quot;
+        not_self = lambda finder : operator.is_not(self, finder)
+        return takewhile(not_self, get_finders())
+
+    def list(self, ignore_patterns):
+        &quot;&quot;&quot;Find all the coffeescript files and say they have js equivalents&quot;&quot;&quot;
+        for finder in self.other_finders():
+            for path, _ in finder.list(ignore_patterns):
+                if path.endswith(&quot;.coffee&quot;):
+                    js_path = &quot;{}.js&quot;.format(path[:-7])
+                    location = finder.find(path)[:-len(path)]
+                    yield js_path, CoffeeStorage(location=location)
+
+    def find(self, path, all=False):
+        &quot;&quot;&quot;Find the coffeescript file&quot;&quot;&quot;
+        if path.endswith(&quot;.js&quot;):
+            coffee_path = &quot;{}.coffee&quot;.format(path[:-3])
+            for finder in self.other_finders():
+                found = finder.find(coffee_path)
+                if found:
+                    storage = CoffeeStorage(location=found[:-len(path)])
+                    destination = os.path.join(settings.CACHE_DIR, path)
+                    if not os.path.exists(destination):
+                        os.makedirs(os.path.dirname(destination))
+
+                    with open(destination, &#x27;w&#x27;) as dest:
+                        dest.write(storage.compile(found))
+
+                    return destination
+
+        # Nothing found
+        return all and None or []
+
+########################
+###   settings.py
+########################
+
+CACHE_DIR = &quot;some/path/to/where/coffeescript/is/compiled/for/development&quot;
+
+# Make sure coffeescript finder is after other finders
+# It uses these to actually find the coffeescript files to compile
+STATICFILES_FINDERS = (
+      &#x27;django.contrib.staticfiles.finders.FileSystemFinder&#x27;
+    , &#x27;django.contrib.staticfiles.finders.AppDirectoriesFinder&#x27;
+    , &#x27;myapp.finders.CoffeescriptFinder&#x27;
+    )
+
+# And serving assets in development
+from django.contrib.staticfiles.urls import staticfiles_urlpatterns
+urlpatterns += staticfiles_urlpatterns()</pre>

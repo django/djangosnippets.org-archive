@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1920</title>
+<pre>#!/usr/bin/python
+# -*- coding: utf-8 -*-
+
+from __future__ import with_statement
+from collections import defaultdict
+import ConfigParser
+import crypt
+import random
+import os
+
+# Defaults settings
+LOAD_FILE = SAVE_FILE = DEFAULT_FILE = os.path.join(os.path.dirname(__file__), &#x27;auth.cfg&#x27;)
+
+TRACDB_PATH = &#x27;/home/tracmaster/sites/hg_trac/src/hg_trac/db/trac.db&#x27;
+
+
+class groups_set(set):
+    def __init__(self, arg):
+        &quot;&quot;&quot;
+        Converts automatically a CSV row into a set of groups.
+        &quot;&quot;&quot;
+        
+        if isinstance(arg, (str, unicode)):
+            arg = map(lambda x: x.strip(), arg.split())
+        super(groups_set, self).__init__(arg)
+    
+    def remove(self, element):
+        try:
+            super(groups_set, self).remove(element)
+        except KeyError:
+            pass
+    
+    def __str__(self):
+        return &#x27; &#x27;.join(self)
+    
+
+def crypt_password(password):
+    letters = &#x27;abcdefghijklmnopqrstuvwxyz&#x27; \
+              &#x27;ABCDEFGHIJKLMNOPQRSTUVWXYZ&#x27; \
+              &#x27;0123456789/.&#x27;
+    
+    salt = random.choice(letters) + random.choice(letters)
+    return crypt.crypt(password, salt)
+    
+
+def update_trac(users):
+    import sqlite3 as sqlite
+    
+    connector = sqlite.connect(TRACDB_PATH)
+    cursor = connector.cursor()
+    
+    for login, user in users.iteritems():
+        cursor.executemany(&quot;replace into session_attribute values (?, 1, ?, ?)&quot;, 
+            [(login, &#x27;email&#x27;, user.get(&#x27;email&#x27;, &#x27;&#x27;)), (login, &#x27;name&#x27;, user.fullname)])
+        connector.commit()
+    cursor.close()
+    
+
+class User(dict):
+    
+    def __init__(self):
+        &quot;&quot;&quot;Default attributes&quot;&quot;&quot;
+        
+        self[&#x27;groups&#x27;] = groups_set([])
+    
+    def __setitem__(self, name, value):
+        if name == &#x27;groups&#x27;:
+            # forces groups to be a groups_set
+            value = groups_set(value)
+        elif name == &#x27;password&#x27;:
+            # crypts automatically password
+            value = crypt_password(value)
+            name = &#x27;crypted_password&#x27;
+        
+        super(User, self).__setitem__(name, value)
+    
+    @property
+    def fullname(self):
+        fullname = &quot;%s %s&quot; % (self.get(&#x27;firstname&#x27;, &#x27;&#x27;), self.get(&#x27;lastname&#x27;, &#x27;&#x27;))
+        return fullname.strip()
+    
+
+class UsersDict(dict):
+    &quot;&quot;&quot;
+    Proxifies the configuration file.&quot;&quot;&quot;
+    
+    save_pipelines = [update_trac]
+    
+    def __init__(self, load_file=LOAD_FILE, save_file=SAVE_FILE):
+        self.load_file = load_file or DEFAULT_FILE
+        self.save_file = save_file or self.load_file
+    
+    @property
+    def _users(self):
+        if not getattr(self, &#x27;_loaded&#x27;, False):
+            parser = ConfigParser.ConfigParser()
+            parser.read(self.load_file)
+            
+            users = defaultdict(User)
+            
+            for name, value in parser.items(&#x27;Users&#x27;):
+                login, attr = name.rsplit(&#x27;.&#x27;, 1)
+                users[login][attr] = value
+                users[login].login = login
+            
+            self._loaded = users
+        return self._loaded
+    
+    def __iter__(self):
+        return self._users.__iter__()
+    
+    def __contains__(self, key):
+        return key in self._users
+    
+    def __getitem__(self, name):
+        return self._users[name]
+    
+    def __setitem__(self, name, value):
+        if not isinstance(value, User): raise ValueError(&#x27;Must be a User&#x27;)
+        
+        self._users[name] = value
+    
+    def __delitem__(self, name):
+        del self._users[name]
+    
+    def save(self):
+        parser = ConfigParser.RawConfigParser()
+        parser.add_section(&#x27;Users&#x27;)
+        
+        for login, infos in self._users.iteritems():
+            for attr, value in infos.iteritems():
+                if value is None: continue
+                if isinstance(value, (list, tuple, set)):
+                    v = &#x27;, &#x27;.join(value)
+                else:
+                    v = value
+                parser.set(&#x27;Users&#x27;, &#x27;%s.%s&#x27; % (login, attr), value)
+        
+        with open(self.save_file, &#x27;wb&#x27;) as configfile:
+            parser.write(configfile)
+        
+        for pipe in self.save_pipelines:
+            pipe(self._users)
+    
+
+users = UsersDict()
+
+def check_password(environ, user, password):
+    if user not in users:
+        return None
+    return True
+    
+    if &#x27;crypted_password&#x27; not in users[user]:
+        # enforce password
+        return False
+    
+    crypted_password = users[user][&#x27;crypted_password&#x27;]
+    return crypt.crypt(password, crypted_password) == crypted_password
+    
+
+def groups_for_user(environ, user):
+    if user in users and &#x27;groups&#x27; in users[user]:
+        return list(users[user][&#x27;groups&#x27;])
+    return []
+    
+
+if __name__ == &#x27;__main__&#x27;:
+    # des helpers
+    # createuser [login] [password] [email] [firstname] [lastname]
+    # set [login] [attr] [value]
+    # set [login] password [new_password]
+    # addgroup [login] [group]
+    # delgroup [login] [group]
+    
+    from optparse import OptionParser
+    parser = OptionParser(usage=&#x27;%prog options [options [...]]&#x27;,
+        description=&#x27;Allow you to manage authentification. &#x27;
+                &#x27;Main options are : createuser, set, addgroup and delgroup.&#x27;
+        )
+    parser.add_option(&quot;-l&quot;, &quot;--load-file&quot;, dest=&quot;loadfile&quot;, default=LOAD_FILE, help=&quot;set the cfg file to be read&quot;)
+    parser.add_option(&quot;-s&quot;, &quot;--save-file&quot;, dest=&quot;savefile&quot;, default=SAVE_FILE, help=&quot;set the cfg file to be written&quot;)
+    parser.add_option(&quot;-t&quot;, &quot;--tracdb-path&quot;, dest=&quot;tracdb_path&quot;, default=TRACDB_PATH, help=&quot;set the trac.db to be updated&quot;)
+    
+    (options, args) = parser.parse_args()
+    
+    LOAD_FILE = options.loadfile
+    SAVE_FILE = options.savefile
+    TRACDB_PATH = options.tracdb_path
+    
+    if not args: parser.print_help()
+    
+    if args[0] == &#x27;set&#x27;:
+        try:
+            login, attr, value = args[1], args[2], args[3:]
+            users[login][attr] = &#x27; &#x27;.join(value)
+            users.save()
+            print &#x27;%s.%s = %s&#x27; % (login, attr, &#x27; &#x27;.join(value))
+            exit(0)
+        except IndexError:
+            parser.set_usage(&#x27;%prog set [login] [attr] [value]&#x27;)
+            parser.set_description(&#x27;Exemple: set user1 password new_password&#x27;)
+            parser.print_help()
+    elif args[0] == &#x27;createuser&#x27;:
+        try:
+            _, login, password, email, firstname, lastname = args
+            users[login][&#x27;password&#x27;] = password
+            users[login][&#x27;email&#x27;] = email
+            users[login][&#x27;firstname&#x27;] = firstname
+            users[login][&#x27;lastname&#x27;] = lastname
+            users.save()
+            print &#x27;%s.password =  %s&#x27; % (login, password)
+            print &#x27;%s.email =     %s&#x27; % (login, email)
+            print &#x27;%s.firstname = %s&#x27; % (login, firstname)
+            print &#x27;%s.lastname =  %s&#x27; % (login, lastname)
+            exit(0)
+        except IndexError:
+            parser.set_usage(&#x27;%prog createuser [login] [password] [email] [firstname] [lastname]&#x27;)
+            parser.set_description(&#x27;Exemple: createuser user1 new_password email@domain FirstName LastName&#x27;)
+            parser.print_help()
+    elif args[0] == &#x27;addgroup&#x27;:
+        try:
+            login, groups = args[1], args[2:]
+            for group in groups:
+                users[login][&#x27;groups&#x27;].add(group)
+            users.save()
+            print &#x27;%s.group = %s&#x27; % (login, users[login][&#x27;groups&#x27;])
+            exit(0)
+        except IndexError:
+            parser.set_usage(&#x27;%prog addgroup [login] [group]&#x27;)
+            parser.set_description(&#x27;Exemple: addgroup xba group1 group2 group3&#x27;)
+            parser.print_help()
+    elif args[0] == &#x27;delgroup&#x27;:
+        try:
+            login, groups = args[1], args[2:]
+            for group in groups:
+                users[login][&#x27;groups&#x27;].remove(group)
+            users.save()
+            print &#x27;%s.group = %s&#x27; % (login, users[login][&#x27;groups&#x27;])
+            exit(0)
+        except IndexError:
+            parser.set_usage(&#x27;%prog delgroup [login] [group]&#x27;)
+            parser.set_description(&#x27;Exemple: delgroup xba group1 group2 group3&#x27;)
+            parser.print_help()
+    else:
+        print &#x27;Usage:   set [login] [attr] [value]&#x27;
+        print &#x27;Exemple: set user1 password new_password&#x27;
+        print &#x27;Usage:   createuser [login] [password] [email] [firstname] [lastname]&#x27;
+        print &#x27;Exemple: createuser user1 new_password email@domain FirstName LastName&#x27;
+        print &#x27;Usage:   addgroup [login] [group]&#x27;
+        print &#x27;Exemple: addgroup user1 group1 group2 group3&#x27;
+        print &#x27;Usage:   delgroup [login] [group]&#x27;
+        print &#x27;Exemple: delgroup user1 group1 group2 group3&#x27;
+        exit(1)
+        
+</pre>

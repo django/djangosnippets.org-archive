@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1588</title>
+<pre># myProject\ajax\__init__.py
+from dispatcher import dispatcher
+
+# myProject\ajax\dispatcher.py
+from django import http
+import re
+
+class AlreadyRegistered(Exception):
+    pass
+
+class NotCallable(Exception):
+    pass
+
+class Dispatcher(object):
+
+    def __init__(self):
+        self._funcs = {} # Reference name -&gt; Ajax Function
+
+    def register(self, name, func, force_override=False):
+        if not callable(func):
+            raise NotCallable(&#x27;The supplied AJAX function %s is not a function (it is not callable).&#x27; % func.__name__)
+
+        if name in self._funcs and not force_override:
+            raise AlreadyRegistered(&#x27;The AJAX function name %s is already registered&#x27; % name)
+
+        # Instantiate the admin class to save in the registry
+        self._funcs[name] = func
+
+    def has_permission(self, request):
+        &quot;&quot;&quot;
+        Returns True if the given HttpRequest has permission to view
+        *at least one* page in the admin site.
+        &quot;&quot;&quot;
+        return request.user.is_authenticated() and request.user.is_staff
+
+    def urls(self, request, url):
+        &quot;&quot;&quot;
+        Handles main URL routing for the admin app.
+
+        `url` is the remainder of the URL -- e.g. &#x27;comments/comment/&#x27;.
+        &quot;&quot;&quot;
+        if request.method == &#x27;GET&#x27; and not request.path.endswith(&#x27;/&#x27;):
+            return http.HttpResponseRedirect(request.path + &#x27;/&#x27;)
+
+        # Figure out the admin base URL path and stash it for later use
+        self.root_path = re.sub(re.escape(url) + &#x27;$&#x27;, &#x27;&#x27;, request.path)
+
+        url = url.rstrip(&#x27;/&#x27;) # Trim trailing slash, if it exists.
+
+        # Check permission to continue or display login form.
+        if not self.has_permission(request):
+            return http.HttpResponseForbidden(&#x27;You do not have permission to view the requested information.&#x27;)
+
+        if url == &#x27;&#x27;:
+            return http.HttpResponseForbidden(&#x27;An AJAX function must be specified.&#x27;)
+        else:
+            return self._funcs[url](request)
+
+        raise http.Http404(&#x27;The requested admin page does not exist.&#x27;)
+
+dispatcher = Dispatcher()</pre>

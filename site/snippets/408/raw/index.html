@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 408</title>
+<pre>from django import template
+from django.template.loader import get_template
+import re
+
+register = template.Library()
+
+@register.filter(name=&#x27;wiki&#x27;)
+def wiki(text):
+    &quot;&quot;&quot;Replaces [[...]] with the actual content&quot;&quot;&quot; 
+    class WikiElement:
+      &quot;&quot;&quot;Represents a [[Foo:Bar|baz=true]] construct&quot;&quot;&quot;
+      def __init__(self, element):
+        self.element = element
+        self._opts = self.element[1].split(&#x27;|&#x27;)
+
+      @property
+      def filename(self):
+        return &quot;wiki/wiki_%s.html&quot; % self.element[0].lower()
+
+      def __str__(self):
+        return self.element[0]
+
+      def value(self):
+        return self._opts[0]
+
+      def opts(self):
+        # transform &quot;a=1 b=2&quot; to {&#x27;a&#x27;:&#x27;1&#x27;, &#x27;b&#x27;:&#x27;2&#x27;}
+        try:
+          i = iter(re.split(r&quot;([^ =]+)=&quot;, self._opts[1])[1:])
+          return dict(zip(i, i))
+        except:
+          return dict()
+
+    def render_wiki_template(element):
+      e = WikiElement(element)
+      try:
+        t = get_template(e.filename)
+      except template.TemplateDoesNotExist:
+        # Only for debugging purposes. On productions sites just &quot;pass&quot;
+        t = template.Template(&#x27;&lt;div style=&quot;color:red&quot;&gt;(%s does not exist)&lt;/div&gt;&#x27; % e.filename)
+      return t.render(template.Context({&#x27;param&#x27;: e}))
+
+    r = re.compile(r&quot;\[\[([A-Za-z\|]+):?([^\]]*)\]\]&quot;)
+    return r.sub(&#x27;%s&#x27;, text) % \
+          tuple([render_wiki_template(x) for x in r.findall(text)])
+</pre>

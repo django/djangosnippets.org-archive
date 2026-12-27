@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 62</title>
+<pre>import os
+from mod_python import apache
+from django.core.handlers.base import BaseHandler
+from django.core.handlers.modpython import ModPythonRequest
+
+class AccessHandler(BaseHandler):
+    def __call__(self, req):
+        from django.conf import settings
+        # set up middleware
+        if self._request_middleware is None:
+            self.load_middleware()
+	# populate the request object
+	request = ModPythonRequest(req)
+	# and apply the middleware to it
+	# actually only session and auth middleware would be needed here
+	for middleware_method in self._request_middleware:
+		middleware_method(request)
+	return request
+
+def accesshandler(req):
+    os.environ.update(req.subprocess_env)
+    
+    # check for PythonOptions
+    _str_to_bool = lambda s: s.lower() in (&#x27;1&#x27;, &#x27;true&#x27;, &#x27;on&#x27;, &#x27;yes&#x27;)
+
+    options = req.get_options()
+    permission_name = options.get(&#x27;DjangoPermissionName&#x27;, None)
+    staff_only = _str_to_bool(options.get(&#x27;DjangoRequireStaffStatus&#x27;, &quot;on&quot;))
+    superuser_only = _str_to_bool(options.get(&#x27;DjangoRequireSuperuserStatus&#x27;, &quot;off&quot;))
+    settings_module = options.get(&#x27;DJANGO_SETTINGS_MODULE&#x27;, None)
+    
+    if settings_module:
+        os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = settings_module
+    
+    request=AccessHandler()(req)
+    if request.user.is_authenticated():
+	if superuser_only and request.user.is_superuser:
+	    return apache.OK
+	elif staff_only and request.user.is_staff:
+	    return apache.OK
+	elif permission_name and request.user.has_perm(permission_name):
+	    return apache.OK
+    return apache.HTTP_UNAUTHORIZED</pre>

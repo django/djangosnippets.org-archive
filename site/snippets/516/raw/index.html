@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 516</title>
+<pre>#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+import sys
+import os
+import re
+import urllib
+from PIL import Image
+from spoon import Spoon
+
+
+CACHE_PATH = os.path.join(os.getcwd(), &quot;djangobook-image-cache&quot;)
+
+
+rst2html_cmd = &quot;rst2html&quot;
+htmldoc_cmd = &quot;htmldoc&quot;
+
+
+books = [
+   (&quot;essential&quot;, [
+            &quot;overview&quot;, &quot;install&quot;, 
+            &quot;tutorial01&quot;, &quot;tutorial02&quot;, &quot;tutorial03&quot;, &quot;tutorial04&quot;,
+            &quot;faq&quot;, &quot;documentation&quot;
+            ]),
+   (&quot;deployment&quot;, [
+            &quot;modpython&quot;, &quot;fastcgi&quot;
+            ]),
+   (&quot;reference&quot;, [
+            &quot;django-admin&quot;,
+            &quot;model-api&quot;, &quot;db-api&quot;, &quot;transactions&quot;,
+            &quot;templates&quot;, &quot;templates_python&quot;,
+            &quot;newforms&quot;, &quot;forms&quot;, &quot;modelforms&quot;,
+            &quot;testing&quot;,
+            &quot;sessions&quot;, 
+            &quot;cache&quot;, 
+            &quot;i18n&quot;,
+            &quot;middleware&quot;, 
+            &quot;settings&quot;,
+            &quot;url_dispatch&quot;,
+            &quot;request_response&quot;,
+            &quot;generic_views&quot;,
+            &quot;authentication&quot;,
+            &quot;shortcuts&quot;,
+            &quot;unicode&quot;,
+            ]),
+    (&quot;contrib&quot;, [
+            &quot;add_ons&quot;,
+            &quot;contenttypes&quot;,
+            &quot;csrf&quot;,
+            &quot;databrowse&quot;,
+            &quot;flatpages&quot;,
+            &quot;form_preview&quot;,
+            &quot;redirects&quot;,
+            &quot;sites&quot;,
+            &quot;sitemaps&quot;,
+            &quot;syndication_feeds&quot;,
+            &quot;webdesign&quot;
+            ]),
+   (&quot;solutions&quot;, [
+           &quot;apache_auth&quot;,
+           &quot;static_files&quot;,
+           &quot;email&quot;,
+           &quot;legacy_databases&quot;,
+           &quot;outputting_pdf&quot;,
+           &quot;outputting_csv&quot;,
+           ]),
+   (&quot;etc&quot;, [
+           &quot;design_philosophies&quot;,
+           &quot;contributing&quot;,
+           &quot;admin_css&quot;,
+           &quot;api_stability&quot;,
+           ])
+            
+]
+
+book_template = &quot;&quot;&quot;\
+&lt;html&gt;
+&lt;head&gt;&lt;title&gt;Django Developer Documentation: %(title)s&lt;/title&gt;
+&lt;body&gt;
+%(html)s
+&lt;/body&gt;
+&lt;/html&gt;
+&quot;&quot;&quot;
+
+
+title_template = &quot;&quot;&quot;
+&lt;html&gt;
+&lt;head&gt;&lt;title&gt;Django Developer Documentation: %(title)s&lt;/title&gt;
+&lt;body&gt;
+&lt;!-- ugly html - but looks good as pdf --&gt;
+&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;
+&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;&lt;br/&gt;
+
+&lt;img src=&quot;%(logo)s&quot; width=&quot;100%%&quot;&gt;&lt;br/&gt;&lt;br/&gt;
+&lt;table width=&quot;100%%&quot; cellpadding=&quot;10&quot;&gt;
+&lt;tr bgcolor=&quot;#092e20&quot; &gt;&lt;td&gt;&lt;font color=&quot;#ffffff&quot; size=&quot;+4&quot; face=&quot;Arial,Helvetica,Sans Serif&quot;&gt;
+Django Developer Documentation
+&lt;/font&gt;&lt;/td&gt;&lt;/tr&gt;
+&lt;tr&gt;&lt;td&gt;&lt;b&gt;&lt;font size=&quot;+5&quot;&gt;%(title)s&lt;/font&gt;&lt;/b&gt;&lt;/td&gt;&lt;/tr&gt;
+&lt;/table&gt;
+
+
+&lt;/body&gt;
+&lt;/html&gt;
+&quot;&quot;&quot;
+
+
+
+chapter_template = &quot;&quot;&quot;\
+&lt;h1&gt;&lt;a name=&quot;%(filename)s&quot;&gt;&lt;/a&gt;%(chapter_title)s&lt;/h1&gt;
+%(chapter)s
+&quot;&quot;&quot;
+
+
+
+if not os.path.exists(CACHE_PATH):
+    os.makedirs(CACHE_PATH)
+
+    
+def load_image(url):
+    filename = os.path.join(
+       CACHE_PATH, 
+       re.sub(&quot;\W&quot;, &quot;_&quot;, url))
+    if not os.path.exists(filename):
+        print &quot;* loading %s...&quot; % url,
+        sys.stdout.flush()
+        # Thumbnail?
+        if url.endswith(&quot;t.png&quot;):
+            try:
+                urllib.urlretrieve(url[:-5] + &quot;.png&quot;, filename)
+                print &quot;done&quot;
+                return filename
+            except:
+                pass
+        urllib.urlretrieve(url, filename)
+        print &quot;done&quot;
+    return filename
+
+
+
+
+def make_pdf(bookname, html):
+    logo = load_image(&quot;http://media.djangoproject.com/img/logos/django-logo-positive.png&quot;)
+    title = bookname.capitalize()
+    title_html = &quot;%s-title.html&quot; %  bookname
+    open(title_html, &quot;w&quot;).write(title_template % vars())
+    open(&quot;%s.html&quot; % bookname, &quot;w&quot;).write(book_template % vars())
+    cmd = htmldoc_cmd + &quot; --numbered -f %(bookname)s.pdf --titlefile %(title_html)s %(bookname)s.html&quot;
+    os.system(cmd % vars())
+
+
+
+complete_html = &quot;&quot;           
+for bookname, files in books:
+    html = &quot;&quot;
+    for filename in files:
+        print bookname, filename
+        target = &quot;%s.html&quot; % filename
+        os.system(rst2html_cmd + &quot; %(filename)s.txt &gt; %(target)s&quot; % vars())
+        spoon = Spoon(open(target).read())
+        # Change headings
+        for hi in range(5, 0, -1):
+            for i, tag in enumerate(spoon._[&quot;h%s&quot; % hi]):
+                tag[&quot;name&quot;] = &quot;h%s&quot; % (hi + 1)
+        for link in spoon._.a:
+            href = link[&quot;@href&quot;]
+            if href.startswith(&quot;../&quot;) and href.endswith(&quot;/&quot;):
+                href = href[3:-1]
+                if href in files:
+                    href = &quot;#%s&quot; % href
+                else:
+                    href = &quot;http://www.djangoproject.com/documentation/%s&quot; % href
+                link[&quot;@href&quot;] = href
+        # Fix embedded images
+        for img in spoon._.img:
+            src = img[&quot;@src&quot;]
+            if src.startswith(&quot;http&quot;):
+                img[&quot;@src&quot;] = src = load_image(src)
+            try:
+                im = Image.open(src)
+                width = im.size[0]
+                if width &gt; 400:
+                    img[&quot;@width&quot;] = &quot;100%&quot;
+                if im.format == &quot;PSD&quot;:
+                    # yes there are photoshop files called .png on the site :(
+                    print &quot;* converting photoshop file...&quot;,
+                    sys.stdout.flush()
+                    im.save(src, &quot;png&quot;)
+                    print &quot;done&quot;
+            except Exception, e:
+                print e
+        chapter_title = &quot; &quot;.join([
+                s.capitalize() for s in re.split(&quot;(\d+|[A-Za-z]+)&quot;, filename.replace(&quot;_&quot;, &quot; &quot;)) if s
+                ])
+        chapter = spoon._.body.inner_html()
+        html += chapter_template % vars()
+    complete_html += html
+    make_pdf(bookname, html)
+
+
+make_pdf(&quot;complete&quot;, complete_html)</pre>

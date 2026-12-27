@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1692</title>
+<pre>from django import forms
+
+
+class LimitManyToManyFields(object):
+    &quot;&quot;&quot;
+    Limit ManyToMany fields in forms. Hide the field, if only one item can be selected.
+    
+    e.g. limit sites choices only to accessible sites:
+    --------------------------------------------------------------------------
+    class MyModel(models.Model):
+        sites = models.ManyToManyField(Site)
+        ...
+        
+    class UserProfile(models.Model):
+        sites = models.ManyToManyField(Site)
+        ...
+        
+    class MyForm(LimitManyToManyFields, forms.ModelForm): # &lt;- Order is important !
+        class Meta:
+            model = MyModel
+            
+    def my_view(request):
+        user_profile = request.user.get_profile()
+
+        m2m_limit = {&quot;sites&quot;: user_profile.sites.values_list(&quot;id&quot;, &quot;name&quot;)}
+        
+        if request.method == &quot;POST&quot;:
+            form = MyForm(m2m_limit, request.POST)
+            if form.is_valid():
+                ...
+        else:
+            # Preselect all existing sites
+            form = MyForm(m2m_limit)
+        ...
+    --------------------------------------------------------------------------
+    &quot;&quot;&quot;
+    def __init__(self, m2m_limit, *args, **kwargs):
+        &quot;&quot;&quot;
+        preselect site select options. If user can only access one site or there exist only one site
+        we remove the site field and insert the site info in save() method.
+        &quot;&quot;&quot;
+        assert isinstance(m2m_limit, dict), \
+            &quot;%s error: first argument must be the m2m limit dict!&quot; % self.__class__.__name__
+
+        super(LimitManyToManyFields, self).__init__(*args, **kwargs)
+
+        for field_name, limits in m2m_limit.iteritems():
+            if len(limits) == 1:
+                value = limits[0][0]
+                # Only one item can be selected. Hide the ManyToMany field. To hide the field and
+                # for validation, we changed the MultipleChoiceField to a IntegerField.
+                self.fields[field_name] = forms.IntegerField(
+                    max_value=value, min_value=value, initial=value
+                )
+                self.fields[field_name].widget.input_type = &#x27;hidden&#x27;
+                self.fields[field_name].widget.is_hidden = True
+            else:
+                # Limit the ManyToMany field choices
+                self.fields[field_name].choices = limits
+</pre>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 635</title>
+<pre>from django.core.xheaders import populate_xheaders
+from django.template import loader
+from django.contrib.auth.views import redirect_to_login
+from django.template import RequestContext
+from django.db.models import FileField
+from django.http import Http404, HttpResponse, HttpResponseRedirect
+from django.core.exceptions import ObjectDoesNotExist, ImproperlyConfigured
+from django.utils.translation import gettext
+from django import newforms as forms
+
+        
+&quot;&quot;&quot;
+Rewrites of create_object and update_object generic views, modified to use newforms.
+Some other changes:
+- extra_fields : this can be a dict, or callable returning a dict:
+    def extra_fields(request, object = None) (object passed to callable in update_object)
+  This allows passing in of non-form fields, for example the current user id, e.g.
+  extra_fields = { &quot;author&quot; : request.user }
+- model_form - a ModelForm instance.
+- on_success - callback called after successful save:
+    def on_success(request, form, object)
+  If on_success is not set, a redirect is returned
+- on_failure - callback called if form is invalid:
+    def on_failure(request, form, object = None) (object passed to callable in update_object)
+  If on_failure is not set, form template is displayed with errors.
+
+Example:
+
+class Project(models.Model):
+    name = models.CharField(maxlength = 50)
+    description = models.TextField()
+    owner = models.ForeignKey(User, editable = False)
+
+def add_project(request):
+
+    return create_object(request, Project, on_success = on_create_project,
+        extra_fields = {&quot;owner&quot; : request.user})
+        
+def on_create_project(request, form, project):
+
+    request.session[&quot;flash&quot;] = &quot;Project %s created!&quot; %project.name
+    return HttpResponseRedirect(&quot;/&quot;)
+    
+&quot;&quot;&quot;
+
+def save_file_fields(new_data, object):
+
+    for f in object._meta.fields:
+        if f.name in new_data and isinstance(f, FileField):
+            upload_data = new_data.get(f.name, False)
+            if upload_data:
+                func = getattr(object, &#x27;save_%s_file&#x27; % f.name)
+                func(upload_data[&quot;filename&quot;],upload_data[&quot;content&quot;], False)
+         
+def create_object(request, model, template_name=None,
+        model_form = None, extra_fields = None,
+        template_loader=loader, extra_context=None, post_save_redirect=None,
+        login_required=False, context_processors=None, 
+        on_success = None, on_failure=None):
+    
+    &quot;&quot;&quot;
+    Generic object-creation function.
+
+    Templates: ``&lt;app_label&gt;/&lt;model_name&gt;_form.html``
+    Context:
+        form
+            the form wrapper for the object
+    &quot;&quot;&quot;
+    if extra_context is None: extra_context = {}
+    if login_required and not request.user.is_authenticated():
+        return redirect_to_login(request.path)
+
+    if model_form is None: 
+      class ModelFormClass(ModelForm): 
+          class Meta: 
+              model = model_ 
+      model_form = ModelFormClass
+
+    if request.POST or request.FILES:
+        # If data was POSTed, we&#x27;re trying to create a new object
+        new_data = request.POST.copy()
+
+        if request.FILES:
+            new_data.update(request.FILES)
+
+        form = model_form(new_data)
+        
+        if form.is_valid():
+            
+            # No errors -- this means we can save the data!
+            if callable(extra_fields) : extra_fields = extra_fields(request)
+            
+            if extra_fields is None : extra_fields = {}
+                                
+            if extra_fields or request.FILES:
+                new_object = form.save(commit = False)
+                for k, v in extra_fields.items():
+                    setattr(new_object, k, v)
+                save_file_fields(new_data, new_object)
+                new_object.save()
+            else:
+                new_object = form.save(commit = True)
+                
+            if callable(on_success):
+                return on_success(request, form, new_object)
+            else:   
+
+                if request.user.is_authenticated():
+                    request.user.message_set.create(message=gettext(&quot;The %(verbose_name)s was created successfully.&quot;) % {&quot;verbose_name&quot;: model._meta.verbose_name})
+
+                # Redirect to the new object: first by trying post_save_redirect,
+                # then by obj.get_absolute_url; fail if neither works.
+                if post_save_redirect:
+                    return HttpResponseRedirect(post_save_redirect % new_object.__dict__)
+                elif hasattr(new_object, &#x27;get_absolute_url&#x27;):
+                    return HttpResponseRedirect(new_object.get_absolute_url())
+                else:
+                    raise ImproperlyConfigured(&quot;No URL to redirect to from generic create view.&quot;)
+        else:
+        
+            if callable(on_failure): return on_failure(request, form)
+    else:
+        # No POST, so we want a brand new form without any data or errors
+        form = model_form()
+    
+    if not template_name:
+        template_name = &quot;%s/%s_form.html&quot; % (model._meta.app_label, model._meta.object_name.lower())
+    t = template_loader.get_template(template_name)
+    c = RequestContext(request, {
+        &#x27;form&#x27;: form,
+    }, context_processors)
+    for key, value in extra_context.items():
+        if callable(value):
+            c[key] = value()
+        else:
+            c[key] = value
+    return HttpResponse(t.render(c))
+
+def update_object(request, model, object_id=None, slug=None,
+        slug_field=None, template_name=None, template_loader=loader,
+        extra_context=None, post_save_redirect=None, extra_fields = None,
+        login_required=False, context_processors=None,
+        model_form = None, on_success = None, on_failure = None,
+        template_object_name=&#x27;object&#x27;):
+    &quot;&quot;&quot;
+    Generic object-update function.
+
+    Templates: ``&lt;app_label&gt;/&lt;model_name&gt;_form.html``
+    Context:
+        form
+            the form wrapper for the object
+        object
+            the original object being edited
+    &quot;&quot;&quot;
+    if extra_context is None: extra_context = {}
+    if login_required and not request.user.is_authenticated():
+        return redirect_to_login(request.path)
+
+    # Look up the object to be edited
+    lookup_kwargs = {}
+    if object_id:
+        lookup_kwargs[&#x27;%s__exact&#x27; % model._meta.pk.name] = object_id
+    elif slug and slug_field:
+        lookup_kwargs[&#x27;%s__exact&#x27; % slug_field] = slug
+    else:
+        raise AttributeError(&quot;Generic edit view must be called with either an object_id or a slug/slug_field&quot;)
+    try:
+        object = model.objects.get(**lookup_kwargs)
+    except ObjectDoesNotExist:
+        raise Http404, &quot;No %s found for %s&quot; % (model._meta.verbose_name, lookup_kwargs)
+
+    if model_form is None: 
+      class ModelFormClass(ModelForm): 
+          class Meta: 
+              model = model_ 
+      model_form = ModelFormClass
+  
+    if request.POST or request.FILES:
+        # If data was POSTed, we&#x27;re trying to create a new object
+        new_data = request.POST.copy()
+
+        if request.FILES:
+            new_data.update(request.FILES)
+        form = model_form(new_data, instance=object)
+    
+        if form.is_valid():
+            # No errors -- this means we can save the data!
+            if callable(extra_fields) : extra_fields = extra_fields(request, object)
+            
+            if extra_fields or request.FILES:
+                form.save(commit = False)
+                for k, v in extra_fields.items():
+                    setattr(object, k, v)
+                save_file_fields(new_data, object)
+                object.save()
+            else:
+                form.save(commit = True)
+
+            if callable(on_success):
+
+                return on_success(request, form, object)
+
+            else:   
+
+                if request.user.is_authenticated():
+                    request.user.message_set.create(message=gettext(&quot;The %(verbose_name)s was updated successfully.&quot;) % {&quot;verbose_name&quot;: model._meta.verbose_name})
+
+                # Do a post-after-redirect so that reload works, etc.
+                if post_save_redirect:
+                    return HttpResponseRedirect(post_save_redirect % object.__dict__)
+                elif hasattr(object, &#x27;get_absolute_url&#x27;):
+                    return HttpResponseRedirect(object.get_absolute_url())
+                else:
+                    raise ImproperlyConfigured(&quot;No URL to redirect to from generic create view.&quot;)
+
+    else:
+    
+        form = model_form(instance=object) 
+        if callable(on_failure) : return on_failure(request, form, object)
+        
+    if not template_name:
+        template_name = &quot;%s/%s_form.html&quot; % (model._meta.app_label, model._meta.object_name.lower())
+    t = template_loader.get_template(template_name)
+    c = RequestContext(request, {
+        &#x27;form&#x27;: form,
+        template_object_name: object,
+    }, context_processors)
+    for key, value in extra_context.items():
+        if callable(value):
+            c[key] = value()
+        else:
+            c[key] = value
+    response = HttpResponse(t.render(c))
+    populate_xheaders(request, response, model, getattr(object, object._meta.pk.attname))
+    return response
+
+def delete_object(request, model, post_delete_redirect,
+        object_id=None, slug=None, slug_field=&#x27;slug&#x27;, template_name=None,
+        template_loader=loader, extra_context=None,
+        login_required=False, context_processors=None, template_object_name=&#x27;object&#x27;):
+    &quot;&quot;&quot;
+    Generic object-delete function.
+
+    The given template will be used to confirm deletetion if this view is
+    fetched using GET; for safty, deletion will only be performed if this
+    view is POSTed.
+
+    Templates: ``&lt;app_label&gt;/&lt;model_name&gt;_confirm_delete.html``
+    Context:
+        object
+            the original object being deleted
+    &quot;&quot;&quot;
+    if extra_context is None: extra_context = {}
+    if login_required and not request.user.is_authenticated():
+        return redirect_to_login(request.path)
+
+    # Look up the object to be edited
+    lookup_kwargs = {}
+    if object_id:
+        lookup_kwargs[&#x27;%s__exact&#x27; % model._meta.pk.name] = object_id
+    elif slug and slug_field:
+        lookup_kwargs[&#x27;%s__exact&#x27; % slug_field] = slug
+    else:
+        raise AttributeError(&quot;Generic delete view must be called with either an object_id or a slug/slug_field&quot;)
+    try:
+        object = model._default_manager.get(**lookup_kwargs)
+    except ObjectDoesNotExist:
+        raise Http404, &quot;No %s found for %s&quot; % (model._meta.app_label, lookup_kwargs)
+
+    if request.method == &#x27;POST&#x27;:
+        object.delete()
+        if request.user.is_authenticated():
+            request.user.message_set.create(message=ugettext(&quot;The %(verbose_name)s was deleted.&quot;) % {&quot;verbose_name&quot;: model._meta.verbose_name})
+        return HttpResponseRedirect(post_delete_redirect)
+    else:
+        if not template_name:
+            template_name = &quot;%s/%s_confirm_delete.html&quot; % (model._meta.app_label, model._meta.object_name.lower())
+        t = template_loader.get_template(template_name)
+        c = RequestContext(request, {
+            template_object_name: object,
+        }, context_processors)
+        for key, value in extra_context.items():
+            if callable(value):
+                c[key] = value()
+            else:
+                c[key] = value
+        response = HttpResponse(t.render(c))
+        populate_xheaders(request, response, model, getattr(object, object._meta.pk.attname))
+        return response
+</pre>

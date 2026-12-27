@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1998</title>
+<pre>&quot;&quot;&quot;Integrates Dojo with Django.&quot;&quot;&quot;
+
+import json
+import uuid
+
+# Used to convert Django Field attributes to Dojo attributes.
+#
+# Key is Django Field attribute name.
+# Value is tuple.
+# [0] == Dijit attribute name
+# [1] == callable to convert Django value to Dijit value
+default_attr_map = {
+    &#x27;required&#x27;: (&#x27;required&#x27;, None),
+    &#x27;min_length&#x27;: (&#x27;minLength&#x27;, None),
+    &#x27;max_length&#x27;: (&#x27;maxLength&#x27;, None),
+    &#x27;regex&#x27;: (&#x27;regExp&#x27;, lambda a: a.pattern)
+}
+
+def dojo_field(field, dojo_type, attr_map=None, dojo_attrs=None):
+    &quot;&quot;&quot;
+    Instruments a Django form.Field with Dijit parameters.
+
+    arguments
+    ==========
+    * field - Django form.Field to instrument.
+    * dojo_type - str, qualified class name of dijit class to use.
+    * attr_map - dict, optional mapping between Django and Dojo
+                 attrs, see default_attr_map comments for format.
+    * dojo_attrs - dict, Attributes to apply to Dijit.
+    &quot;&quot;&quot;
+
+    # Specifies mapping between Django field attributes
+    # and Dijit attributes
+    if attr_map is not None:
+        map = dict(default_attr_map)
+        map.update(attr_map)
+    else:
+        map = default_attr_map
+
+    # Get mapped attributes from Django field
+    attrs = {}
+    for attr, mapper in map.iteritems():
+        val = getattr(field, attr, None)
+        if val is None:
+            continue
+
+        if mapper[1] is not None:
+            val = mapper[1](val)
+
+        attrs[mapper[0]] = val
+
+    # Convert Error message
+    error_msgs = getattr(field, &#x27;error_messages&#x27;, None)
+    if error_msgs is not None:
+        invalid_msg = error_msgs.get(&#x27;invalid&#x27;, None)
+        if invalid_msg is not None:
+            # Django uses a
+            # lazy proxy when this property is not
+            # explicitly set. json encoder will choke
+            # on the proxy object. Calling a method 
+            # causes the proxy to be evaluated and
+            # json encoder is happy.
+            attrs[&#x27;invalidMessage&#x27;] = invalid_msg.rstrip()
+
+    # Add user defined attributes
+    if dojo_attrs is not None:
+        attrs.update(dojo_attrs)
+
+    # Attach Dojo attributes to field
+    field._dojo_type = dojo_type
+    field._dojo_params = attrs
+
+class Dojo(object):
+    &quot;&quot;&quot;Keeps track of Dojo properties.&quot;&quot;&quot;
+
+    def __init__(self, src, enabled=True, theme=&#x27;tundra&#x27;,
+                 dj_config=None, form_function=None):
+        self.enabled = enabled
+        self.dj_config = dj_config
+        self.form_function = form_function
+
+        self._src = src
+        self._stylesheets = [&#x27;/&#x27;.join((self._src, &#x27;dojo&#x27;, &#x27;resources&#x27;, &#x27;dojo.css&#x27;))]
+        self._modules = [] #required_modules
+        self._aols = [] # addOnLoad functions
+        self.theme = theme
+
+    def get_src(self):
+        return self._src
+    src = property(get_src)
+
+    def get_theme(self):
+        return self._theme
+
+    def set_theme(self, val):
+        def _get_theme_css(theme):
+            return &#x27;/&#x27;.join((self._src, &#x27;dijit&#x27;, &#x27;themes&#x27;,
+                             theme, &#x27;%s.css&#x27; % theme))
+
+        current_theme = getattr(self, &#x27;_theme&#x27;, None)
+        if current_theme is not None:
+            theme_css = _get_theme_css(current_theme)
+            if theme_css in self._stylesheets:
+                self._stylesheets.remove(theme_css)
+
+        self._theme = val
+        theme_css = _get_theme_css(self._theme)
+        self.append_stylesheet(theme_css)
+    theme = property(get_theme, set_theme)
+
+    def get_modules(self):
+        return self._modules
+
+    def set_modules(self, val):
+        self._modules = val
+    modules = property(get_modules, set_modules)
+
+    def get_stylesheets(self):
+        return self._stylesheets
+
+    def set_stylesheets(self, val):
+        self._stylesheets = val
+    stylesheets = property(get_stylesheets, set_stylesheets)
+
+    def get_aols(self):
+        return self._aols
+
+    def set_aols(self, val):
+        self._aols = val
+    aols = property(get_aols, set_aols)
+
+    def set_module_path(self, module, path):
+        &quot;&quot;&quot;Short cut for setting module path in djConfig.&quot;&quot;&quot;
+
+        if &#x27;modulePaths&#x27; not in self.dj_config:
+            self.dj_config[&#x27;modulePaths&#x27;] = {}
+        self.dj_config[&#x27;modulePaths&#x27;][module] = path
+
+    def append_module(self, module):
+        &quot;&quot;&quot;Add a required module.&quot;&quot;&quot;
+
+        if module not in self._modules:
+            self._modules.append(module)
+
+    def append_stylesheet(self, stylesheet):
+        &quot;&quot;&quot;Add a stylesheet.&quot;&quot;&quot;
+
+        if stylesheet not in self._stylesheets:
+            self._stylesheets.append(stylesheet)
+
+    def append_aol(self, aol):
+        &quot;&quot;&quot;Add an addOnLoad function.&quot;&quot;&quot;
+
+        self._aols.append(aol)
+
+    def prepend_aol(self, aol):
+        self._aols.insert(0, aol)
+
+    def dojo_form(self, form, form_function=None):
+        &quot;&quot;&quot;
+        Generates Javascript to instrument a Dijit form.
+
+        Adds an addOnLoad handler that instantiates a
+        Dijit form when the page loads.
+
+        Any fields that have been setup with dojo_field
+        will also be instantiated as Dijits.
+
+        &quot;&quot;&quot;
+
+        dijits = []
+        for bound_field in form:
+            field = bound_field.field
+            dojo_type = getattr(field, &#x27;_dojo_type&#x27;, None)
+            if dojo_type is not None:
+                # This is a dojo enabled widget
+                params = getattr(field, &#x27;_dojo_params&#x27;, {})
+                params[&#x27;dojoType&#x27;] = dojo_type
+                self.append_module(dojo_type)
+                dijits.append({&#x27;name&#x27;: bound_field.name, &#x27;params&#x27;: params})
+
+        json_dijits = json.dumps(dijits)
+
+        self.append_module(&#x27;dijit.form.Form&#x27;)
+
+        if getattr(form, &#x27;id&#x27;, None) is None:
+            # Form must have a unique id for
+            # JS form instrumentation to work
+            # correctly.
+            form.id = str(uuid.uuid1())
+
+        if form_function is None:
+            # Form function wasn&#x27;t passed,
+            # use form_function member var instead
+            form_function = self.form_function
+
+        if form_function is None:
+            # Generate JS
+            self.append_module(&#x27;dojo.parser&#x27;)
+            self.append_aol(self._build_form_js(form.id, json_dijits))
+        else:
+            # Call existing JS function
+            self.append_module(form_function[0])
+            function_name = &#x27;.&#x27;.join(form_function)
+            function_call = &quot;function() {%s(&#x27;%s&#x27;, %s);}&quot; % (function_name, form.id, json_dijits)
+            self.append_aol(function_call)
+
+    def _build_form_js(self, form_id, json_dijits):
+        &quot;&quot;&quot;Builds a JS function string used to dijitize a form.&quot;&quot;&quot;
+
+        return &quot;&quot;&quot;
+function () {
+    var dijitForm = dojo.byId(&#x27;%(form_id)s&#x27;);
+    if (dijitForm != null) {
+        var elements = [];
+        var dijits = %(json_dijits)s;
+        dojo.forEach(dijits, function(dijit) {
+            var n = dijitForm.elements[dijit.name];
+            if (n != null) {
+                dojo.attr(n, dijit.params);
+                elements.push(n);
+            }
+        });
+
+        dojo.attr(dijitForm, {dojoType: &#x27;dijit.form.Form&#x27;}); 
+        elements.push(dijitForm);
+        dojo.parser.instantiate(elements);
+    }
+}
+&quot;&quot;&quot; % {&#x27;form_id&#x27;: form_id, &#x27;json_dijits&#x27;: json_dijits}
+</pre>

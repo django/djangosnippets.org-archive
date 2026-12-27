@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 11</title>
+<pre>from django import template
+from django.template.loader import get_template
+from django.conf import settings
+
+import tokenize
+import StringIO
+
+register = template.Library()
+
+class CallNode(template.Node):
+   def __init__(self, template_name, *args, **kwargs):
+       self.template_name = template_name
+       self.args = args
+       self.kwargs = kwargs
+
+   def render(self, context):
+       try:
+           template_name = self.template_name.resolve(context)
+           t = get_template(template_name)
+           d = {}
+           args = d[&#x27;args&#x27;] = []
+           kwargs = d[&#x27;kwargs&#x27;] = {}
+           for i in self.args:
+               args.append(i.resolve(context))
+           for key, value in self.kwargs.items():
+               kwargs[key] = d[key] = value.resolve(context)
+
+           context.update(d)
+           result = t.render(context)
+           context.pop()
+           return result
+       except:
+           if settings.TEMPLATE_DEBUG:
+              raise
+           return &#x27;&#x27;
+
+def do_call(parser, token):
+   &quot;&quot;&quot;
+   Loads a template and renders it with the current context.
+
+   Example::
+
+       {% call &quot;foo/some_include&quot; %}
+       {% call &quot;foo/some_include&quot; with arg1 arg2 ... argn %}
+   &quot;&quot;&quot;
+   bits = token.contents.split()
+   if &#x27;with&#x27; in bits: #has &#x27;with&#x27; key
+       pos = bits.index(&#x27;with&#x27;)
+       argslist = bits[pos+1:]
+       bits = bits[:pos]
+   else:
+       argslist = []
+   if len(bits) != 2:
+       raise template.TemplateSyntaxError, &quot;%r tag takes one argument: the name of the template to be included&quot; % bits[0]
+   path = parser.compile_filter(bits[1])
+   if argslist:
+       args = []
+       kwargs = {}
+       for i in argslist:
+           if &#x27;=&#x27; in i:
+               a, b = i.split(&#x27;=&#x27;, 1)
+               a = a.strip()
+               b = b.strip()
+               buf = StringIO.StringIO(a)
+               keys = list(tokenize.generate_tokens(buf.readline))
+               if keys[0][0] == tokenize.NAME:
+                   kwargs[a] = parser.compile_filter(b)
+               else:
+                   raise template.TemplateSyntaxError, &quot;Argument syntax wrong: should be key=value&quot;
+           else:
+               args.append(parser.compile_filter(i))
+   return CallNode(path, *args, **kwargs)
+
+register.tag(&#x27;call&#x27;, do_call)</pre>

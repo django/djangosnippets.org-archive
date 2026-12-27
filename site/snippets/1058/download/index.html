@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1058</title>
+<pre># fields.py
+from django import forms
+from widgets import CheckedWidget
+
+class CheckedField(forms.Field):
+    &quot;&quot;&quot;
+    Class which equips the given Field class with an additional checkbox.
+
+    &gt;&gt;&gt; class TestForm1(forms.Form):
+    ...     url_field = CheckedField(forms.URLField)
+    ...
+    &gt;&gt;&gt; TestForm1().as_table()
+    u&#x27;&lt;tr&gt;&lt;th&gt;&lt;label for=&quot;id_url_field_0&quot;&gt;Url field:&lt;/label&gt;&lt;/th&gt;&lt;td&gt;&lt;input type=&quot;checkbox&quot; name=&quot;url_field_0&quot; id=&quot;id_url_field_0&quot; /&gt;&lt;input type=&quot;text&quot; name=&quot;url_field_1&quot; id=&quot;id_url_field_1&quot; /&gt;&lt;/td&gt;&lt;/tr&gt;&#x27;
+    &gt;&gt;&gt; form = TestForm1({})
+    &gt;&gt;&gt; form.is_valid()
+    True
+    &gt;&gt;&gt; form.cleaned_data[&#x27;url_field&#x27;] == CheckedField.UNSELECTED_VALUE
+    True
+    &gt;&gt;&gt; form = TestForm1({&#x27;url_field_0&#x27; : &#x27;on&#x27;})
+    &gt;&gt;&gt; form.is_valid()
+    False
+    &gt;&gt;&gt; form.errors
+    {&#x27;url_field&#x27;: [u&#x27;This field is required.&#x27;]}
+    &gt;&gt;&gt; form = TestForm1({&#x27;url_field_0&#x27; : &#x27;on&#x27;, &#x27;url_field_1&#x27; : &#x27;bogus_url&#x27;})
+    &gt;&gt;&gt; form.is_valid()
+    False
+    &gt;&gt;&gt; form.errors
+    {&#x27;url_field&#x27;: [u&#x27;Enter a valid URL.&#x27;]}
+    &gt;&gt;&gt; form = TestForm1({&#x27;url_field_0&#x27; : &#x27;on&#x27;, &#x27;url_field_1&#x27; : &#x27;http://www.real.url.com/&#x27;})
+    &gt;&gt;&gt; form.is_valid()
+    True
+    &gt;&gt;&gt; form.cleaned_data[&#x27;url_field&#x27;]
+    u&#x27;http://www.real.url.com/&#x27;
+    &gt;&gt;&gt;
+
+    &quot;&quot;&quot;
+    # the value to use if the checbox is not selected
+    UNSELECTED_VALUE = None
+    FORM_FIELD_ARGS = (&#x27;required&#x27;, &#x27;widget&#x27;, &#x27;label&#x27;, &#x27;initial&#x27;, &#x27;help_text&#x27;, &#x27;error_messages&#x27;)
+
+    def __init__(self, target, *args, **kwargs):
+        &quot;&quot;&quot;
+            Target can either be a Field type or an instance of one.
+
+            In the former case, all the extra arguments are passed over to the target field&#x27;s constructor
+        &quot;&quot;&quot;
+        if isinstance(target, type):
+            target = target(*args, **kwargs)
+        self.field = target
+        if &#x27;widget&#x27; in kwargs:
+            widget = kwargs[&#x27;widget&#x27;]
+        else:
+            widget = self.field.widget
+        kwargs[&#x27;widget&#x27;] = CheckedWidget(widget)
+        # some keyword arguments make sense only for the &quot;target&quot; Field subclass,
+        # not for forms.Field itself
+        field_kwargs = dict([(kw, kwargs[kw]) for kw in kwargs if kw in self.FORM_FIELD_ARGS])
+        super(CheckedField, self).__init__(*args, **field_kwargs)
+
+    def clean(self, value):
+        try:
+            cb_value, field_value = value
+            if cb_value:
+                # checkbox is selected, return the field&#x27;s value
+                return self.field.clean(field_value)
+            else:
+                # checkbox is not selected, return the default value
+                return self.__class__.UNSELECTED_VALUE
+        except forms.util.ValidationError, ve:
+            # we don&#x27;t want to swallow ValidationErrors from the &quot;target&quot; field
+            raise ve
+        except TypeError, ValueError:
+            raise forms.util.ValidationError, u&#x27;%s is not an iterable, or there is a length mismatch&#x27; % unicode(value)
+
+# widgets.py
+
+from django import forms
+
+class CheckedWidget(forms.MultiWidget):
+    &quot;&quot;&quot; 
+    A widget which pairs another widget with a CheckboxInput widget
+
+    The target widget is given as the first argument to the constructor,
+    and can be either an instance or a type
+    &quot;&quot;&quot;
+
+    def __init__(self, target, attrs=None):
+        if isinstance(target, type):
+            target = target(attrs)
+        widgets = (forms.CheckboxInput(attrs=attrs), target)
+        super(CheckedWidget, self).__init__(widgets, attrs)
+
+    def decompress(self, value):
+        &quot;&quot;&quot;
+        If the value is None, assume the CheckboxInput was not selected
+        &quot;&quot;&quot;
+        if value is None:
+            return [False, None]
+        return [True, value]
+</pre>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2581</title>
+<pre>#in some file (e.g. widgets.py)
+
+from django.utils.html import escape, conditional_escape
+from django.utils.encoding import force_unicode
+from django.utils.safestring import mark_safe
+from django.forms.widgets import ClearableFileInput, CheckboxInput
+
+class AdvancedFileInput(ClearableFileInput):
+
+    def __init__(self, *args, **kwargs):
+
+        self.url_length = kwargs.pop(&#x27;url_length&#x27;,30)
+        self.preview = kwargs.pop(&#x27;preview&#x27;,True)
+        self.image_width = kwargs.pop(&#x27;image_width&#x27;,200)
+        super(AdvancedFileInput, self).__init__(*args, **kwargs)
+
+    def render(self, name, value, attrs=None,):
+
+        substitutions = {
+            &#x27;initial_text&#x27;: self.initial_text,
+            &#x27;input_text&#x27;: self.input_text,
+            &#x27;clear_template&#x27;: &#x27;&#x27;,
+            &#x27;clear_checkbox_label&#x27;: self.clear_checkbox_label,
+        }
+        template = u&#x27;%(input)s&#x27;
+
+        substitutions[&#x27;input&#x27;] = super(ClearableFileInput, self).render(name, value, attrs)
+
+        if value and hasattr(value, &quot;url&quot;):
+
+            template = self.template_with_initial
+            if self.preview:
+                substitutions[&#x27;initial&#x27;] = (u&#x27;&lt;a href=&quot;{0}&quot;&gt;{1}&lt;/a&gt;&lt;br&gt;\
+                &lt;a href=&quot;{0}&quot; target=&quot;_blank&quot;&gt;&lt;img src=&quot;{0}&quot; width=&quot;{2}&quot;&gt;&lt;/a&gt;&lt;br&gt;&#x27;.format
+                    (escape(value.url),&#x27;...&#x27;+escape(force_unicode(value))[-self.url_length:],
+                     self.image_width))
+            else:
+                substitutions[&#x27;initial&#x27;] = (u&#x27;&lt;a href=&quot;{0}&quot;&gt;{1}&lt;/a&gt;&#x27;.format
+                    (escape(value.url),&#x27;...&#x27;+escape(force_unicode(value))[-self.url_length:]))
+            if not self.is_required:
+                checkbox_name = self.clear_checkbox_name(name)
+                checkbox_id = self.clear_checkbox_id(checkbox_name)
+                substitutions[&#x27;clear_checkbox_name&#x27;] = conditional_escape(checkbox_name)
+                substitutions[&#x27;clear_checkbox_id&#x27;] = conditional_escape(checkbox_id)
+                substitutions[&#x27;clear&#x27;] = CheckboxInput().render(checkbox_name, False, attrs={&#x27;id&#x27;: checkbox_id})
+                substitutions[&#x27;clear_template&#x27;] = self.template_with_clear % substitutions
+
+        return mark_safe(template % substitutions)
+
+
+#in forms.py
+from django.forms import Form
+from widgets import AdvancedFileInput
+
+class SomeFormClass(Form):
+    some_image_field = AdvancedFileInput()</pre>

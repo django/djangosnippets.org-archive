@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 15</title>
+<pre>import zipfile
+import StringIO
+
+from django import http
+from django.template import Context, Template
+
+
+def print_odf( request, odf_path, context ):
+    &quot;&quot;&quot;
+      odf_path - path to the template document
+      context - dictionary to create context from
+    &quot;&quot;&quot;
+    c = Context()
+    for key, value in context.items():
+        if callable( value ):
+            c[key] = value()
+        else:
+            c[key] = value
+       
+    # default mimetype
+    mimetype = &#x27;application/vnd.oasis.opendocument.text&#x27;
+    # ODF is just a zipfile
+    input = zipfile.ZipFile( template_name, &quot;r&quot; )
+    # we cannot write directly to HttpResponse, so use StringIO
+    text = StringIO.StringIO()
+    # output document
+    output = zipfile.ZipFile( text, &quot;a&quot; )
+       
+    # go through the files in source
+    for zi in input.filelist:
+        out = input.read( zi.filename )
+        # waut for the only interesting file
+        if zi.filename == &#x27;content.xml&#x27;:
+            # un-escape the quotes (in filters etc.)
+            t = Template( out.replace( &#x27;&amp;quot;&#x27;, &#x27;&quot;&#x27; ) ) 
+            # render the document
+            out = t.render( c ) 
+        elif zi.filename == &#x27;mimetype&#x27;:
+            # mimetype is stored within the ODF
+            mimetype = out 
+        output.writestr( zi.filename, out )
+
+    # close and finish
+    output.close()
+    return http.HttpResponse( content=text.getvalue(), mimetype=mimetype )</pre>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10482</title>
+<pre>from django import template
+
+register = template.Library()
+
+class ObfuscateEmail(template.Node):
+    def __init__(self, email, link_body=None):
+        self.email = template.Variable(email)
+
+        try:
+            self.link_body = template.Variable(link_body)
+        except (template.VariableDoesNotExist, TypeError):
+            self.link_body = None
+
+    def render(self, context):
+        import random
+        email_address = str(self.email)
+        character_set = &#x27;+-.0123456789@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz&#x27;
+        char_list = list(character_set)
+        random.shuffle(char_list)
+
+        key = &#x27;&#x27;.join(char_list)
+
+        cipher_text = &#x27;&#x27;
+        id = &#x27;e&#x27; + str(random.randrange(1,999999999))
+
+        for a in email_address:
+            cipher_text += key[ character_set.find(a) ]
+
+        script = &#x27;var a=&quot;{}&quot;;var b=a.split(&quot;&quot;).sort().join(&quot;&quot;);var c=&quot;{}&quot;;var d=&quot;&quot;;&#x27; \
+                 &#x27;for(var e=0;e&lt;c.length;e++)d+=b.charAt(a.indexOf(c.charAt(e)));&#x27; \
+                 &#x27;document.getElementById(&quot;{}&quot;).innerHTML=&quot;&lt;a href=\\&quot;mailto:&quot;+d+&quot;\\&quot;&gt;&quot;+{}+&quot;&lt;/a&gt;&quot;&#x27;.format(key, cipher_text, id, self.link_body or &#x27;d&#x27;)
+
+        script = &quot;eval(\&quot;&quot;+ script.replace(&quot;\\&quot;,&quot;\\\\&quot;).replace(&#x27;&quot;&#x27;,&#x27;\\&quot;&#x27;) + &quot;\&quot;)&quot;
+        script = &#x27;&lt;script type=&quot;text/javascript&quot;&gt;/*&lt;![CDATA[*/&#x27;+script+&#x27;/*]]&gt;*/&lt;/script&gt;&#x27;
+
+        return &#x27;&lt;span id=&quot;{}&quot;&gt;[javascript protected email address]&lt;/span&gt;{}&#x27;.format(id, script)
+
+
+@register.tag
+def obfuscate_email(parser, token):
+    &quot;&quot;&quot;
+        {% obfuscate_email user.email %}
+    &quot;&quot;&quot;
+
+    bits = token.split_contents()
+    &quot;&quot;&quot;
+    Pass all of the arguments defined in the template tag except the first one,
+    which will be the name of the template tag itself.
+    Example: {% do_whatever arg1 arg2 arg3 %}
+    *bits[1:] would be: [arg1, arg2, arg3]
+    &quot;&quot;&quot;
+
+    if len(bits) not in (2, 3):
+        raise template.TemplateSyntaxError(&quot;{} accepts one or two arguments: 1) (required) email 2) (optional) &lt;a&gt; tag body &quot;)
+
+    return ObfuscateEmail(*bits[1:])</pre>

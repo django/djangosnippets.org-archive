@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Serve static media files from app/media subdirectory</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Serve static media files from app/media subdirectory</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Serve static media files from app/media subdirectory</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/adamlofts/">adamlofts</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 5, 2008</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>.96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/media/">media</a> <a href="/tags/static-media/">static-media</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/943/download.txt" download="943.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/943/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>This view will serve media files from all media subdirectories of apps in your INSTALLED_APPS setting. Save the view as media.py in your django site folder and add to urls.py:</p>
+<pre><code>if settings.DEBUG:
+    urlpatterns += patterns('',
+        (r'^media/(?P&lt;appname&gt;\w+)/(?P&lt;path&gt;.+)$', 'devel_site.media.serve_apps')
+    )`
+</code></pre>
+<p>Now suppose your installed apps setting looks like:
+INSTALLED_APPS = ('org.myself.myapp', ...)</p>
+<p>Then a request to http://localhost/media/myapp/directory/file.css will serve the file org/myself/myapp/media/directory/file.css.</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40</pre></div></td><td class="code"><div class="highlight"><pre><span class="kn">import</span> <span class="nn">os</span>
+<span class="kn">import</span> <span class="nn">mimetypes</span>
+<span class="kn">from</span> <span class="nn">django.conf</span> <span class="kn">import</span> <span class="n">settings</span>
+<span class="kn">from</span> <span class="nn">django.shortcuts</span> <span class="kn">import</span> <span class="n">Http404</span>
+<span class="kn">from</span> <span class="nn">django.http</span> <span class="kn">import</span> <span class="n">HttpResponse</span>
+
+<span class="k">def</span> <span class="nf">serve_apps</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">appname</span><span class="p">,</span> <span class="n">path</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Serve static files from media folders in all installed apps</span>
+
+<span class="sd">    To use put a URL pattern such as:</span>
+<span class="sd">        (r&#39;^media/(?P&lt;appname&gt;\w+)/(?P&lt;path&gt;.+)$&#39;, &#39;media.serve_apps&#39;)</span>
+
+<span class="sd">    Then the media in my_installed_app/media will be available at the url media/my_installed_app</span>
+
+<span class="sd">    This view is intended for development purposes only and you should properly configure your</span>
+<span class="sd">    webserver to serve media in production use.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">for</span> <span class="n">app</span> <span class="ow">in</span> <span class="n">settings</span><span class="o">.</span><span class="n">INSTALLED_APPS</span><span class="p">:</span>
+        <span class="c"># Split of the last part of the app name; e.g. &#39;django.contrib.admin&#39; -&gt; &#39;admin&#39;</span>
+        <span class="n">app_short_name</span> <span class="o">=</span> <span class="n">app</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s">&#39;.&#39;</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">app_short_name</span> <span class="o">==</span> <span class="n">appname</span><span class="p">:</span>
+            <span class="c"># Work out the directory in which this module resides</span>
+            <span class="n">mod</span> <span class="o">=</span> <span class="nb">__import__</span><span class="p">(</span><span class="n">app</span><span class="p">)</span>
+            <span class="n">moddir</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">mod</span><span class="o">.</span><span class="n">__file__</span><span class="p">)</span>
+            
+            <span class="n">abspath</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">moddir</span><span class="p">,</span> <span class="s">&#39;media&#39;</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">abspath</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">Http404</span><span class="p">(</span><span class="s">&quot;Could not find media &#39;</span><span class="si">%s</span><span class="s">&#39; for app &#39;</span><span class="si">%s</span><span class="s">&#39; at location &#39;</span><span class="si">%s</span><span class="s">&#39;&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">appname</span><span class="p">,</span> <span class="n">abspath</span><span class="p">))</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">abspath</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">Http404</span><span class="p">(</span><span class="s">&quot;Media &#39;</span><span class="si">%s</span><span class="s">&#39; at &#39;</span><span class="si">%s</span><span class="s">&#39; is not a file&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">abspath</span><span class="p">))</span>
+            
+            <span class="c"># Return the file as a response guessing the mimetype</span>
+            <span class="n">mimetype</span> <span class="o">=</span> <span class="n">mimetypes</span><span class="o">.</span><span class="n">guess_type</span><span class="p">(</span><span class="n">abspath</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="s">&#39;application/octet-stream&#39;</span>
+            <span class="n">contents</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">abspath</span><span class="p">,</span> <span class="s">&#39;rb&#39;</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+            <span class="n">response</span> <span class="o">=</span> <span class="n">HttpResponse</span><span class="p">(</span><span class="n">contents</span><span class="p">,</span> <span class="n">mimetype</span><span class="o">=</span><span class="n">mimetype</span><span class="p">)</span>
+            <span class="n">response</span><span class="p">[</span><span class="s">&quot;Content-Length&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">contents</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">response</span>
+
+    <span class="k">raise</span> <span class="n">Http404</span><span class="p">(</span><span class="s">&quot;Could not find app of name &#39;</span><span class="si">%s</span><span class="s">&#39;&quot;</span> <span class="o">%</span> <span class="p">(</span><span class="n">appname</span><span class="p">,))</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1149" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/phxx/">phxx</a> (on August 5, 2008):</dt>
+          <dd class="px-2 pt-2"><p>A good Idea, but i think serving media files should be the job of an apache webserver or lighttpd or something similar. It would me more usefull to make the media directory in every app a good practice and then to make symbolic links in your real media directory.</p>
+          <p class="px-2"><a href="#c1149">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1150" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/carljm/">carljm</a> (on August 5, 2008):</dt>
+          <dd class="px-2 pt-2"><p>phxx: Um, the suggested usage clearly indicates this is for development use, not production.  </p>
+<p>This is a great idea.  It liberates me from making all those symlinks, which become a huge pain when multiple developers are working on the same project on different systems with different path setups.  +1 from me, wish I'd thought of it!</p>
+          <p class="px-2"><a href="#c1150">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1151" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/phxx/">phxx</a> (on August 5, 2008):</dt>
+          <dd class="px-2 pt-2"><p>Oh right. I've overseen the <code>if settings.DEBUG</code>.</p>
+          <p class="px-2"><a href="#c1151">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1152" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/carljm/">carljm</a> (on August 5, 2008):</dt>
+          <dd class="px-2 pt-2"><p>I also have project-wide media in MEDIA_ROOT that I'd like to have served at media/.  I just removed the final line (raise Http404...) and replaced it with this:</p>
+<pre><code># if app not found, fall back to regular static serve from MEDIA_ROOT
+full_path = "%s/%s" % (appname, path)
+return serve(request, path=full_path, document_root=settings.MEDIA_ROOT)
+</code></pre>
+<p>And added this near the top:</p>
+<pre><code>from django.views.static import serve
+</code></pre>
+          <p class="px-2"><a href="#c1152">#</a></p></dd>
+      </div>
+    
+      <div class="bg-gray-100 rounded-md border border-base-gray-400 mt-4">
+          <dt id="c1199" class="bg-neutral-200 rounded-t-md px-2 pt-1"><a href="/users/carljm/">carljm</a> (on August 14, 2008):</dt>
+          <dd class="px-2 pt-2"><p>One other note - this code is Python 2.5 specific as written.  It can easily be made compatible with previous versions by replacing this line:</p>
+<pre><code>app_short_name = app.rpartition('.')[2]
+</code></pre>
+<p>with:</p>
+<pre><code>app_short_name = app.rsplit('.', 1)[-1]
+</code></pre>
+          <p class="px-2"><a href="#c1199">#</a></p></dd>
+      </div>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

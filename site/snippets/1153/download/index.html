@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1153</title>
+<pre>from django.utils.encoding import smart_str
+from django.core.urlresolvers import get_callable, RegexURLResolver, get_resolver
+from django.template import Node, NodeList, TextNode, TemplateSyntaxError, Library, resolve_variable
+from django.conf import settings
+
+register = Library()
+
+def do_ifactive(parser, token):
+    &quot;&quot;&quot;
+    Defines a conditional block tag, &quot;ifactive&quot; that switches based on whether the active request 
+    is being handled by a particular view (with optional args and kwargs).
+    
+    Has the form:
+    
+    {% ifactive request path.to.view %}
+        [Block to render if path.to.view is the active view]
+    {% else %}
+        [Block to render if path.to.view is not the active view]
+    {% endifactive %}
+
+    &#x27;request&#x27; is a context variable expression which resolves to the HttpRequest object for the current
+    request. (Additionally, the ActiveViewMiddleware must be installed for this to work.)
+
+    &#x27;path.to.view&#x27; can be a string with a python import path (which must be mentioned in the urlconf),
+    or a name of a urlpattern (i.e., same as the argument to the {% url %} tag).
+    
+    You can also pass arguments or keyword arguments in the same form as accepted by the {% url %} tag,
+    e.g.:
+    
+    {% ifactive request path.to.view var1=&quot;bar&quot;,var2=var.prop %}...{% endifactive %}   
+    
+    or:
+    
+    {% ifactive request path.to.view &quot;bar&quot;,var.prop %}...{% endifactive %}   
+    
+    The else block is optional.
+    &quot;&quot;&quot;
+
+    end_tag = &#x27;endifactive&#x27;
+
+    active_nodes = parser.parse((end_tag,&#x27;else&#x27;))    
+    end_token = parser.next_token()
+    if end_token.contents == &#x27;else&#x27;:
+        inactive_nodes = parser.parse((end_tag,))
+        parser.delete_first_token()
+    else:
+        inactive_nodes = None
+
+    tag_args = token.contents.split(&#x27; &#x27;)
+    if len(tag_args) &lt; 3:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; takes at least two arguments&quot;
+                                  &quot; (context variable with the request, and path to a view)&quot; % tag_args[0])
+    
+    request_var = tag_args[1]
+    view_name = tag_args[2]
+    args, kwargs = _parse_url_args(parser, tag_args[3:])
+    
+    return ActiveNode(request_var, view_name, args, kwargs, active_nodes, inactive_nodes)
+       
+register.tag(&#x27;ifactive&#x27;, do_ifactive)
+
+class ActiveNode(Node):
+    
+    def __init__(self, request_var, view_name, args, kwargs, active_nodes, inactive_nodes=None):
+        self.request_var = request_var
+        self.view_name = view_name
+        self.args = args
+        self.kwargs = kwargs
+        self.active_nodes = active_nodes
+        self.inactive_nodes = inactive_nodes
+    
+    def render(self, context):        
+
+        request = resolve_variable(self.request_var, context)
+
+        view, default_args = _get_view_and_default_args(self.view_name)        
+                
+        if getattr(request, &#x27;_view_func&#x27;, None) is view:        
+            
+            resolved_args = [arg.resolve(context) for arg in self.args]                                               
+            if request._view_args == resolved_args:
+            
+                resolved_kwargs = dict([(k, v.resolve(context)) for k, v in self.kwargs.items()])
+                resolved_kwargs.update(default_args)
+                                               
+                if request._view_kwargs == resolved_kwargs:
+                    return self.active_nodes.render(context)
+        
+        if self.inactive_nodes is not None:    
+            return self.inactive_nodes.render(context)
+        else:
+            return &#x27;&#x27;
+
+def _get_patterns_map(resolver, default_args=None):
+    &quot;&quot;&quot;
+    Recursively generates a map of 
+    (pattern name or path to view function) -&gt; (view function, default args)    
+    &quot;&quot;&quot;
+
+    patterns_map = {}
+    
+    if default_args is None:
+        default_args = {}
+
+    for pattern in resolver.url_patterns:
+    
+        pattern_args = default_args.copy()
+    
+        if isinstance(pattern, RegexURLResolver):
+            pattern_args.update(pattern.default_kwargs)
+            patterns_map.update(_get_patterns_map(pattern, pattern_args))
+        else:
+            pattern_args.update(pattern.default_args)
+        
+            if pattern.name is not None:
+                patterns_map[pattern.name] = (pattern.callback, pattern_args)
+            
+            # HACK: Accessing private attribute of RegexURLPattern
+            callback_str = getattr(pattern, &#x27;_callback_str&#x27;, None)
+            if callback_str is not None:    
+                patterns_map[pattern._callback_str] = (pattern.callback, pattern_args)
+        
+    return patterns_map    
+
+_view_name_cache = None
+
+def _get_view_and_default_args(view_name):
+    &quot;&quot;&quot;
+    Given view_name (a path to a view or a name of a urlpattern,
+    returns the view function and a dict containing any default kwargs
+    that are specified in the urlconf for that view.
+    &quot;&quot;&quot;
+
+    global _view_name_cache
+    
+    if _view_name_cache is None:
+        _view_name_cache = _get_patterns_map(get_resolver(None))               
+        
+    try:
+        return _view_name_cache[view_name]
+    except KeyError:
+        raise KeyError(&quot;%s does not match any urlpatterns&quot; % view_name)   
+    
+def _parse_url_args(parser, bits):
+    &quot;&quot;&quot;
+    Parses URL parameters in the same way as the {% url %} tag.    
+    &quot;&quot;&quot;
+
+    args = []
+    kwargs = {}
+    
+    for bit in bits:
+        for arg in bit.split(&quot;,&quot;):
+            if &#x27;=&#x27; in arg:
+                k, v = arg.split(&#x27;=&#x27;, 1)
+                k = k.strip()
+                kwargs[smart_str(k,&#x27;ascii&#x27;)] = parser.compile_filter(v)
+            elif arg:
+                args.append(parser.compile_filter(arg))
+    
+    return args, kwargs
+                        
+
+class ActiveViewMiddleware(object):
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        &quot;&quot;&quot;
+        Records the view function used on this request and its *args and **kwargs.
+        Needed by {% ifactive %} to determine if a particular view is currently active.
+        &quot;&quot;&quot;
+        request._view_func = view_func
+        request._view_args = list(view_args)
+        request._view_kwargs = view_kwargs</pre>

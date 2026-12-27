@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 998</title>
+<pre># -------- the usage (the good stuff first)
+
+# models.py
+
+class Category(OrderedModel):
+    name = models.CharField(max_length=50)
+
+    def __unicode__(self):
+        return self.name
+
+# admin.py
+class CategoryAdmin(admin.ModelAdmin):
+    list_display = (&#x27;name&#x27;, &#x27;order&#x27;, &#x27;order_link&#x27;) # notice the order_link !!
+admin.site.register(Category, CategoryAdmin)
+
+
+
+
+# -------- the metaclass
+
+from django.contrib.contenttypes.models import ContentType
+from django.core.urlresolvers import reverse
+from django.db import models
+
+class OrderedModel(models.Model):
+    order = models.PositiveIntegerField(editable=False)
+
+    def save(self):
+        if not self.id:
+            try:
+                self.order = self.__class__.objects.all().order_by(&quot;-order&quot;)[0].order + 1
+            except IndexError:
+                self.order = 0
+        super(OrderedModel, self).save()
+        
+
+    def order_link(self):
+        model_type_id = ContentType.objects.get_for_model(self.__class__).id
+        model_id = self.id
+        kwargs = {&quot;direction&quot;: &quot;up&quot;, &quot;model_type_id&quot;: model_type_id, &quot;model_id&quot;: model_id}
+        url_up = reverse(&quot;admin-move&quot;, kwargs=kwargs)
+        kwargs[&quot;direction&quot;] = &quot;down&quot;
+        url_down = reverse(&quot;admin-move&quot;, kwargs=kwargs)
+        return &#x27;&lt;a href=&quot;%s&quot;&gt;up&lt;/a&gt; | &lt;a href=&quot;%s&quot;&gt;down&lt;/a&gt;&#x27; % (url_up, url_down)
+    order_link.allow_tags = True
+    order_link.short_description = &#x27;Move&#x27;
+    order_link.admin_order_field = &#x27;order&#x27;
+
+
+    @staticmethod
+    def move_down(model_type_id, model_id):
+        try:
+            ModelClass = ContentType.objects.get(id=model_type_id).model_class()
+
+            lower_model = ModelClass.objects.get(id=model_id)
+            higher_model = ModelClass.objects.filter(order__gt=lower_model.order)[0]
+            
+            lower_model.order, higher_model.order = higher_model.order, lower_model.order
+
+            higher_model.save()
+            lower_model.save()
+        except IndexError:
+            pass
+        except ModelClass.DoesNotExist:
+            pass
+                
+    @staticmethod
+    def move_up(model_type_id, model_id):
+        try:
+            ModelClass = ContentType.objects.get(id=model_type_id).model_class()
+
+            higher_model = ModelClass.objects.get(id=model_id)
+            lower_model = ModelClass.objects.filter(order__lt=higher_model.order)[0]
+
+            lower_model.order, higher_model.order = higher_model.order, lower_model.order
+
+            higher_model.save()
+            lower_model.save()
+        except IndexError:
+            pass
+        except ModelClass.DoesNotExist:
+            pass
+
+    class Meta:
+        ordering = [&quot;order&quot;]
+        abstract = True
+
+
+# -------- the view
+
+from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.contenttypes.models import ContentType
+from django.http import HttpResponseRedirect
+from models import OrderedModel
+from django.db import transaction
+
+@staff_member_required
+@transaction.commit_on_success
+def admin_move_ordered_model(request, direction, model_type_id, model_id):
+    if direction == &quot;up&quot;:
+        OrderedModel.move_up(model_type_id, model_id)
+    else:
+        OrderedModel.move_down(model_type_id, model_id)
+    
+    ModelClass = ContentType.objects.get(id=model_type_id).model_class()
+    
+    app_label = ModelClass._meta.app_label
+    model_name = ModelClass.__name__.lower()
+
+    url = &quot;/admin/%s/%s/&quot; % (app_label, model_name)
+    
+    return HttpResponseRedirect(url)
+
+
+# -------- the url config
+
+urlpatterns = patterns(&#x27;&#x27;,
+    # ...
+    url(r&#x27;^admin/orderedmove/(?P&lt;direction&gt;up|down)/(?P&lt;model_type_id&gt;\d+)/(?P&lt;model_id&gt;\d+)/$&#x27;, &#x27;your.views.admin_move_ordered_model&#x27;, name=&quot;admin-move&quot;),
+    # ...
+)
+
+</pre>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 956</title>
+<pre>
+from django import forms
+
+def autostrip(cls):
+    fields = [(key, value) for key, value in cls.base_fields.iteritems() if isinstance(value, forms.CharField)]
+    for field_name, field_object in fields:
+        def get_clean_func(original_clean):
+            return lambda value: original_clean(value and value.strip())
+        clean_func = get_clean_func(getattr(field_object, &#x27;clean&#x27;))
+        setattr(field_object, &#x27;clean&#x27;, clean_func)
+    return cls
+
+__test__ = {&#x27;USAGE&#x27;: &quot;&quot;&quot;
+
+# Few lines to configure the test environment...
+&gt;&gt;&gt; from django.conf import settings
+&gt;&gt;&gt; settings.configure()
+
+# Lets define a form that will be used for the test. Note last line of this block, thats how
+# we apply ``autostrip`` decorator.
+&gt;&gt;&gt; class PersonForm(forms.Form):
+...     name = forms.CharField(min_length=2, max_length=10)
+...     email = forms.EmailField()
+...     
+...     def clean_name(self):
+...         return self.cleaned_data[&#x27;name&#x27;].capitalize()
+&gt;&gt;&gt; PersonForm = autostrip(PersonForm)
+
+# Lets see how autostrip works against data with leading and trailing whitespace.
+# Autostrip is performed on ``CharField``s and all its descendants such as ``EmailField``,
+# ``URLField``, ``RegexField``, etc.
+&gt;&gt;&gt; form = PersonForm({&#x27;name&#x27;: &#x27;  Victor  &#x27;, &#x27;email&#x27;: &#x27;  secret@example.ru  &#x27;})
+&gt;&gt;&gt; form.is_valid()
+True
+&gt;&gt;&gt; form.cleaned_data
+{&#x27;name&#x27;: u&#x27;Victor&#x27;, &#x27;email&#x27;: u&#x27;secret@example.ru&#x27;}
+
+# ``clean_*`` methods works after stripping, so the letter and not the space is capitalized:
+&gt;&gt;&gt; form = PersonForm({&#x27;name&#x27;: &#x27;  victor&#x27;, &#x27;email&#x27;: &#x27;zz@zz.zz&#x27;})
+&gt;&gt;&gt; form.is_valid()
+True
+&gt;&gt;&gt; form.cleaned_data
+{&#x27;name&#x27;: u&#x27;Victor&#x27;, &#x27;email&#x27;: u&#x27;zz@zz.zz&#x27;}
+
+# min_length constraint is checked after strip, so it is imposible now to shut up validator with
+# dummy spaces
+&gt;&gt;&gt; form = PersonForm({&#x27;name&#x27;: &#x27;  E  &#x27;, &#x27;email&#x27;: &#x27;zz@zz.zz&#x27;})
+&gt;&gt;&gt; form.is_valid()
+False
+&gt;&gt;&gt; form.errors
+{&#x27;name&#x27;: [u&#x27;Ensure this value has at least 2 characters (it has 1).&#x27;]}
+
+# max_length constraint is checked after strip as well
+&gt;&gt;&gt; form = PersonForm({&#x27;name&#x27;: &#x27;            Victor              &#x27;, &#x27;email&#x27;: &#x27;zz@zz.zz&#x27;})
+&gt;&gt;&gt; form.is_valid()
+True
+
+&quot;&quot;&quot;}
+
+if __name__ == &quot;__main__&quot;:
+    import doctest
+    doctest.testmod()
+</pre>

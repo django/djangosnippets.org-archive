@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1214</title>
+<pre># -*- coding: iso-8859-1 -*-
+# $Id: has_perm.py 128 2008-10-02 11:28:43Z tguettler $
+# $HeadURL: svn+ssh://svnserver/svn/djangotools/trunk/utils/has_perm.py $
+
+
+u&#x27;&#x27;&#x27;
+
+has_perm.py: Check if a user can access a view without calling it
+
+One of the goals:
+ You can disable or hide a link if the user must not call it. 
+
+
+Usage:
+
+# file views.py
+def myview(request, ...):
+
+    return ...
+myview.has_perm=STRING_BOOL_OR_METHOD
+
+STRING_BOOL_OR_METHOD:
+ - &#x27;is_staff&#x27;, &#x27;is_superuser&#x27;, &#x27;is_authenticated&#x27;
+ - True (everybody can access it), False (nobody can access it)
+ - method which returns True, False or HttpResponse
+
+If you install the HasPermMiddleware, you don&#x27;t need to check access in your view method.
+
+http://www.djangosnippets.org/snippets/1214/
+
+&#x27;&#x27;&#x27;
+
+# Python
+import logging
+
+# Django
+import django
+from django.http import Http404
+from django.core.urlresolvers import get_resolver
+from django.contrib.auth.models import Permission
+
+# Project
+from django.conf import settings
+
+def has_perm(request, url):
+    sn=request.META[&#x27;SCRIPT_NAME&#x27;]
+    if sn is None:
+        sn=&#x27;&#x27;
+    else:
+        assert url.startswith(sn), u&#x27;URL=%s does not start with SCRIPT_NAME=%s&#x27; % (
+            url, sn)
+    url_orig=url
+    url=url[len(sn):]
+    resolver=get_resolver(None)
+    try:
+        view_func, view_args, view_kwargs = resolver.resolve(url)
+    except Http404, exc:
+        raise Exception(&#x27;could not resolve url: %r %r&#x27; % (url, url_orig))
+    return not check_deny(request, view_func, view_args, view_kwargs)
+
+def check_deny(request, view_func, view_args, view_kwargs):
+    view_name=&#x27;%s.%s&#x27; % (view_func.__module__, view_func.__name__)
+    has_perm=getattr(view_func, &#x27;has_perm&#x27;, view_func)
+    if has_perm is view_func:
+        # Attribute does not exist
+        raise AttributeError(u&#x27;View %s does not have attribute has_perm&#x27; % (
+                view_name))
+    if has_perm is True:
+        return
+    if has_perm is False:
+        return True
+
+    if isinstance(has_perm, basestring):
+        count=has_perm.count(&#x27;.&#x27;)
+        if count==1:
+            if settings.DEBUG:
+                app_label, codename = has_perm.split(&#x27;.&#x27;)
+                perms=Permission.objects.filter(codename=codename, content_type__app_label=app_label)
+                if not len(perms)==1:
+                    raise Exception(&#x27;permission string &quot;%s&quot;: No or more than one permission objects found: %s&#x27; % (
+                            has_perm, perms))
+            if request.user.has_perm(has_perm):
+                return
+            else:
+                return True
+</pre>

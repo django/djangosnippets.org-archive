@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1513</title>
+<pre># models.py
+
+
+from django.db import models
+from django.contrib.contenttypes.models import ContentType
+
+&quot;&quot;&quot; Managers &quot;&quot;&quot;
+class LastIdentifierManager(models.Manager):     
+    
+    def get_new_id(self, obj):
+        &quot;&quot;&quot;
+        Getting a new ID according to the content type.
+        It retrieves the last saved value and adds 1.
+        then, this new value is saved and returned.
+        &quot;&quot;&quot;
+        if isinstance(obj, models.base.ModelBase):
+            content_type = ContentType.objects.get_for_model(obj)
+        else:
+            content_type = obj
+
+        lastidentifier, created = self.get_or_create(content_type=content_type)
+        lastidentifier.value += 1
+        lastidentifier.save()
+        return lastidentifier.value
+
+&quot;&quot;&quot;Model&quot;&quot;&quot;        
+class LastIdentifier(models.Model):
+    value = models.IntegerField(&#x27;last ID&#x27;, default=0)
+    content_type = models.ForeignKey(ContentType, verbose_name=&#x27;content type&#x27;, unique=True)
+   
+    objects = LastIdentifierManager()
+
+    class Meta:
+        verbose_name = &#x27;last ID&#x27;
+        verbose_name_plural = &#x27;last IDs&#x27;
+
+    def __unicode__(self):
+        return &quot;%s - %s&quot; % (self.value, self.content_type)
+
+
+
+
+# views.py - sample view
+
+from apps.foo.models import Foo
+from apps.foo.models import LastIdentifier
+from django.http import HttpResponse
+
+    def identifier(request):
+        ref = LastIdentifier.objects.get_new_id(Foo)
+        return HttpResponse(ref)
+
+
+</pre>

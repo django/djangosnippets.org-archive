@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1645</title>
+<pre>&quot;&quot;&quot;
+Django template tags to enable the use of the modconcat Apache module. Set ENABLE_CONCAT=True in settings.py to enable.
+
+http://code.google.com/p/modconcat
+&quot;&quot;&quot;
+
+import re
+HREF_PATTERN = re.compile(&#x27;href=&quot;([^&quot;]*)&quot;&#x27;)
+SRC_PATTERN = re.compile(&#x27;src=&quot;([^&quot;]*)&quot;&#x27;)
+
+from django import template
+from django.template import Template
+register = template.Library()
+
+from django.conf import settings
+
+def _concat_enabled():
+    &quot;&quot;&quot; Tests if concatenation is enabled in the settings file. &quot;&quot;&quot;
+    return hasattr(settings, &#x27;ENABLE_CONCAT&#x27;) and settings.ENABLE_CONCAT
+
+@register.tag
+def cssconcat(parser, token):
+    &quot;&quot;&quot;
+    Takes a block of one or more &lt;link&gt; elements, concatenates all of the href&#x27;s together
+    into a single href suitable for modconcat. Example:
+    
+    &lt;link href=&quot;/site_media/a.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt; 
+    &lt;link href=&quot;/site_media/b.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt; 
+    &lt;link href=&quot;/site_media/c.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt; 
+    
+    ...becomes...
+    
+    &lt;link href=&quot;/site_media/??a.css,b.css,c.css&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt;     
+    &quot;&quot;&quot;
+    tag_name, basepath = token.split_contents()
+    nodelist = parser.parse((&#x27;endcssconcat&#x27;,))
+    parser.delete_first_token()
+    
+    return ConcatCssNode(nodelist, basepath[1:-1]) #strip quotes
+
+@register.tag
+def jsconcat(parser, token):
+    &quot;&quot;&quot;
+    Takes a block of one or more &lt;script&gt; elements, concatenates all of the src&#x27;s together
+    into a single src suitable for modconcat. Example:
+
+    &lt;script src=&quot;/site_media/a.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt; 
+    &lt;script src=&quot;/site_media/b.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt; 
+    &lt;script src=&quot;/site_media/c.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt; 
+
+    ...becomes...
+    
+    &lt;script src=&quot;/site_media/??a.js,b.js,c.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt; 
+    &quot;&quot;&quot;
+    tag_name, basepath = token.split_contents()
+    nodelist = parser.parse((&#x27;endjsconcat&#x27;,))
+    parser.delete_first_token()
+    
+    return ConcatJavascriptNode(nodelist, basepath[1:-1]) #strip quotes
+
+class ConcatCssNode(template.Node):
+    &quot;&quot;&quot; Renders the cssconcat template tag &quot;&quot;&quot;
+    def __init__(self, nodelist, basepath):
+        self.nodelist = nodelist
+        self.basepath = basepath
+        
+    def render(self, context):
+        &quot;&quot;&quot; Renders the cssconcat template tag &quot;&quot;&quot;
+        if _concat_enabled():
+            output = self.nodelist.render(context)
+            basepath = Template(self.basepath).render(context)
+            css_paths = HREF_PATTERN.findall(output)
+            return u&#x27;&lt;link href=&quot;%s??%s&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; /&gt;&#x27; % \
+                (basepath, &#x27;,&#x27;.join(css_paths).replace(basepath, &#x27;&#x27;))
+
+        return self.nodelist.render(context)
+
+class ConcatJavascriptNode(template.Node):
+    &quot;&quot;&quot; Renders the jsconcat template tag &quot;&quot;&quot;
+    def __init__(self, nodelist, basepath):
+        self.nodelist = nodelist
+        self.basepath = basepath
+
+    def render(self, context):
+        &quot;&quot;&quot; Renders the jsconcat template tag &quot;&quot;&quot;        
+        if _concat_enabled():
+            output = self.nodelist.render(context)   
+            basepath = Template(self.basepath).render(context)     
+            javascript_paths = SRC_PATTERN.findall(output)
+            return u&#x27;&lt;script src=&quot;%s??%s&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt; &#x27; % \
+                (basepath, &#x27;,&#x27;.join(javascript_paths).replace(basepath, &#x27;&#x27;))
+
+        return self.nodelist.render(context)</pre>

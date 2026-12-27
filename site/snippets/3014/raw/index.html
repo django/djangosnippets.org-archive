@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 3014</title>
+<pre>&quot;&quot;&quot;
+Demonstration to use concepts in Django.
+
+A concept defines a generic model but doesn&#x27;t implement the model itself.
+Concepts can be produced and consumed.
+A producer isn&#x27;t aware of anything, we set details at runtime.
+A consumer isn&#x27;t aware of the producer, but only knows the concept.
+&quot;&quot;&quot;
+from django.core.exceptions import ImproperlyConfigured
+from django.db import models
+from django.utils.importlib import import_module
+
+
+def load_class(fqc):
+    &quot;&quot;&quot;
+    Load a class by its fully qualified classname and return the class.
+    &quot;&quot;&quot;
+    try:
+        mod_name, klass_name = fqc.rsplit(&#x27;.&#x27;, 1)
+        mod = import_module(mod_name)
+    except ImportError, e:
+        raise ImproperlyConfigured((&#x27;Error importing module {0}: &quot;{1}&quot;&#x27;.format(mod_name, e)))
+    try:
+        klass = getattr(mod, klass_name)
+    except AttributeError:
+        raise ImproperlyConfigured((&#x27;Module &quot;{0}&quot; does not define a &quot;{1}&quot; class&#x27;.format(mod_name, klass_name)))
+    return klass
+
+
+class Product(models.Model):
+    &quot;&quot;&quot;
+    A normal model that will be a producer.
+
+    &gt;&gt;&gt; product = Product.objects.create(name=&quot;regular_test&quot;)
+    &gt;&gt;&gt; product.name
+    &#x27;regular_test&#x27;
+    &quot;&quot;&quot;
+    name = models.CharField(max_length=255)
+
+
+class ProductConcept(object):
+    &quot;&quot;&quot;
+    The Product concept.
+    A Product has a field description.
+    &quot;&quot;&quot;
+    mapping = {}
+
+    @property
+    def description(self):
+        &quot;&quot;&quot;
+        Proxy the function call to the producer
+        &quot;&quot;&quot;
+        return getattr(self, self.mapping[&#x27;description&#x27;])
+
+    @description.setter
+    def description(self, value):
+        &quot;&quot;&quot;
+        Proxy the set operation to the producer
+        &quot;&quot;&quot;
+        setattr(self, self.mapping[&#x27;description&#x27;], value)
+
+    def __unicode__(self):
+        return self.description
+
+
+# Map the concepts to producers
+CONCEPTS = [
+    (&#x27;{0}.{1}&#x27;.format(Product.__module__, Product.__name__), {
+        &#x27;description&#x27;: &#x27;name&#x27;,
+    }),
+]
+
+class Meta:
+    proxy = True
+
+# Set the producer at runtime
+for producer, mapping in CONCEPTS:
+    attrs = {
+        &#x27;__metaclass__&#x27;: Meta,
+        &#x27;__module__&#x27;: __name__,
+        &#x27;mapping&#x27;: mapping,
+    }
+    ProductConcept = type(&#x27;ProductConcept&#x27;, (load_class(producer), ProductConcept,), attrs)
+
+
+class Test(object):
+    &quot;&quot;&quot;
+    &gt;&gt;&gt; obj = ProductConcept.objects.create(description=&quot;producer_test&quot;)
+    &gt;&gt;&gt; obj.description
+    &#x27;producer_test&#x27;
+    &gt;&gt;&gt; ProductConcept.objects.filter(**{
+    ...     ProductConcept.mapping[&#x27;description&#x27;]: &#x27;producer_test&#x27;,
+    ... })
+    [&lt;ProductConcept: producer_test&gt;]
+    &quot;&quot;&quot;
+
+
+class Order(models.Model):
+    &quot;&quot;&quot;
+    A normal model that consumes a concept in a foreign key.
+
+    &gt;&gt;&gt; product = ProductConcept.objects.create(description=&quot;consumer_test&quot;)
+    &gt;&gt;&gt; order = Order.objects.create(product=product)
+    &gt;&gt;&gt; order.product.description
+    &#x27;consumer_test&#x27;
+    &quot;&quot;&quot;
+    product = models.ForeignKey(ProductConcept)
+</pre>

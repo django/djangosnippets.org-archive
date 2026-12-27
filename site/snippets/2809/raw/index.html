@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2809</title>
+<pre>from django.forms import ValidationError
+from django.forms.fields import Field, EMPTY_VALUES
+from django.utils.encoding import smart_unicode
+from django.utils.translation import ugettext_lazy as _
+import re
+import types
+
+class UKPhoneNumberField(Field):
+    default_error_messages = {
+        &#x27;partial&#x27;: _(&#x27;Phone number must include an area code.&#x27;),
+        &#x27;non_uk&#x27;: _(&#x27;Phone number must be a UK number.&#x27;),
+        &#x27;length_range&#x27;: _(&#x27;Phone number must be between %d and %d digits&#x27;),
+        &#x27;length&#x27;: _(&#x27;Phone number must be %d digits&#x27;),
+        &#x27;reject_premium&#x27;: _(&#x27;Phone number can\&#x27;t be premium rate.&#x27;),
+        &#x27;reject_service&#x27;: _(&#x27;Phone number can\&#x27;t be a service number.&#x27;)
+    }
+    
+    number_specs = (
+        (r&#x27;^01(1\d|\d1)&#x27;,          None,     (4, 3, 4)),
+        (r&#x27;^016977\d{4}$&#x27;,         None,     (6, 4)),
+        (r&#x27;^01(3873|5(242|39[456])|697[347]|768[347]|9467)&#x27;, None, (6, 5)),
+        (r&#x27;^01&#x27;,                   None,     (5, (5, 6))),
+        (r&#x27;^0500\d{6}$&#x27;,           None,     (4, 6)),
+        (r&#x27;^0(2[03489]|5[56])&#x27;,    None,     (3, 4, 4)),
+        (r&#x27;^03[0347]&#x27;,             None,     (4, 3, 4)),
+        (r&#x27;^07([1-57-9]|624)&#x27;,     None,     (5, 6)),
+        (r&#x27;^070&#x27;,                 &#x27;premium&#x27;, (3, 6)),
+        (r&#x27;^08(001111|454647)$&#x27;,   None,     (4, 4)),
+        (r&#x27;^0800\d{6}$&#x27;,           None,     (4, 6)),
+        (r&#x27;^08[047]\d{8}$&#x27;,        None,     (4, 3, 4)),
+        (r&#x27;^09&#x27;,                  &#x27;premium&#x27;, (4, 3, 4)),
+        (r&#x27;^11[68]&#x27;,              &#x27;service&#x27;, (3, 3)),
+        (r&#x27;^999$&#x27;,                &#x27;service&#x27;, (3,)),
+        (r&#x27;^1&#x27;,                   &#x27;service&#x27;, None),
+    )
+    
+    def __init__(self, *args, **kwargs):
+        self.reject = set(kwargs.pop(&#x27;reject&#x27;, ()))
+        super(UKPhoneNumberField, self).__init__(*args, **kwargs)
+    
+    def clean(self, value):
+        super(UKPhoneNumberField, self).clean(value)
+        
+        value = smart_unicode(value)
+        
+        if value in EMPTY_VALUES:
+            return u&#x27;&#x27;
+        
+        value = re.sub(r&#x27;[^0-9+]&#x27;,        r&#x27;&#x27;,  value)
+        value = re.sub(r&#x27;(?&lt;!^)\+&#x27;,       r&#x27;&#x27;,  value)
+        value = re.sub(r&#x27;^\+44(?=[1-9])&#x27;, r&#x27;0&#x27;, value)
+        value = re.sub(r&#x27;^\+44(?=0)&#x27;,     r&#x27;&#x27;,  value)
+        
+        if re.match(r&#x27;^(\+(?!44)|00)&#x27;, value):
+            raise ValidationError(self.error_messages[&#x27;non_uk&#x27;])
+        
+        number_spec = self.get_number_spec(value)
+        
+        if not number_spec:
+            raise ValidationError(self.error_messages[&#x27;partial&#x27;])
+        
+        if number_spec[0] in self.reject:
+            raise ValidationError(self.error_messages[&#x27;reject_%s&#x27; % number_spec[0]])
+        
+        if not self.valid_length(value, number_spec):
+            min_length, max_length = self.spec_lengths(number_spec)
+            if min_length == max_length:
+                raise ValidationError(self.error_messages[&#x27;length&#x27;]
+                    % min_length)
+            else:
+                raise ValidationError(self.error_messages[&#x27;length_range&#x27;]
+                    % (min_length, max_length))
+        
+        return self.format_number(value, number_spec)
+    
+    def get_number_spec(self, value):
+        for number_spec in self.number_specs:
+            if re.match(number_spec[0], value):
+                return number_spec[1:]
+        return None
+    
+    def spec_lengths(self, number_spec):
+        if not number_spec[1]:
+            return None, None
+        if type(number_spec[1][-1]) == types.TupleType:
+            min_length, max_length = number_spec[1][-1]
+            total = sum(number_spec[1][:-1])
+            min_length += total
+            max_length += total
+        else:
+            min_length = max_length = sum(number_spec[1])
+        return min_length, max_length
+    
+    def valid_length(self, value, number_spec):
+        min_length, max_length = self.spec_lengths(number_spec)
+        if min_length is not None and len(value) &lt; min_length: return False
+        if max_length is not None and len(value) &gt; max_length: return False
+        return True
+    
+    def format_number(self, value, number_spec):
+        if number_spec[1] is None:
+            components = (value,)
+        else:
+            components = []
+            position = 0
+            last_index = len(number_spec) - 1
+            for index, chunk in enumerate(number_spec[1]):
+                if index == last_index:
+                    components.append(value[position:])
+                else:
+                    components.append(value[position:position+chunk])
+                    position += chunk
+        return &#x27; &#x27;.join(components)
+</pre>

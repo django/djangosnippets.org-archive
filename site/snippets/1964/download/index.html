@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1964</title>
+<pre># -*- coding: utf-8 -*-
+&#x27;&#x27;&#x27;
+Created on 30 Apr 2010
+
+@author: trybik
+&#x27;&#x27;&#x27;
+import os
+import inspect
+from warnings import warn
+
+from django.template import Library, TemplateSyntaxError, Node, Context
+from django.template.loader import select_template
+from django.conf import settings
+from django.utils.encoding import smart_str
+from django.utils.translation import ugettext_lazy
+from django.core.urlresolvers import reverse, resolve
+from django.utils.safestring import mark_safe
+
+
+
+################################################################################
+# Django URL and views tools
+################################################################################
+
+def resolve_view(path, urlconf=None):
+    &#x27;&#x27;&#x27;
+    Get the view function resolved by the URL path.
+    &#x27;&#x27;&#x27;
+    view,_,_ = resolve(path, urlconf=urlconf)
+    return getattr(view, &#x27;view_func&#x27;, view)
+
+def view_app_label(view_func):
+    &#x27;&#x27;&#x27;
+    Get the app label of the view function.
+
+    Looks in the INSTALLED_APPS and if found matching app then trims the view&#x27;s
+    app name according to INSTALLED_APPS entry. Otherwise tries to trim the
+    &#x27;views&#x27; part of the module name. If that was not successful simply return
+    the view function module name.
+
+    ATTENTION: to be sure that this function works as expected, if view is
+               decorated then make sure that all of the decorators either
+               - use functools.wraps (or django.utils.functional.wraps)
+               or
+               - explicitly copy  __module__ attribute of the decorated view.
+    &#x27;&#x27;&#x27;
+    # Can&#x27;t really use:
+    #    return view_func.func_globals[&#x27;__package__&#x27;]
+    # mainly due to the fact that update_wrapper does not copy func_globals.
+    for app_label in settings.INSTALLED_APPS:
+        if view_func.__module__.startswith(app_label) and\
+           (len(view_func.__module__) == len(app_label) or\
+            view_func.__module__[len(app_label)] == &#x27;.&#x27;):
+            return app_label
+    warn(&#x27;Application label for %s.%s() view has not been found in INSTALLED_APPS.&#x27; % (view_func.__module__, view_func.__name__))
+    modules = view_func.__module__.split(&#x27;.&#x27;)
+    if len(modules)&gt;1 and modules[-1] == &#x27;views&#x27;:
+        return &#x27;.&#x27;.join(modules[:-1])
+    return view_func.__module__
+
+
+
+################################################################################
+# Django template tools
+################################################################################
+
+def resolve_or_id(var, context):
+    &#x27;&#x27;&#x27;
+    Resolve variable in context or return identity.
+    &#x27;&#x27;&#x27;
+    if inspect.ismethod(getattr(var,&#x27;resolve&#x27;, None)):
+        return var.resolve(context)
+    return var
+
+def unquote(string):
+    &#x27;&#x27;&#x27;
+    Removes quotes form string if found.
+    &#x27;&#x27;&#x27;
+    if string[0] in (&#x27;&quot;&#x27;,&quot;&#x27;&quot;):
+        if string[0] == string[-1]:
+            string = string[1:-1]
+        else:
+            raise TemplateSyntaxError(&quot;Bad string quoting, found: %s.&quot; % string)
+    return string
+
+def context_pair(varname, value, context):
+    &#x27;&#x27;&#x27;
+    Pair (tuple) with varname and it&#x27;s value resolved form given context.
+
+    Value can be:
+    - a single value with string or any object that can be resolved
+    in context (e.g. Variable or FilterExpression) variable
+    or
+    - a pair (value, filters), where value is as described above and filters
+    is an iterable of callables to be called on the resolved value
+    &#x27;&#x27;&#x27;
+    filters = ()
+    if isinstance(value, tuple):
+        value, filters = value
+    value = resolve_or_id(value, context)
+    for filter in filters:
+        assert callable(filter), &quot;Callable expected in filters for the context-resolved value.&quot;
+        value = filter(value)
+    return (smart_str(varname,&#x27;ascii&#x27;), value)
+
+################################################################################
+# TAGS
+################################################################################
+
+
+register = Library()
+
+
+
+class SubIncludeNode(Node):
+    &#x27;&#x27;&#x27;
+    Loads and renders template like include node but:
+    [subdirectory]
+    1. loads a template from the given templates subdirectory
+       or, if not given, form the directory named as the app to which the view
+       which renders the template that used SubIncludeNode belongs to
+       or, if not found, directly from the TEMPLATE_DIRS;
+       Note: loading from the app template folders relies on the convention of
+       organizing templates in subdirectories of the TEMPLATE_DIRS.
+    [subcontext]
+    2. if any args or kwargs are given then only this subset of the context
+       variables is passed to the rendered template (vide
+       django.template.Library.inclusion_tag).
+    &#x27;&#x27;&#x27;
+
+    def __init__(self, template_name, args=[], kwargs={}, subdir=None):
+        &#x27;&#x27;&#x27;
+        If &#x27;template_name&#x27; and &#x27;subdir&#x27; as well as &#x27;args&#x27; list elements and
+        &#x27;kwargs&#x27; dictionary values implement method resolve() then this method
+        is used with current template context passed as a first argument.
+
+        For example, they can be instances of the FilterExpression class,
+        created via compile_filter()  method of the parser in the template tag
+        method or instances of the template Variable class. Note that they must
+        be passed from the tag function as an instances of the Variable class if
+        you want to use them as such.
+        &#x27;&#x27;&#x27;
+        self.template_name = template_name
+        self.subdir = subdir
+        self.args = args
+        self.kwargs = kwargs
+        super(SubIncludeNode, self).__init__()
+
+    def default_subdir(self, context):
+        &#x27;&#x27;&#x27;
+        As the deafult subdir get the app label of the view according to the
+        context&#x27;s &#x27;request.path&#x27; and the default &#x27;urlconf&#x27;.
+
+        Override this method if different strategy of calculating the default
+        template subdirectory is required.
+        &#x27;&#x27;&#x27;
+        assert context.has_key(&#x27;request&#x27;),\
+               &quot;The subdirectory and subcontext template node requires the request context processor to be installed. Edit your TEMPLATE_CONTEXT_PROCESSORS setting to insert &#x27;django.core.context_processors.request&#x27;.&quot;
+        # assumes that the subdirectory is named after the last part of the
+        # complex app label e.g. &#x27;auth&#x27; for &#x27;django.contrib.auth&#x27; app label
+        return view_app_label(resolve_view(context[&#x27;request&#x27;].path)).split(&#x27;.&#x27;)[-1]
+
+    def render(self, context):
+        &#x27;&#x27;&#x27;
+        The subcontext of the rendered template will include variables named
+        according to &#x27;self.kwargs&#x27; keys and variables named as the context
+        variables in the &#x27;args&#x27; list. If none given, then full context is passed
+        to the template included from the &#x27;self.subdir&#x27; subdirectory.
+        &#x27;&#x27;&#x27;
+        subcontext_dict = dict([context_pair(arg, arg, context) for arg in self.args])
+        subcontext_dict.update(
+            dict([context_pair(k, v, context) for k, v in self.kwargs.items()]))
+        template_context = Context(subcontext_dict)\
+                                if bool(subcontext_dict) else\
+                           context
+        try:
+            template_name = resolve_or_id(self.template_name, context)
+            # TODO: as a template loader? how to obtain current_app?
+            subdir = resolve_or_id(self.subdir, context) if self.subdir else\
+                     self.default_subdir(context)
+            # select template from the &#x27;subdir&#x27; or TEMPLATE_DIRS if not found
+            t = select_template([os.path.join(subdir, template_name), template_name])
+            return t.render(template_context)
+        except (TemplateSyntaxError, AssertionError):
+            if settings.TEMPLATE_DEBUG:
+                raise
+            return &#x27;&#x27;
+        except:
+            return &#x27;&#x27; # Fail silently for invalid included templates.
+
+
+def _parse_args_and_kwargs(parser, bits_iter, sep=&quot;,&quot;):
+    &#x27;&#x27;&#x27;
+    Parses bits created form token &quot;arg1,key1=val1, arg2 , ...&quot; after spliting
+    contents (separator is customizable). Returns list of args and dictionary of
+    kwargs.
+    &#x27;&#x27;&#x27;
+    args = []
+    kwargs = {}
+    for bit in bits_iter:
+        for arg in bit.split(sep):
+            if &#x27;=&#x27; in arg:
+                k, v = arg.split(&#x27;=&#x27;, 1)
+                k = k.strip()
+                kwargs[k] = parser.compile_filter(v)
+            elif arg:
+                args.append(parser.compile_filter(arg))
+    return args, kwargs
+
+
+def sub_include(parser, token):
+    &#x27;&#x27;&#x27;
+    Syntax::
+
+        {% sub_include template_name from subdir with arg1,key1=val1, ... %}
+        {% sub_include template_name with arg1,key1=val1, ... %}
+        {% sub_include template_name from subdir %}
+        {% sub_include template_name %}
+
+    Example usage::
+
+        {% sub_include &quot;login_or_signup_message.html&quot; from &quot;projects&quot; %}
+        # which is equivalent to
+        {% include &quot;projects/login_or_signup_message.html&quot; %}
+
+        {% sub_include &quot;login_or_signup_message.html&quot; next_url=&#x27;project_list&#x27; %}
+        # which is equivalent to having defined an inclusion_tag that passes
+        # &#x27;next_url&#x27; argument to the &quot;login_or_signup_message.html&quot; template;
+        # inclusion tag defined in the app which defines the view that renders
+        # template that uses the above tag
+    &#x27;&#x27;&#x27;
+    bits = token.split_contents()
+    if len(bits) &lt; 2:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; tag takes at least one argument: &#x27;[template_name]&#x27;&quot; % bits[0])
+    template_name = parser.compile_filter(bits[1])
+    subdir = None
+    args = []
+    kwargs = {}
+    if len(bits) &gt; 2:
+        if bits[2] == &#x27;from&#x27;:
+            if len(bits) &lt; 4:
+                raise TemplateSyntaxError(&quot;Expected subdirectory name following the &#x27;from&#x27; argument in &#x27;%s&#x27; tag.&quot; % bits[0])
+            subdir = parser.compile_filter(bits[3])
+            i = 4
+        else:
+            i = 2
+        if len(bits) &gt; i:
+            if bits[i] != &#x27;with&#x27;:
+                raise TemplateSyntaxError(&quot;Expected argument &#x27;with&#x27; in &#x27;%s&#x27; tag&quot; % bits[0])
+            if len(bits) &lt; i+2:
+                raise TemplateSyntaxError(&quot;Expected variables definitions &#x27;arg1,key1=val1, ...&#x27; following the &#x27;with&#x27; argument in &#x27;%s&#x27; tag.&quot; % bits[0])
+            args, kwargs = _parse_args_and_kwargs(parser, iter(bits[(i+1):]))
+    return SubIncludeNode(template_name, args, kwargs, subdir)
+sub_include = register.tag(sub_include)
+
+
+
+
+
+def info(parser, token):
+    &#x27;&#x27;&#x27;
+    Syntax::
+
+        {% info %}
+
+    Example usage::
+
+        {% info %}
+    &#x27;&#x27;&#x27;
+    bits = token.split_contents()
+    if len(bits) &gt; 1:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; tag takes no arguments.&quot; % bits[0])
+    return SubIncludeNode(&#x27;_info.html&#x27;)
+info = register.tag(info)
+
+
+
+def show_item(parser, token):
+    &#x27;&#x27;&#x27;
+    Show item; usually a model instance in a list.
+    Syntax::
+
+        {% show_item item %}
+
+    Example usage::
+
+        {% for user in users %}
+            {% show_item user %}
+        {% endfor %}
+    &#x27;&#x27;&#x27;
+    bits = token.split_contents()
+    if len(bits) &lt; 2:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; tag takes exactly one argument: [item].&quot; % bits[0])
+    item = parser.compile_filter(bits[1])
+    return SubIncludeNode(&#x27;_show_item.html&#x27;, kwargs={&#x27;item&#x27;: item})
+show_item = register.tag(show_item)
+
+
+
+def show_form(parser, token):
+    &#x27;&#x27;&#x27;
+    Display form.
+    Syntax::
+        {% show_form form id %}
+        {% show_form form id action_url=url_name classes=classes_str submit=submit_str template=template_name %}
+        TODO: {% show_form form id with_inputs type=val, type=val %} problem: repeatable types
+
+    where
+
+        form - Form instance variable
+        id - string with form id
+
+    and optionally (in any order)
+
+        action_url - target url (format as in the url tag); by default empty
+                     string is set as an action attribute value
+        classes - form CSS classes (space-separated - quoting needed in such
+                  case)
+        submit - submit input value; by default u&quot;Submit&quot;
+        template - template name for customizations (e.g. via extending default,
+                    &#x27;_show_form.html&#x27; template)
+
+    Example usage::
+
+        {% show_form form &quot;address_form&quot; &quot;address_create&quot; submit=&quot;Create &amp;raquo;&quot; classes=&quot;address popup&quot; %}
+    &#x27;&#x27;&#x27;
+    bits = token.split_contents()
+    if len(bits) &lt; 3:
+        raise TemplateSyntaxError(&quot;&#x27;%s&#x27; tag takes at least two arguments: [form] [id].&quot; % bits[0])
+    form = parser.compile_filter(bits[1])
+    id = parser.compile_filter(bits[2])
+    template_name = &#x27;_show_form.html&#x27;
+    defaults = {
+        &#x27;action_url&#x27;: None,
+        &#x27;classes&#x27;:&#x27;&#x27;,
+        &#x27;submit&#x27;:ugettext_lazy(u&quot;Submit&quot;),
+    }
+    if len(bits) &gt;= 3:
+        __, kwargs = _parse_args_and_kwargs(parser, iter(bits[4:]))
+        for key in (&#x27;action_url&#x27;, &#x27;classes&#x27;):
+            if key in kwargs:
+                defaults[key] = kwargs[key]
+        if &#x27;submit&#x27; in kwargs:
+            defaults[&#x27;submit&#x27;] = (kwargs[&#x27;submit&#x27;], (mark_safe, ugettext_lazy))
+        if &#x27;template&#x27; in kwargs:
+            template_name = kwargs.get(&#x27;template&#x27;)
+    defaults.update(form=form, id=id)
+    return SubIncludeNode(template_name, kwargs=defaults)
+show_form = register.tag(show_form)
+
+
+
+class LoginOrSignupNode(SubIncludeNode):
+    def __init__(self, template_name=&#x27;_login_or_signup.html&#x27;,
+                 login_view_name=&#x27;acct_login&#x27;, signup_view_name=&#x27;acct_signup&#x27;,
+                 next_view_name=None):
+        super(LoginOrSignupNode, self).__init__(template_name, kwargs={
+                &#x27;login_url&#x27;: reverse(login_view_name),
+                &#x27;next_url&#x27;: reverse(next_view_name) if next_view_name else None,
+                &#x27;signup_url&#x27;: reverse(signup_view_name)
+              })
+
+    def render(self, context):
+        &#x27;&#x27;&#x27;
+        Get the current request path as the default &#x27;next_url&#x27; value if not given.
+        &#x27;&#x27;&#x27;
+        if not self.kwargs[&#x27;next_url&#x27;]:
+            request = context.get(&#x27;request&#x27;, None)
+            if request:
+                self.kwargs[&#x27;next_url&#x27;] = request.path
+        return super(LoginOrSignupNode, self).render(context)
+
+def login_or_signup(parser, token):
+    &#x27;&#x27;&#x27;
+    Syntax::
+
+        {% login_or_signup next_view_name %}
+        {% login_or_signup %}
+
+    Example usage::
+
+        {% login_or_signup &#x27;welcome_page&#x27; %}
+    &#x27;&#x27;&#x27;
+    bits = token.split_contents()
+    next_view_name = None
+    if len(bits) &gt; 1:
+        next_view_name = unquote(bits[1])
+    return LoginOrSignupNode(next_view_name=next_view_name)
+#    # alternatively, simpler version without setting the default next_url:
+#    return SubIncludeNode(&#x27;_login_or_signup.html&#x27;, kwargs={
+#                &#x27;login_url&#x27;: reverse(&#x27;acct_login&#x27;),
+#                &#x27;next_url&#x27;: reverse(next_view_name) if next_view_name else None,
+#                &#x27;signup_url&#x27;: reverse(&#x27;acct_signup&#x27;)
+#           })
+
+login_or_signup = register.tag(login_or_signup)
+</pre>

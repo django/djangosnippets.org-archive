@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1453</title>
+<pre>from django.db import models
+from django.contrib import admin
+
+from django.forms import ValidationError as FormValidationError
+from django.core.exceptions import ValidationError
+from django.forms import fields, widgets
+
+from decimal import Decimal
+from IPy import IP
+ 
+class IPAddressFormField(fields.Field):
+    default_error_messages = {
+        &#x27;invalid&#x27;: u&#x27;Enter a valid IPv4 or IPv6 address.&#x27;,
+    }
+
+    def clean(self, value):
+        &#x27;Method for validating IPs on forms&#x27;
+        if value in fields.EMPTY_VALUES:
+            return u&#x27;&#x27;
+            
+        try:
+            IP(value)
+        except Exception, e:
+            raise FormValidationError(self.error_messages[&#x27;invalid&#x27;])
+
+        return super(IPAddressFormField, self).clean(value)
+
+class IPAddressWidget(widgets.TextInput):
+    def render(self, name, value, attrs=None):
+        if isinstance(value, IP):
+            value = value.strNormal()
+    
+        return super(IPAddressWidget, self).render(name, value, attrs)
+
+class IPAddressField(models.Field):
+
+    __metaclass__ = models.SubfieldBase
+
+    def db_type(self):
+        return &#x27;inet&#x27;
+
+    def to_python(self, value):
+        if not value or ((isinstance(value, str) or isinstance(value, unicode)) and value == &#x27;&#x27;):
+            return None
+
+        try:
+            value = IP(value)
+        except Exception, e:
+            raise ValidationError(e)
+
+        return value
+
+    def get_db_prep_value(self, value):
+        if not value:
+            return None
+        else:
+            return unicode(value)
+
+    def formfield(self, **kwargs):
+        defaults = {
+            &#x27;form_class&#x27;: IPAddressFormField, 
+            &#x27;widget&#x27;: IPAddressWidget 
+        }
+        defaults.update(kwargs)
+        return super(IPAddressField, self).formfield(**defaults)</pre>

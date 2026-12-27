@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1530</title>
+<pre>import re
+from django import template
+from django.http import QueryDict
+
+
+ADJACENT = 3
+CAPS = 1
+RE_URL = re.compile(&#x27;(.*)1(.*)&#x27;)
+register = template.Library()
+
+
+def page_separator(current, count, adjacent=ADJACENT, caps=CAPS):
+    if current &lt; adjacent + 1:
+        adjacent += adjacent - current + 1
+    elif count - current &lt; adjacent:
+        adjacent += adjacent - (count - current)
+    bits = []
+    if current &gt; (1 + adjacent + caps):
+        if caps:
+            bits.append(range(1, caps+1))
+        start = current - adjacent
+    else:
+        start = 1
+    if current + adjacent &lt; count - caps:
+        end = current + adjacent
+    else:
+        end = count
+    bits.append(range(start, end+1))
+    if end != count:
+        if caps:
+            bits.append(range(count-caps+1, count+1))
+    return bits
+
+
+def get_page_context(page, url_func, adjacent, caps):
+    if not page:
+        return {}
+    current = page.number
+    count = page.paginator.num_pages
+    if count &lt; 2:
+        return {}
+    pages = []
+    for page_group in page_separator(current, count, adjacent, caps):
+        group = []
+        for number in page_group:
+            url = url_func(number)
+            if not url:
+                return {}
+            group.append({&#x27;url&#x27;: url, &#x27;number&#x27;: number,
+                          &#x27;current&#x27;: page.number==number})
+        pages.append(group)
+    c = {&#x27;pages&#x27;: pages}
+    if current &gt; 1:
+        c[&#x27;previous_url&#x27;] = url_func(current-1)
+    if current &lt; count:
+        c[&#x27;next_url&#x27;] = url_func(current+1)
+    return c
+
+
+@register.inclusion_tag(&#x27;pagination-nav.html&#x27;)
+def pagination_nav(page, url, first_page_url=None, adjacent=ADJACENT, caps=CAPS):
+    &quot;&quot;&quot;
+    Generate Digg-like pagination navigation for URLs like &quot;/entries/page/5/&quot;.
+
+    Required arguments:
+
+    page
+        A ``django.core.paginator`` ``Page`` object
+    url
+        An example URL to navigate to page 1 (the last character ``&quot;1&quot;`` in the
+        URL gets replaced with the actual page number)
+
+    Optional arguments:
+
+    first_page_url
+        An alternate first page exact URL
+    adjacent
+        The minimum number of pages to show either side of the current page
+        (defaults to ``3``)
+    caps
+        The number of pages to show at either end (defaults to ``1``)
+    &quot;&quot;&quot;
+    def make_url(number):
+        if number == 1 and first_page_url:
+            return first_page_url
+        match = RE_URL.match(url)
+        if not match:
+            raise template.TemplateSyntaxError(
+                &#x27;URL did not contain the character &quot;1&quot; (which gets replaced with &#x27;
+                &#x27;the actual page number).&#x27;
+            )
+        start, end = match.groups()
+        return &#x27;%s%s%s&#x27; % (start, number, end)
+    return get_page_context(page, make_url, adjacent, caps)
+
+
+@register.inclusion_tag(&#x27;pagination-nav.html&#x27;)
+def pagination_nav_qs(page, url=&#x27;&#x27;, querydict=None, url_attr=&#x27;page&#x27;,
+                      adjacent=ADJACENT, caps=CAPS):
+    &quot;&quot;&quot;
+    Generate Digg-like pagination navigation for URLs like &quot;/entries/?page=5&quot;.
+
+    Required arguments:
+
+    page
+        A django.core.paginator Page object
+
+    Optional arguments:
+
+    url
+        The base url (defaults to a blank string)
+    querydict
+        Usually ``request.GET`` (defaults to an empty ``QueryDict``)
+    url_attr
+        The querystring attribute to change (defaults to ``&#x27;page&#x27;``)
+    adjacent
+        The minimum number of pages to show either side of the current page
+        (defaults to ``3``)
+    caps
+        The number of pages to show at either end (defaults to ``1``)
+    &quot;&quot;&quot;
+    querydict = querydict or QueryDict(&#x27;&#x27;)
+    def make_url(number):
+        qs = querydict.copy()
+        if number == 1:
+            qs.pop(url_attr, None)
+        else:
+            qs[url_attr] = number
+        qs = qs.urlencode()
+        if qs:
+            qs = &#x27;?%s&#x27; % qs
+        if not url and not qs:
+            return &#x27;.&#x27;
+        return &#x27;%s%s&#x27; % (url or &#x27;&#x27;, qs)
+    return get_page_context(page, make_url, adjacent, caps)
+</pre>

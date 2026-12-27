@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1176</title>
+<pre>@register.filter
+def truncatehtml_at_word(s, chars):
+    &quot;&quot;&quot;
+    Truncate a string to the nearest word boundary less than the given number
+    of characters.  Whitespace is not included in the character count.  If the
+    string contains HTML, tags and comments are also not included in the
+    character count.  Closes opened HTML tags whose closing tags might have
+    been truncated.
+    &quot;&quot;&quot;
+
+    length = int(chars)
+    if length &lt;= 0:
+        return u&#x27;&#x27;
+    re_words = truncatehtml_at_word.re_words
+    re_tag = truncatehtml_at_word.re_tag
+    html4_singlets = truncatehtml_at_word.html4_singlets
+
+    # Count non-HTML characters and keep note of open tags.
+    open_tags = []
+    count = 0
+    pos = 0
+    truncate_at = 0
+    while count &lt; length:
+        m = re_words.search(s, pos)
+        if not m:
+            # No more words in the string.
+            break
+        pos = m.end(0)
+        if m.group(1):
+            # It&#x27;s an actual non-HTML word.  If adding this word would exceed
+            # our length threshold, then we&#x27;re done.
+            count += len(m.group(1))
+            if count &gt; length:
+                break
+            # Otherwise, update our truncation point to include the word.
+            truncate_at = pos
+            continue
+        # Check for tag.
+        tag = re_tag.match(m.group(0))
+        if not tag:
+            continue
+        closing_tag, tagname, self_closing = tag.groups()
+        tagname = tagname.lower()  # Element names are always case-insensitive
+        if self_closing or tagname in html4_singlets:
+            pass
+        elif closing_tag:
+            # Check for match in open tags list
+            try:
+                i = open_tags.index(tagname)
+            except ValueError:
+                pass
+            else:
+                # SGML: An end tag closes, back to the matching start tag, all
+                # unclosed intervening start tags with omitted end tags
+                open_tags = open_tags[i+1:]
+        else:
+            # Add it to the start of the open tags list
+            open_tags.insert(0, tagname)
+        truncate_at = pos
+    # Don&#x27;t bother closing tags if we didn&#x27;t need to truncate.
+    if truncate_at &gt;= len(s):
+        return s
+    out = s[:truncate_at]
+    for tag in open_tags:
+        out += &#x27;&lt;/%s&gt;&#x27; % tag
+    if len(out) &lt; len(s):
+        out += &#x27;&amp;nbsp;&amp;hellip;&#x27;
+    return out
+truncatehtml_at_word.re_words = re.compile(r&#x27;&amp;.*?;|&lt;.*?&gt;|(\w[\w-]*)&#x27;, re.U)
+truncatehtml_at_word.re_tag = re.compile(r&#x27;&lt;(/)?([^ ]+?)(?: (/)| .*?)?&gt;&#x27;)
+# &lt;p&gt; is included here despite not being a true singlet to avoid adding
+# incorrect closing tags to something like &quot;para 1 &lt;p&gt; para 2 &lt;p&gt;&quot;.
+truncatehtml_at_word.html4_singlets = (&#x27;br&#x27;, &#x27;col&#x27;, &#x27;link&#x27;, &#x27;base&#x27;, &#x27;img&#x27;,
+                                       &#x27;param&#x27;, &#x27;area&#x27;, &#x27;hr&#x27;, &#x27;input&#x27;, &#x27;p&#x27;)</pre>

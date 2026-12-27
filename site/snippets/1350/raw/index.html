@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1350</title>
+<pre>&quot;&quot;&quot;
+A smarter {% if %} tag for django templates.
+
+While retaining current Django functionality, it also handles equality,
+greater than and less than operators. Some common case examples::
+
+    {% if articles|length &gt;= 5 %}...{% endif %}
+    {% if &quot;ifnotequal tag&quot; != &quot;beautiful&quot; %}...{% endif %}
+&quot;&quot;&quot;
+import unittest
+from django import template
+
+
+register = template.Library()
+
+
+#==============================================================================
+# Calculation objects
+#==============================================================================
+
+class BaseCalc(object):
+    def __init__(self, var1, var2=None, negate=False):
+        self.var1 = var1
+        self.var2 = var2
+        self.negate = negate
+
+    def resolve(self, context):
+        try:
+            var1, var2 = self.resolve_vars(context)
+            outcome = self.calculate(var1, var2)
+        except:
+            outcome = False
+        if self.negate:
+            return not outcome
+        return outcome
+
+    def resolve_vars(self, context):
+        var2 = self.var2 and self.var2.resolve(context)
+        return self.var1.resolve(context), var2
+
+    def calculate(self, var1, var2):
+        raise NotImplementedError()
+
+
+class Or(BaseCalc):
+    def calculate(self, var1, var2):
+        return var1 or var2
+
+
+class And(BaseCalc):
+    def calculate(self, var1, var2):
+        return var1 and var2
+
+
+class Equals(BaseCalc):
+    def calculate(self, var1, var2):
+        return var1 == var2
+
+
+class Greater(BaseCalc):
+    def calculate(self, var1, var2):
+        return var1 &gt; var2
+
+
+class GreaterOrEqual(BaseCalc):
+    def calculate(self, var1, var2):
+        return var1 &gt;= var2
+
+
+class In(BaseCalc):
+    def calculate(self, var1, var2):
+        return var1 in var2
+
+
+#==============================================================================
+# Tests
+#==============================================================================
+
+class TestVar(object):
+    &quot;&quot;&quot;
+    A basic self-resolvable object similar to a Django template variable. Used
+    to assist with tests.
+    &quot;&quot;&quot;
+    def __init__(self, value):
+        self.value = value
+
+    def resolve(self, context):
+        return self.value
+
+
+class SmartIfTests(unittest.TestCase):
+    def setUp(self):
+        self.true = TestVar(True)
+        self.false = TestVar(False)
+        self.high = TestVar(9000)
+        self.low = TestVar(1)
+
+    def assertCalc(self, calc, context=None):
+        &quot;&quot;&quot;
+        Test a calculation is True, also checking the inverse &quot;negate&quot; case.
+        &quot;&quot;&quot;
+        context = context or {}
+        self.assert_(calc.resolve(context))
+        calc.negate = not calc.negate
+        self.assertFalse(calc.resolve(context))
+
+    def assertCalcFalse(self, calc, context=None):
+        &quot;&quot;&quot;
+        Test a calculation is False, also checking the inverse &quot;negate&quot; case.
+        &quot;&quot;&quot;
+        context = context or {}
+        self.assertFalse(calc.resolve(context))
+        calc.negate = not calc.negate
+        self.assert_(calc.resolve(context))
+
+    def test_or(self):
+        self.assertCalc(Or(self.true))
+        self.assertCalcFalse(Or(self.false))
+        self.assertCalc(Or(self.true, self.true))
+        self.assertCalc(Or(self.true, self.false))
+        self.assertCalc(Or(self.false, self.true))
+        self.assertCalcFalse(Or(self.false, self.false))
+
+    def test_and(self):
+        self.assertCalc(And(self.true, self.true))
+        self.assertCalcFalse(And(self.true, self.false))
+        self.assertCalcFalse(And(self.false, self.true))
+        self.assertCalcFalse(And(self.false, self.false))
+
+    def test_equals(self):
+        self.assertCalc(Equals(self.low, self.low))
+        self.assertCalcFalse(Equals(self.low, self.high))
+
+    def test_greater(self):
+        self.assertCalc(Greater(self.high, self.low))
+        self.assertCalcFalse(Greater(self.low, self.low))
+        self.assertCalcFalse(Greater(self.low, self.high))
+
+    def test_greater_or_equal(self):
+        self.assertCalc(GreaterOrEqual(self.high, self.low))
+        self.assertCalc(GreaterOrEqual(self.low, self.low))
+        self.assertCalcFalse(GreaterOrEqual(self.low, self.high))
+
+    def test_in(self):
+        list_ = TestVar([1,2,3])
+        invalid_list = TestVar(None)
+        self.assertCalc(In(self.low, list_))
+        self.assertCalcFalse(In(self.low, invalid_list))
+
+    def test_parse_bits(self):
+        var = IfParser([True]).parse()
+        self.assert_(var.resolve({}))
+        var = IfParser([False]).parse()
+        self.assertFalse(var.resolve({}))
+
+        var = IfParser([False, &#x27;or&#x27;, True]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([False, &#x27;and&#x27;, True]).parse()
+        self.assertFalse(var.resolve({}))
+
+        var = IfParser([&#x27;not&#x27;, False, &#x27;and&#x27;, &#x27;not&#x27;, False]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([&#x27;not&#x27;, &#x27;not&#x27;, True]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([1, &#x27;=&#x27;, 1]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([1, &#x27;not&#x27;, &#x27;=&#x27;, 1]).parse()
+        self.assertFalse(var.resolve({}))
+
+        var = IfParser([1, &#x27;not&#x27;, &#x27;not&#x27;, &#x27;=&#x27;, 1]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([1, &#x27;!=&#x27;, 1]).parse()
+        self.assertFalse(var.resolve({}))
+
+        var = IfParser([3, &#x27;&gt;&#x27;, 2]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([1, &#x27;&lt;&#x27;, 2]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([2, &#x27;not&#x27;, &#x27;in&#x27;, [2, 3]]).parse()
+        self.assertFalse(var.resolve({}))
+
+        var = IfParser([1, &#x27;or&#x27;, 1, &#x27;=&#x27;, 2]).parse()
+        self.assert_(var.resolve({}))
+
+    def test_boolean(self):
+        var = IfParser([True, &#x27;and&#x27;, True, &#x27;and&#x27;, True]).parse()
+        self.assert_(var.resolve({}))
+        var = IfParser([False, &#x27;or&#x27;, False, &#x27;or&#x27;, True]).parse()
+        self.assert_(var.resolve({}))
+        var = IfParser([True, &#x27;and&#x27;, False, &#x27;or&#x27;, True]).parse()
+        self.assert_(var.resolve({}))
+        var = IfParser([False, &#x27;or&#x27;, True, &#x27;and&#x27;, True]).parse()
+        self.assert_(var.resolve({}))
+
+        var = IfParser([True, &#x27;and&#x27;, True, &#x27;and&#x27;, False]).parse()
+        self.assertFalse(var.resolve({}))
+        var = IfParser([False, &#x27;or&#x27;, False, &#x27;or&#x27;, False]).parse()
+        self.assertFalse(var.resolve({}))
+        var = IfParser([False, &#x27;or&#x27;, True, &#x27;and&#x27;, False]).parse()
+        self.assertFalse(var.resolve({}))
+        var = IfParser([False, &#x27;and&#x27;, True, &#x27;or&#x27;, False]).parse()
+        self.assertFalse(var.resolve({}))
+
+    def test_invalid(self):
+        self.assertRaises(ValueError, IfParser([&#x27;not&#x27;]).parse)
+        self.assertRaises(ValueError, IfParser([&#x27;==&#x27;]).parse)
+        self.assertRaises(ValueError, IfParser([1, &#x27;in&#x27;]).parse)
+        self.assertRaises(ValueError, IfParser([1, &#x27;&gt;&#x27;, &#x27;in&#x27;]).parse)
+        self.assertRaises(ValueError, IfParser([1, &#x27;==&#x27;, &#x27;not&#x27;, &#x27;not&#x27;]).parse)
+        self.assertRaises(ValueError, IfParser([1, 2]).parse)
+
+
+OPERATORS = {
+    &#x27;=&#x27;: (Equals, True),
+    &#x27;==&#x27;: (Equals, True),
+    &#x27;!=&#x27;: (Equals, False),
+    &#x27;&gt;&#x27;: (Greater, True),
+    &#x27;&gt;=&#x27;: (GreaterOrEqual, True),
+    &#x27;&lt;=&#x27;: (Greater, False),
+    &#x27;&lt;&#x27;: (GreaterOrEqual, False),
+    &#x27;or&#x27;: (Or, True),
+    &#x27;and&#x27;: (And, True),
+    &#x27;in&#x27;: (In, True),
+}
+BOOL_OPERATORS = (&#x27;or&#x27;, &#x27;and&#x27;)
+
+
+class IfParser(object):
+    error_class = ValueError
+
+    def __init__(self, tokens):
+        self.tokens = tokens
+
+    def _get_tokens(self):
+        return self._tokens
+
+    def _set_tokens(self, tokens):
+        self._tokens = tokens
+        self.len = len(tokens)
+        self.pos = 0
+
+    tokens = property(_get_tokens, _set_tokens)
+
+    def parse(self):
+        if self.at_end():
+            raise self.error_class(&#x27;No variables provided.&#x27;)
+        var1 = self.get_bool_var()
+        while not self.at_end():
+            op, negate = self.get_operator()
+            var2 = self.get_bool_var()
+            var1 = op(var1, var2, negate=negate)
+        return var1
+
+    def get_token(self, eof_message=None, lookahead=False):
+        negate = True
+        token = None
+        pos = self.pos
+        while token is None or token == &#x27;not&#x27;:
+            if pos &gt;= self.len:
+                if eof_message is None:
+                    raise self.error_class()
+                raise self.error_class(eof_message)
+            token = self.tokens[pos]
+            negate = not negate
+            pos += 1
+        if not lookahead:
+            self.pos = pos
+        return token, negate
+
+    def at_end(self):
+        return self.pos &gt;= self.len
+
+    def create_var(self, value):
+        return TestVar(value)
+
+    def get_bool_var(self):
+        &quot;&quot;&quot;
+        Returns either a variable by itself or a non-boolean operation (such as
+        ``x == 0`` or ``x &lt; 0``).
+
+        This is needed to keep correct precedence for boolean operations (i.e.
+        ``x or x == 0`` should be ``x or (x == 0)``, not ``(x or x) == 0``).
+        &quot;&quot;&quot;
+        var = self.get_var()
+        if not self.at_end():
+            op_token = self.get_token(lookahead=True)[0]
+            if isinstance(op_token, basestring) and (op_token not in
+                                                     BOOL_OPERATORS):
+                op, negate = self.get_operator()
+                return op(var, self.get_var(), negate=negate)
+        return var
+
+    def get_var(self):
+        token, negate = self.get_token(&#x27;Reached end of statement, still &#x27;
+                                       &#x27;expecting a variable.&#x27;)
+        if isinstance(token, basestring) and token in OPERATORS:
+            raise self.error_class(&#x27;Expected variable, got operator (%s).&#x27; %
+                                   token)
+        var = self.create_var(token)
+        if negate:
+            return Or(var, negate=True)
+        return var
+
+    def get_operator(self):
+        token, negate = self.get_token(&#x27;Reached end of statement, still &#x27;
+                                       &#x27;expecting an operator.&#x27;)
+        if not isinstance(token, basestring) or token not in OPERATORS:
+            raise self.error_class(&#x27;%s is not a valid operator.&#x27; % token)
+        if self.at_end():
+            raise self.error_class(&#x27;No variable provided after &quot;%s&quot;.&#x27; % token)
+        op, true = OPERATORS[token]
+        if not true:
+            negate = not negate
+        return op, negate
+
+
+#==============================================================================
+# Actual templatetag code.
+#==============================================================================
+
+class TemplateIfParser(IfParser):
+    error_class = template.TemplateSyntaxError
+
+    def __init__(self, parser, *args, **kwargs):
+        self.template_parser = parser
+        return super(TemplateIfParser, self).__init__(*args, **kwargs)
+
+    def create_var(self, value):
+        return self.template_parser.compile_filter(value)
+
+
+class SmartIfNode(template.Node):
+    def __init__(self, var, nodelist_true, nodelist_false=None):
+        self.nodelist_true, self.nodelist_false = nodelist_true, nodelist_false
+        self.var = var
+
+    def render(self, context):
+        if self.var.resolve(context):
+            return self.nodelist_true.render(context)
+        if self.nodelist_false:
+            return self.nodelist_false.render(context)
+        return &#x27;&#x27;
+
+    def __repr__(self):
+        return &quot;&lt;Smart If node&gt;&quot;
+
+    def __iter__(self):
+        for node in self.nodelist_true:
+            yield node
+        if self.nodelist_false:
+            for node in self.nodelist_false:
+                yield node
+
+    def get_nodes_by_type(self, nodetype):
+        nodes = []
+        if isinstance(self, nodetype):
+            nodes.append(self)
+        nodes.extend(self.nodelist_true.get_nodes_by_type(nodetype))
+        if self.nodelist_false:
+            nodes.extend(self.nodelist_false.get_nodes_by_type(nodetype))
+        return nodes
+
+
+@register.tag(&#x27;if&#x27;)
+def smart_if(parser, token):
+    &quot;&quot;&quot;
+    A smarter {% if %} tag for django templates.
+
+    While retaining current Django functionality, it also handles equality,
+    greater than and less than operators. Some common case examples::
+
+        {% if articles|length &gt;= 5 %}...{% endif %}
+        {% if &quot;ifnotequal tag&quot; != &quot;beautiful&quot; %}...{% endif %}
+
+    Arguments and operators _must_ have a space between them, so
+    ``{% if 1&gt;2 %}`` is not a valid smart if tag.
+
+    All supported operators are: ``or``, ``and``, ``in``, ``=`` (or ``==``),
+    ``!=``, ``&gt;``, ``&gt;=``, ``&lt;`` and ``&lt;=``.
+    &quot;&quot;&quot;
+    bits = token.split_contents()[1:]
+    var = TemplateIfParser(parser, bits).parse()
+    nodelist_true = parser.parse((&#x27;else&#x27;, &#x27;endif&#x27;))
+    token = parser.next_token()
+    if token.contents == &#x27;else&#x27;:
+        nodelist_false = parser.parse((&#x27;endif&#x27;,))
+        parser.delete_first_token()
+    else:
+        nodelist_false = None
+    return SmartIfNode(var, nodelist_true, nodelist_false)
+
+
+if __name__ == &#x27;__main__&#x27;:
+    unittest.main()
+</pre>

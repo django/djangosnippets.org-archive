@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 132</title>
+<pre># NOTE: This tag is now in Django core, so if you have Django &gt;0.96 (or SVN)
+# then you do NOT need this.
+
+from django.template import Library
+from django.template import Node, NodeList
+from django.template import TemplateSyntaxError
+
+register = Library()
+
+#@register.tag
+def do_with(parser, token):
+    &quot;&quot;&quot;
+    Add a value to the context (inside of this block) for easy access.
+
+    Example::
+
+        {% with person.addresses.all as addresses %}
+            {% if addresses %}
+                &lt;h3&gt;Addresses&lt;/h3&gt;
+                {% for address in addresses %}
+                   ...
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    &quot;&quot;&quot;
+    bits = list(token.split_contents())
+    if len(bits) != 4 or bits[2] != &quot;as&quot;:
+        raise TemplateSyntaxError, &quot;%r expected format is &#x27;value as name&#x27;&quot; % tagname
+    var = parser.compile_filter(bits[1])
+    name = bits[3]
+    nodelist = parser.parse((&#x27;endwith&#x27;,))
+    parser.delete_first_token()
+    return WithNode(var, name, nodelist)
+do_with = register.tag(&#x27;with&#x27;, do_with)
+
+class WithNode(Node):
+    def __init__(self, var, name, nodelist):
+        self.var = var
+        self.name = name
+        self.nodelist = nodelist
+
+    def __repr__(self):
+        return &quot;&lt;WithNode&gt;&quot;
+
+    def render(self, context):
+        val = self.var.resolve(context)
+        context.push()
+        context[self.name] = val
+        output = self.nodelist.render(context)
+        context.pop()
+        return output
+</pre>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2804</title>
+<pre># -*- encoding: utf-8 -*-
+from django.core.management.base import BaseCommand, CommandError
+from django.conf import settings
+import os
+
+
+DATABASES = settings.DATABASES
+PROJECT_DIR = settings.PROJECT_DIR
+&quot;&quot;&quot; PROJECT_DIR is a personal var, value is:
+PROJECT_DIR = os.path.realpath(os.path.dirname(__file__))
+in a file in root of project and in settings import this file.
+/project
+    file_with_project_dir.py
+    /project
+        settings.py &quot;&quot;&quot;
+
+class Command(BaseCommand):
+    help = &quot;Create backup of database&quot;
+    args = &quot;[database]&quot;
+
+    def handle(self, *args, **options):
+        # Extraemos la configuración de la base de datos indicada
+        db_settings = DATABASES[args[0]]
+        # Filtramos el tipo a partir del motor Django usado
+        db_type = db_settings[&#x27;ENGINE&#x27;].split(&#x27;.&#x27;)[-1].split(&#x27;_&#x27;)[0]
+        # Formamos el nombre de archivo de respaldo con el nombre de la BD
+        db_file = &#x27;/&#x27; + args[0] + &#x27;.sql&#x27;
+        # Comando de exportación para SQLite3
+        if db_type == &#x27;sqlite3&#x27;:
+            db_command = &#x27;sqlite3 &#x27; + db_settings[&#x27;NAME&#x27;] + &#x27; .dump &gt; &#x27; + \
+                settings.PRIVATE_ROOT + db_file
+        # Comando de exportación para PostgreSQL
+        elif db_type == &#x27;postgresql&#x27;:
+            db_command = &#x27;PGUSER=&#x27; + db_settings[&#x27;USER&#x27;] + &#x27; PGPASSWORD=&#x27; + \
+                db_settings[&#x27;PASSWORD&#x27;] + &#x27; pg_dump &#x27; + db_settings[&#x27;NAME&#x27;] + \
+                &#x27; &gt; &#x27; + settings.PRIVATE_ROOT + db_file
+        # Comando de exportación para MySQL
+        elif db_type == &#x27;mysql&#x27;:
+            db_command = &#x27;mysqldump --opt --user=&#x27; + db_settings[&#x27;USER&#x27;] + \
+                &#x27; --password=&#x27; + db_settings[&#x27;PASSWORD&#x27;] + \
+                db_settings[&#x27;NAME&#x27;] + &#x27; &gt; &#x27; + settings.PRIVATE_ROOT + db_file
+        # Mantenemos el respaldo anterior con la extensión .old
+        os.system(&#x27;rm -f &#x27; + settings.PRIVATE_ROOT + db_file + &#x27;.old&#x27;)
+        try:
+            os.system(&#x27;cp &#x27; + settings.PRIVATE_ROOT + db_file + &#x27; &#x27; + \
+                settings.PRIVATE_ROOT + db_file + &#x27;.old&#x27;)
+        except:
+            pass
+        os.system(&#x27;rm -f &#x27; + settings.PRIVATE_ROOT + db_file)
+        # Realizamos la copia de seguridad de la base de datos
+        os.system(db_command)
+</pre>

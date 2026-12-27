@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2384</title>
+<pre>&quot;&quot;&quot;
+Cal Leeming [Simplicity Media Ltd] - March 2011
+cal.leeming [at] simplicitymedialtd.co.uk
+
+&quot;&quot;&quot;
+
+#####################################################
+# multihost.py
+#####################################################
+
+from django.conf import settings
+from django.utils.cache import patch_vary_headers
+
+import socket
+
+class MultiHostMiddleware:
+
+    def process_request(self, request):
+        try:
+            host = request.META[&quot;HTTP_HOST&quot;]
+            if host[-3:] == &quot;:80&quot;:
+                host = host[:-3] # ignore default port number, if present
+            request.urlconf = settings.HOST_MIDDLEWARE_URLCONF_MAP[host]
+            
+            if settings.HOST_MIDDLEWARE_URLCONF_MAP_RESTRICT.has_key(host):
+                if not socket.gethostname() in settings.HOST_MIDDLEWARE_URLCONF_MAP_RESTRICT[host]:
+                    raise Exception, &quot;The requested site is not authorized to be served from this node.&quot;
+                
+        except KeyError:
+            pass # use default urlconf (settings.ROOT_URLCONF)
+
+    def process_response(self, request, response):
+        if getattr(request, &quot;urlconf&quot;, None):
+            patch_vary_headers(response, (&#x27;Host&#x27;,))
+        return response
+
+
+#####################################################
+# settings.py
+#####################################################
+
+
+if not os.environ.has_key(&#x27;DJANGO_ENVIRONMENT&#x27;):
+    raise Exception, &quot;You must provide environ DJANGO_ENVIRONMENT (dev/prod)&quot;
+
+# Place environment specific overrides in here
+if os.environ[&#x27;DJANGO_ENVIRONMENT&#x27;]==&#x27;dev&#x27;:
+    DEBUG = True
+
+elif os.environ[&#x27;DJANGO_ENVIRONMENT&#x27;]==&#x27;prod&#x27;:
+    DEBUG = False
+
+DATABASES = {
+    &#x27;db1&#x27;: {
+        &#x27;ENGINE&#x27;: &#x27;django.db.backends.mysql&#x27;,
+        &#x27;NAME&#x27;: &#x27;db1&#x27;,
+        &#x27;USER&#x27;: &#x27;db1&#x27;,
+        &#x27;PASSWORD&#x27;: &#x27;db1&#x27;,
+        &#x27;HOST&#x27;: &#x27;db1&#x27;
+    },
+    
+    &#x27;db2&#x27;: {
+        &#x27;ENGINE&#x27;: &#x27;django.db.backends.mysql&#x27;,
+        &#x27;NAME&#x27;: &#x27;db2&#x27;,
+        &#x27;USER&#x27;: &#x27;db2&#x27;,
+        &#x27;PASSWORD&#x27;: &#x27;db2&#x27;,
+        &#x27;HOST&#x27;: &#x27;db2&#x27;
+    },
+}
+
+
+&quot;&quot;&quot;Monkey Patch to allow imports from the webapp dir, and also
+not have to specify an absolute template location. This lets you specify
+relative paths to the webapp across multiple nodes.&quot;&quot;&quot;
+import os
+PROJECT_PATH = os.path.abspath(os.path.dirname(__file__)+&quot;/&quot;).replace(&#x27;\\&#x27;,&quot;/&quot;)
+TEMPLATE_DIRS = (PROJECT_PATH+&#x27;/templates/&#x27;)
+
+&quot;&quot;&quot;
+Determine which default database we should use.
+Because this webapp runs on multiple servers in different context,
+we need to override this here
+&quot;&quot;&quot;
+if socket.gethostname() == &#x27;sws01.internal&#x27;:
+    DATABASES[&#x27;default&#x27;] = DATABASES.get(&#x27;db1&#x27;)
+
+    # Cache settings
+    CACHE_BACKEND = &#x27;memcached://cache01.internal:11211/&#x27;
+    TMP_DIR = os.path.realpath(PROJECT_PATH+&#x27;/../../tmp&#x27;)
+    
+elif socket.gethostname() == &#x27;node02.internal&#x27;:
+    DATABASES[&#x27;default&#x27;] = DATABASES.get(&#x27;db2&#x27;)
+    TMP_DIR = os.path.realpath(PROJECT_PATH+&#x27;/../tmp&#x27;)
+
+else:
+    raise Exception, &quot;Unable to determine which node we are&quot;
+
+
+&quot;&quot;&quot;
+Now make sure those paths are OK
+&quot;&quot;&quot;
+if not os.path.isdir(TMP_DIR):
+    raise Exception, &quot;Configured settings.TMP_DIR path does not exist.&quot;
+
+
+
+HOST_MIDDLEWARE_URLCONF_MAP = {
+    # Control Panel
+    &quot;cp.website1.com&quot;: &quot;webapp.sites.website1.urls&quot;,
+
+    # Status page
+    &quot;cp.website2.com&quot; : &quot;webapp.sites.status2.urls&quot;,
+
+    # Members area
+    &quot;cp.website3.com&quot; : &quot;webapp.sites.status3.urls&quot;,
+}
+
+# Restrict certain hostnames to only be served from specific nodes
+HOST_MIDDLEWARE_URLCONF_MAP_RESTRICT = {
+    # Status page
+    &quot;resource.heavy.page.com&quot; : (&quot;sws01.internal&quot;, ),
+}
+
+MIDDLEWARE_CLASSES = (
+    &#x27;webapp.multihost.MultiHostMiddleware&#x27;,
+)</pre>

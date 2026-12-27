@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1165</title>
+<pre># views.py file
+
+import inspect 
+
+from django.http import Http404, HttpResponse, HttpResponseRedirect
+
+class BaseController(object):
+    def __call__(self, request, url):
+        parts = url.rstrip(&quot;/&quot;).split(&#x27;/&#x27;)
+        
+        try:
+            view = parts.pop(0)
+        except IndexError:
+            raise Http404
+        
+        if view == &quot;&quot;:
+            view = &quot;index&quot;
+            
+        arg_count = len(parts)
+        
+        if hasattr(self, view):
+            view_func = getattr(self, view)
+            if callable(view_func):
+                argspec = inspect.getargspec(view_func)
+                func_arg_count = len(argspec[0]) - 2 # minus self, request
+                if func_arg_count &gt; arg_count:
+                    if argspec[3] is not None:
+                        default_count = len(argspec[3])
+                        diff = func_arg_count - arg_count
+                        if diff &lt;= default_count:
+                            parts = self.convert_args(view_func, parts)
+                            return view_func(request, *parts)
+                    raise Http404
+                elif func_arg_count == arg_count:
+                    parts = self.convert_args(view_func, parts)
+                    return view_func(request, *parts)
+        raise Http404
+
+class MyController(BaseController):
+    def index(self, request):
+         return HttpResponse(&quot;Index&quot;)
+    def help(self, request, slug=None):
+        if not slug:
+            return HttpResponse(&quot;Help Index&quot;)
+        else:
+            return HttpResponse(&quot;Slug&quot;)
+
+# in urls.py
+
+from my_app.views import MyController
+
+urlpatterns = patterns(&#x27;&#x27;,
+    url(r&#x27;^(.*)&#x27;, MyController(), name=&#x27;controller&#x27;),
+)
+</pre>

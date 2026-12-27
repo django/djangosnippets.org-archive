@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1402</title>
+<pre>from snippet 1401 import serialize_qs4e
+
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management.base import BaseCommand, CommandError
+from django.core import serializers
+from django.utils.datastructures import SortedDict
+import logging
+import sys
+
+from optparse import make_option
+
+class Command(BaseCommand):
+    option_list = BaseCommand.option_list + (
+        make_option(&#x27;--format&#x27;, default=&#x27;json&#x27;, dest=&#x27;format&#x27;,
+            help=&#x27;Specifies the output serialization format for fixtures.&#x27;),
+        make_option(&#x27;--indent&#x27;, default=None, dest=&#x27;indent&#x27;, type=&#x27;int&#x27;,
+            help=&#x27;Specifies the indent level to use when pretty-printing output&#x27;),
+        make_option(&#x27;-e&#x27;, &#x27;--exclude&#x27;, dest=&#x27;exclude&#x27;,action=&#x27;append&#x27;, default=[],
+            help=&#x27;App to exclude (use multiple --exclude to exclude multiple apps).&#x27;),
+    )
+    help = &#x27;Output the contents of the database as a fixture of the given format. Streams to avoid MemoryErrors.&#x27;
+    args = &#x27;[appname ...]&#x27;
+
+    def handle(self, *app_labels, **options):
+        from django.db.models import get_app, get_apps, get_models, get_model
+
+        format = options.get(&#x27;format&#x27;,&#x27;json&#x27;)
+        indent = options.get(&#x27;indent&#x27;,None)
+        exclude = options.get(&#x27;exclude&#x27;,[])
+        show_traceback = options.get(&#x27;traceback&#x27;, False)
+
+        logging.basicConfig(level=logging.INFO)
+
+        excluded_apps = [get_app(app_label) for app_label in exclude]
+
+        if len(app_labels) == 0:
+            app_list = SortedDict([(app, None) for app in get_apps() if app not in excluded_apps])
+        else:
+            app_list = SortedDict()
+            for label in app_labels:
+                try:
+                    app_label, model_label = label.split(&#x27;.&#x27;)
+                    try:
+                        app = get_app(app_label)
+                    except ImproperlyConfigured:
+                        raise CommandError(&quot;Unknown application: %s&quot; % app_label)
+
+                    model = get_model(app_label, model_label)
+                    if model is None:
+                        raise CommandError(&quot;Unknown model: %s.%s&quot; % (app_label, model_label))
+
+                    if app in app_list.keys():
+                        if app_list[app] and model not in app_list[app]:
+                            app_list[app].append(model)
+                    else:
+                        app_list[app] = [model]
+                except ValueError:
+                    # This is just an app - no model qualifier
+                    app_label = label
+                    try:
+                        app = get_app(app_label)
+                    except ImproperlyConfigured:
+                        raise CommandError(&quot;Unknown application: %s&quot; % app_label)
+                    app_list[app] = None
+
+        # Check that the serialization format exists; this is a shortcut to
+        # avoid collating all the objects and _then_ failing.
+        if format not in serializers.get_public_serializer_formats():
+            raise CommandError(&quot;Unknown serialization format: %s&quot; % format)
+
+        try:
+            serializer_class = serializers.get_serializer(format)
+        except KeyError:
+            raise CommandError(&quot;Unknown serialization format: %s&quot; % format)
+
+        def get_querysets():
+            for app, model_list in app_list.items():
+                if model_list is None:
+                    model_list = get_models(app)
+
+                for model in model_list:
+                    logging.info(&#x27;Dumping model %s&#x27; % model)
+                    yield model._default_manager.order_by(model._meta.pk.name)
+
+        try:
+            serialize_qs4e(serializer_class(), get_querysets(), stream=sys.stdout, indent=indent)
+        except Exception, e:
+            if show_traceback:
+                raise
+            raise CommandError(&quot;Unable to serialize database: %s&quot; % e)
+</pre>

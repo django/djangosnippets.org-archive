@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2209</title>
+<pre>#!/usr/bin/env python2.6
+# -*- coding: utf-8 -*-
+from os import path
+import shutil, sys, virtualenv, subprocess
+
+PROJECT_ROOT = path.abspath(path.dirname(__file__))
+REQUIREMENTS = path.join(PROJECT_ROOT, &#x27;requirements.pip&#x27;)
+
+VE_ROOT = path.join(PROJECT_ROOT, &#x27;.ve&#x27;)
+VE_TIMESTAMP = path.join(VE_ROOT, &#x27;timestamp&#x27;)
+
+envtime = path.exists(VE_ROOT) and path.getmtime(VE_ROOT) or 0
+envreqs = path.exists(VE_TIMESTAMP) and path.getmtime(VE_TIMESTAMP) or 0
+envspec = path.getmtime(REQUIREMENTS)
+
+def go_to_ve():
+    # going into ve
+    if not sys.prefix == VE_ROOT:
+        if sys.platform == &#x27;win32&#x27;:
+            python = path.join(VE_ROOT, &#x27;Scripts&#x27;, &#x27;python.exe&#x27;)
+        else:
+            python = path.join(VE_ROOT, &#x27;bin&#x27;, &#x27;python&#x27;)
+            
+        retcode = subprocess.call([python, __file__] + sys.argv[1:])
+        sys.exit(retcode)
+
+update_ve = &#x27;update_ve&#x27; in sys.argv
+if update_ve or envtime &lt; envspec or envreqs &lt; envspec:
+    if update_ve:
+        # install ve
+        if envtime &lt; envspec:
+            if path.exists(VE_ROOT):
+                shutil.rmtree(VE_ROOT)
+            virtualenv.logger = virtualenv.Logger(consumers=[])
+            virtualenv.create_environment(VE_ROOT, site_packages=True)
+
+        go_to_ve()    
+
+        # check requirements
+        if update_ve or envreqs &lt; envspec:
+            import pip
+            pip.main(initial_args=[&#x27;install&#x27;, &#x27;-r&#x27;, REQUIREMENTS])
+            file(VE_TIMESTAMP, &#x27;w&#x27;).close()
+        sys.exit(0)
+    else:
+        print &quot;VirtualEnv need to be updated&quot;
+        print &quot;Run ./manage.py update_ve&quot;
+        sys.exit(1)
+
+go_to_ve()
+
+# run django
+from django.core.management import execute_manager
+try:
+    import settings # Assumed to be in the same directory.
+except ImportError:
+    import sys
+    sys.stderr.write(&quot;Error: Can&#x27;t find the file &#x27;settings.py&#x27; in the directory&quot;)
+    sys.exit(1)
+
+if __name__ == &quot;__main__&quot;:
+    execute_manager(settings)
+</pre>

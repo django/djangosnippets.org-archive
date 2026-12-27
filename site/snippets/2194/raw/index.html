@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2194</title>
+<pre>#-*- coding: utf-8 -*- 
+#!/usr/bin/env python
+
+from django.db import models
+from django.contrib.admin.filterspecs import FilterSpec, ChoicesFilterSpec
+from django.utils.encoding import smart_unicode
+from django.utils.translation import ugettext as _
+
+class FkFilterSpec(ChoicesFilterSpec):
+    
+    def __init__(self, f, request, params, model, model_admin):
+        super(FkFilterSpec, self).__init__(f, request, params, model, model_admin)
+        
+        # ******* Extract parameters ********
+        the_args = f.fk_filterspec.copy() 
+        #The field of the related table
+        fk_field = the_args[&#x27;fk_field&#x27;] 
+        
+        #The name in the related table to use as label in the choices
+        label = the_args.pop(&#x27;label&#x27;, &#x27;&#x27;)
+        
+        #a title: by default the lookup arg
+        self.filter_title = the_args.pop(&#x27;title&#x27;, &#x27;&#x27;)
+        
+        #the foreign key field. By default the field the filter is assigned
+        fk = the_args.pop(&#x27;fk&#x27;, f.name) 
+        
+        # ******* Build the filter definition ********
+        
+        self.lookup_kwarg = &#x27;{0}__{1}&#x27;.format(fk, fk_field)
+        self.lookup_val = request.GET.get(self.lookup_kwarg, None)
+        self.lookup_labels = {}
+        #get the list of values
+        values_list = model.objects.values_list(self.lookup_kwarg, flat=True)
+        #get the 
+        if label:
+            label_field = &#x27;{0}__{1}__{2}&#x27;.format(fk, fk_field, label)
+        else:
+            label_field = &#x27;{0}__{1}&#x27;.format(fk, fk_field)
+        labels = model.objects.values_list(label_field, flat=True)
+        for (v, l) in zip(values_list, labels):
+            self.lookup_labels[v] = l
+        self.lookup_choices = self.lookup_labels.keys()
+
+    def choices(self, cl):
+        yield {&#x27;selected&#x27;: self.lookup_val is None,
+                &#x27;query_string&#x27;: cl.get_query_string({}, [self.lookup_kwarg]),
+                &#x27;display&#x27;: _(&#x27;All&#x27;)}
+        for val in self.lookup_choices:
+            yield {&#x27;selected&#x27;: smart_unicode(val) == self.lookup_val,
+                    &#x27;query_string&#x27;: cl.get_query_string({self.lookup_kwarg: val}),
+                    &#x27;display&#x27;: smart_unicode(self.lookup_labels[val])}
+    
+    def title(self):
+        if self.filter_title:
+            return self.filter_title
+        else:
+            return super(FkFilterSpec, self).title()
+
+    @classmethod
+    def register_filterspec(cls):
+        &quot;&quot;&quot;register the filter. To be called in the models.py&quot;&quot;&quot;
+        FilterSpec.filter_specs.insert(0,
+            (lambda f: len(getattr(f, &#x27;fk_filterspec&#x27;, [])), cls)
+        )
+
+
+### In the models.py
+from filterspecs import FkFilterSpec
+FkFilterSpec.register_filterspec()
+
+class Country(models.Model):
+    name = models.CharField(max_length=100)
+
+class City(models.Model):
+    name = models.CharField(max_length=100)
+    country = models.ForeignKey(Country)
+    
+class Company(models.Model):
+    name = models.CharField(max_length=100)
+    city = models.ForeignKey(City)
+    city.fk_filterspec = {&#x27;fk_field&#x27;:&#x27;country&#x27;, 
+                          &#x27;label&#x27;:&#x27;name&#x27;, 
+                          &#x27;title&#x27;:&#x27;Country&#x27;}
+
+</pre>

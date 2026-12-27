@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 371</title>
+<pre>### Middleware
+from django.conf import settings
+from django.utils import translation
+from django.http import Http404
+
+class I18nUrlsMiddleware(object):
+	&quot;&quot;&quot;
+	This is a very simple middleware that checks if the view being requested
+	is about to receive a &quot;dj_culture&quot; parameter. If this is the case, this 
+	middleware removes this argument and uses it to initialize Django&#x27;s
+	i18n system with the requested culture if it is one of the supported
+	cultures.
+	&quot;&quot;&quot;
+	
+	def handle_culture(self,request,culture):
+		translation.activate(culture)
+		request.LANGUAGE_CODE = translation.get_language()
+	
+	def process_view(self, request, view_func, view_args, view_kwargs):
+		culture = view_kwargs.get(&#x27;dj_culture&#x27;,None)
+		if culture:
+			ret = None
+			if culture in settings.CULTURES:
+				ret = self.handle_culture(request,culture)
+			else:
+				# Fallback for the lazy of us who prefer to keep things simple.
+				pcult = culture.split(&#x27;-&#x27;)[0]
+				if pcult in settings.CULTURES:
+					ret = self.handle_culture(request,pcult)
+				else:
+					raise Http404
+			# Remove the culture parameter again so that we can use all our
+			# old views.
+			del(view_kwargs[&#x27;dj_culture&#x27;])
+			return ret
+
+### URLs
+from django.conf.urls.defaults import *
+
+urlpatterns = patterns(&#x27;&#x27;,
+	(r&#x27;(?P&lt;dj_culture&gt;[\w-]+)/&#x27;,&#x27;views.index&#x27;),
+)</pre>

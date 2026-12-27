@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: PostgreSQL fulltext with language translations</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>PostgreSQL fulltext with language translations</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">PostgreSQL fulltext with language translations</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/diverman/">diverman</a></dd>
+    <dt>Posted:</dt>
+    <dd>August 15, 2010</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/sql/">SQL</a></dd>
+    <dt>Version:</dt>
+    <dd>1.2</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/sql/">sql</a> <a href="/tags/models/">models</a> <a href="/tags/translations/">translations</a> <a href="/tags/model/">model</a> <a href="/tags/full-text/">full-text</a> <a href="/tags/postgres/">postgres</a> <a href="/tags/postgresql/">postgresql</a> <a href="/tags/language/">language</a> <a href="/tags/fulltext/">fulltext</a> <a href="/tags/translation/">translation</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>1 (after 1 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/2148/download.txt" download="2148.sql" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/2148/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p>Consider following models:
+</p>
+<pre><code>class Product(models.Model):
+    code = modeld.CharField()
+
+class ProductTrans(models.Model):
+    product = models.ForeignKey('Product')
+    language = models.ChoiceField(choices=settings.LANGUAGES)
+    title = models.ChaField()
+    description = models.ChaField()
+</code></pre><p>With this snippet is possible search through all translations of product at the same time (using string concatenation in trigger):
+</p>
+<pre><code>Product.objects.extra(
+    where = ['product_product.fulltext @@ to_tsquery(%s)'],
+    params = [ 'someproduct' ]
+)
+</code></pre><p>For PostgreSQL &gt;=8.4 only.
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44</pre></td><td class="code"><div class="highlight"><pre><span class="k">CREATE</span> <span class="k">LANGUAGE</span> <span class="n">plpgsql</span><span class="p">;</span>
+<span class="k">ALTER</span> <span class="k">TABLE</span> <span class="n">product_product</span> <span class="k">ADD</span> <span class="k">COLUMN</span> <span class="n">fulltext</span> <span class="n">tsvector</span><span class="p">;</span>
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="n">product_product_fulltext_idx</span> <span class="k">ON</span> <span class="n">product_product</span> <span class="k">USING</span> <span class="n">gin</span><span class="p">(</span><span class="n">fulltext</span><span class="p">);</span>
+
+<span class="k">CREATE</span> <span class="k">OR</span> <span class="k">REPLACE</span> <span class="k">FUNCTION</span> <span class="n">product_product_fulltext_update</span><span class="p">()</span> <span class="k">RETURNS</span> <span class="k">trigger</span> <span class="k">AS</span> <span class="err">$$</span>
+    <span class="k">DECLARE</span>
+        <span class="n">txt</span> <span class="nb">TEXT</span><span class="p">;</span>
+        <span class="n">trans</span> <span class="n">RECORD</span><span class="p">;</span>
+    <span class="k">BEGIN</span>
+        <span class="n">txt</span> <span class="p">:</span><span class="o">=</span> <span class="k">NEW</span><span class="p">.</span><span class="n">code</span><span class="p">;</span>
+
+        <span class="k">FOR</span> <span class="n">trans</span> <span class="k">IN</span> <span class="k">SELECT</span> <span class="k">language</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">description</span> <span class="k">FROM</span> <span class="n">product_producttrans</span> <span class="k">WHERE</span> <span class="n">product_id</span> <span class="o">=</span> <span class="k">NEW</span><span class="p">.</span><span class="n">id</span> <span class="n">LOOP</span>
+            <span class="n">txt</span> <span class="p">:</span><span class="o">=</span>  <span class="n">txt</span> <span class="o">||</span> <span class="s1">&#39; &#39;</span> <span class="o">||</span>
+                    <span class="n">coalesce</span><span class="p">(</span><span class="n">trans</span><span class="p">.</span><span class="k">language</span><span class="p">,</span> <span class="s1">&#39;&#39;</span><span class="p">)</span> <span class="o">||</span> <span class="s1">&#39; &#39;</span> <span class="o">||</span>
+                    <span class="n">coalesce</span><span class="p">(</span><span class="n">trans</span><span class="p">.</span><span class="n">title</span><span class="p">,</span> <span class="s1">&#39;&#39;</span><span class="p">)</span> <span class="o">||</span> <span class="s1">&#39; &#39;</span> <span class="o">||</span>
+                    <span class="n">coalesce</span><span class="p">(</span><span class="n">trans</span><span class="p">.</span><span class="n">description</span><span class="p">,</span> <span class="s1">&#39;&#39;</span><span class="p">);</span>
+        <span class="k">END</span> <span class="n">LOOP</span><span class="p">;</span>
+
+        <span class="k">NEW</span><span class="p">.</span><span class="n">fulltext</span> <span class="p">:</span><span class="o">=</span> <span class="n">to_tsvector</span><span class="p">(</span><span class="s1">&#39;pg_catalog.english&#39;</span><span class="p">,</span> <span class="n">txt</span><span class="p">);</span>
+
+        <span class="k">RETURN</span> <span class="k">NEW</span><span class="p">;</span>
+    <span class="k">END</span>
+<span class="err">$$</span> <span class="k">LANGUAGE</span> <span class="n">plpgsql</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">TRIGGER</span> <span class="n">product_product_fulltext_update</span> <span class="k">BEFORE</span> <span class="k">INSERT</span> <span class="k">OR</span> <span class="k">UPDATE</span>
+    <span class="k">ON</span> <span class="n">product_product</span> <span class="k">FOR</span> <span class="k">EACH</span> <span class="k">ROW</span> <span class="k">EXECUTE</span> <span class="k">PROCEDURE</span> <span class="n">product_product_fulltext_update</span><span class="p">();</span>
+
+<span class="k">CREATE</span> <span class="k">OR</span> <span class="k">REPLACE</span> <span class="k">FUNCTION</span> <span class="n">product_producttrans_fulltext_update</span><span class="p">()</span> <span class="k">RETURNS</span> <span class="k">trigger</span> <span class="k">AS</span> <span class="err">$$</span>
+    <span class="k">DECLARE</span>
+        <span class="n">trans</span> <span class="n">RECORD</span><span class="p">;</span>
+    <span class="k">BEGIN</span>
+        <span class="n">IF</span> <span class="p">(</span><span class="n">TG_OP</span> <span class="o">=</span> <span class="s1">&#39;DELETE&#39;</span><span class="p">)</span> <span class="k">THEN</span>
+            <span class="n">trans</span> <span class="p">:</span><span class="o">=</span> <span class="k">OLD</span><span class="p">;</span>
+        <span class="k">ELSE</span>
+            <span class="n">trans</span> <span class="p">:</span><span class="o">=</span> <span class="k">NEW</span><span class="p">;</span>
+        <span class="k">END</span> <span class="n">IF</span><span class="p">;</span>
+
+        <span class="k">UPDATE</span> <span class="n">product_product</span> <span class="k">SET</span> <span class="n">id</span> <span class="o">=</span> <span class="n">id</span> <span class="k">WHERE</span> <span class="n">id</span> <span class="o">=</span> <span class="n">trans</span><span class="p">.</span><span class="n">product_id</span><span class="p">;</span>
+    <span class="k">RETURN</span> <span class="n">trans</span><span class="p">;</span>
+<span class="k">END</span>
+<span class="err">$$</span> <span class="k">LANGUAGE</span> <span class="n">plpgsql</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">TRIGGER</span> <span class="n">product_producttrans_fulltext_update</span> <span class="k">AFTER</span> <span class="k">INSERT</span> <span class="k">OR</span> <span class="k">UPDATE</span> <span class="k">OR</span> <span class="k">DELETE</span>
+    <span class="k">ON</span> <span class="n">product_producttrans</span> <span class="k">FOR</span> <span class="k">EACH</span> <span class="k">ROW</span> <span class="k">EXECUTE</span> <span class="k">PROCEDURE</span> <span class="n">product_producttrans_fulltext_update</span><span class="p">();</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/2197/">create_template_postgis-ubuntu_lucid</a> by <a href="/users/clawlor/">clawlor</a>
+        16 years, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/1896/">Drop all tables in MySQL database</a> by <a href="/users/mpasternacki/">mpasternacki</a>
+        16 years, 10 months ago
+      </li>
+      
+      <li><a href="/snippets/1829/">grep and delete sqlite tables</a> by <a href="/users/kifkif/">kifkif</a>
+        17 years ago
+      </li>
+      
+      <li><a href="/snippets/1793/">Substitute hyphens with spaces to enale URLs to reference to multi-word tags</a> by <a href="/users/miernik/">miernik</a>
+        17 years, 1 month ago
+      </li>
+      
+      <li><a href="/snippets/1776/">oneliner to delete SQLite tables</a> by <a href="/users/kifkif/">kifkif</a>
+        17 years, 2 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

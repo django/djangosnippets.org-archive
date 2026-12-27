@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2749</title>
+<pre># helperapp\models.py
+# -*- coding: UTF-8
+from django.db import models
+from django.core.cache import cache
+
+class CachedModelManager(models.Manager):
+    def contribute_to_class(self, model, name):
+        super(CachedModelManager, self).contribute_to_class(model, name)
+
+        setattr(model, &#x27;volatile_cache_keys&#x27;,
+                getattr(model, &#x27;volatile_cache_keys&#x27;, []))
+
+        setattr(model, &#x27;cache_key&#x27;, getattr(model, &#x27;cache_key&#x27;, cache_key))
+        setattr(model, &#x27;get_cache&#x27;, getattr(model, &#x27;get_cache&#x27;, get_cache))
+        setattr(model, &#x27;set_cache&#x27;, getattr(model, &#x27;set_cache&#x27;, set_cache))
+        setattr(model, &#x27;del_cache&#x27;, getattr(model, &#x27;del_cache&#x27;, del_cache))
+
+        self._bind_flush_signal(model)
+
+    def _bind_flush_signal(self, model):
+        models.signals.post_save.connect(flush_volatile_keys, model)
+
+def flush_volatile_keys(sender, **kwargs):
+    instance = kwargs.pop(&#x27;instance&#x27;, False)
+
+    for key in instance.volatile_cache_keys:
+        instance.del_cache(key)
+
+def cache_key(instance, key):
+    if not instance.pk:
+        name = &quot;%s.%s&quot; % (instance._meta.app_label, instance._meta.module_name)
+        raise models.ObjectDoesNotExist(&quot;Can&#x27;t generate a cache key for &quot; +
+                                        &quot;this instance of &#x27;%s&#x27; &quot; % name +
+                                        &quot;before defining a primary key.&quot;)
+    else:
+        return &quot;%s.%s.%s.%s&quot; % (instance._meta.app_label,
+                                instance._meta.module_name,
+                                instance.pk, key)
+
+def get_cache(instance, key):
+    result = cache.get(instance.cache_key(key))
+    return result
+
+def set_cache(instance, key, value, timeout=60*60*24*3):
+    result = cache.set(instance.cache_key(key), value, timeout)
+    return result
+
+def del_cache(instance, key):
+    result = cache.delete(instance.cache_key(key))
+    return result
+
+
+
+# myapp\models.py
+# -*- coding: UTF-8
+from django.contrib.auth.models import User
+from django.db import models
+
+from helperapp.models import CachedModelManager
+
+class Abstract(models.Model):
+    creator = models.ForeignKey(User)
+
+    cache = CachedModelManager()
+
+    class Meta:
+        abstract = True
+
+
+class Community(Abstract):
+    members = models.ManyToManyField(User)
+
+    volatile_cache_keys = [&#x27;members_list&#x27;,]
+
+    @property
+    def members_list(self):
+        result = self.get_cache(&#x27;members_list&#x27;)
+
+        if not result:
+            result = self.members.all()
+            self.set_cache(&#x27;members_list&#x27;, result)
+
+        return result</pre>

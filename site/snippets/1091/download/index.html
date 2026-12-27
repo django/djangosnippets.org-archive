@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1091</title>
+<pre># Works flawlessly with http://www.dynamicdrive.com/style/csslibrary/item/jquery_multi_level_css_menu_horizontal_blue/
+
+class Menu(list):
+    def render(self, ul=True):
+        html = &#x27;&#x27;
+        if ul:
+            html += &#x27;&lt;ul&gt;&#x27;
+        for menuitem in self:
+            html += menuitem.render()
+        if ul:
+            html+= &#x27;&lt;/ul&gt;&#x27;
+        return html
+
+    def add( self, title, url=None ):
+        item = MenuItem( title, url )
+        self.append( item )
+        return item
+
+class MenuItem(Menu):
+    def __init__(self, title, url = None):
+        super(MenuItem, self).__init__()
+        
+        self.title = title
+        if not url:
+            self.url = &#x27;&#x27;
+        else:
+            self.url = url
+
+    def render_inside(self):
+        html = &#x27;&lt;a href=&quot;&#x27; + self.url + &#x27;&quot; title=&quot;&#x27; + self.title + &#x27;&quot;&gt;&#x27; + self.title + &#x27;&lt;/a&gt;&#x27;
+        return html
+
+    def render(self):
+        inside = self.render_inside()
+        if len(self) == 0:
+            html = &#x27;&lt;li&gt;&#x27; + inside + &#x27;&lt;/li&gt;&#x27;
+        else:
+            html = &#x27;&lt;li&gt;&#x27; + inside + &#x27;&lt;ul&gt;&#x27;
+            for menuitem in self:
+                html += menuitem.render()
+            html+= &#x27;&lt;/ul&gt;&lt;/li&gt;&#x27;
+        return html
+
+    def append_to_menus( self, menus ):
+        for menu in menus:
+            menu.append( self )
+        return self
+
+class MenuFactories(object):
+    def __init__(self, source, menu=None):
+        self.source = source
+        if not menu:
+            menu = Menu()
+        self.menu = menu
+
+        if isinstance(source, dict):
+            self.parse_dict(self.source, self.menu)
+
+    def parse_dict(self, source, menu):
+        for k, v in source.items():
+            if isinstance(v, dict):
+                self.parse_dict( v, menu.add(k ) )
+            else:
+                menu.add( k, v )
+
+        return menu
+
+
+# Example context processor:
+def nav( request ):
+    nav = {}
+    immo = &quot;Immobilier&quot;
+    user = &quot;Utilisateur&quot;
+    admin = &quot;Administration&quot;
+
+    menu = Menu()
+    immo = menu.add( immo )
+    user = menu.add( user )
+
+    acheter = immo.add( &quot;Acheter&quot; )
+    investissement = acheter.add( &quot;Investissement locatif&quot; )
+    accession = acheter.add( &quot;Accession&quot; )
+    louer = immo.add( &quot;Louer&quot; )
+
+    menus = investissement, accession, louer
+    
+    MenuItem( &quot;Chambres&quot;, &quot;/cherche/chambres/accession/profil&quot; ).append_to_menus( menus )
+    MenuItem( &quot;Appartements&quot;, &quot;/cherche/appartements/accession/profil&quot; ).append_to_menus( menus )
+    MenuItem( &quot;Villas, Maisons, Pavillons ...&quot;, &quot;/cherche/villas-maisons-pavillons/accession/profil&quot; ).append_to_menus( menus )
+    MenuItem( &quot;Masionn de ville, village ...&quot;, &quot;/cherche/maisons-de-ville-village/accession/profil&quot; ).append_to_menus( menus )
+    MenuItem( &quot;Maisons de caractère&quot;, &quot;/cherche/maisons-de-caractère/accession/profil&quot; ).append_to_menus( menus )
+    MenuItem( &quot;Parking, garages ...&quot;, &quot;/cherche/parkings-garages/accession/profil&quot; ).append_to_menus( menus )
+    MenuItem( &quot;Programmes neufs&quot; ).append_to_menus( menus )
+
+    if request.user.is_staff:
+        admin = menu.add( &quot;Administration&quot; )
+        admin.add( &quot;Rechercher des utilisateurs&quot;, &quot;/profiles/&quot; )
+        admin.add( &quot;Interface Complête&quot;, &quot;/admin&quot; )
+
+    if request.user.is_authenticated():
+        # if &quot;Partenaires&quot; in request.user.groups.all()
+        user.add( &quot;Mes dernières recherches&quot;, &quot;/mesrecherches/&quot; )
+        user.add( &quot;Mes coordonnées&quot;, &quot;/profiles/edit&quot; )
+        user.add( &quot;Déconnection&quot;, &quot;/accounts/logout&quot; )
+    else:
+        user.add( &quot;Recevoir un nouveau mot de passe&quot;, &quot;/accounts/password/reset/&quot; )
+        user.add( &quot;Enregistrement d&#x27;un nouveau compte&quot;, &quot;/accounts/register/&quot; )
+        user.add( &quot;Authentification&quot;, &quot;/accounts/login&quot; )
+    # in the template, use {{ nav|safe }}
+    return { &#x27;nav&#x27;: menu.render() }
+
+# Example using the factory:
+def nav( request ):
+    menu = menus.Menu()
+
+    if request.user.is_staff:
+        nav = {
+            &quot;Portefeuille&quot;: {
+                &quot;Saisie d&#x27;une nouvelle location&quot;: &#x27;/admin/immo/location/add/&#x27;,
+                &quot;Saisie d&#x27;un nouveau LCP (Immo d&#x27;entreprise)&quot;: &#x27;/admin/immo/lcp/add&#x27;,
+                &quot;Saisie d&#x27;un nouveau terrain&quot;: &#x27;/admin/immo/terrain/add/&#x27;,
+                &quot;Saisie d&#x27;un nouveau lot&quot;: &#x27;/admin/immo/lot/add/&#x27;,
+                &quot;Statistique visite lot&quot;: &#x27;/statistiques/&#x27;,
+                &quot;Rapprochement lot/contact&quot;: &#x27;/admin/immo/rapprochement/add/&#x27;,
+                &quot;Rapprochement contact/lot&quot;: &#x27;/admin/immo/rapprochement/add/&#x27;,
+            },
+            &quot;Contact&quot;: {
+                &quot;Saisie d&#x27;un nouveau contact&quot;: &#x27;/admin/auth/user/add/&#x27;,
+                &quot;Liste des contacts&quot;: &#x27;/admin/auth/user/&#x27;,
+                &quot;Liste des demandes&quot;: &#x27;/admin/immo/demande/&#x27;,
+            },
+            &quot;Evenement&quot;: {
+                &quot;Saisie d&#x27;un evenement&quot;: &#x27;/admin/crm/evenement/add/&#x27;,
+                &quot;Liste des evenements&quot;: &#x27;/admin/crm/evenement/&#x27;
+            },
+            &quot;Reservation&quot;: {
+                &quot;Saisie de reservation de location&quot;: &#x27;/admin/resa/location/add/&#x27;,
+                &quot;Liste des reservations de location&quot;: &#x27;/admin/resa/location/&#x27;,
+                &quot;Saise de compromis de vente&quot;: &#x27;/admin/resa/vente/add/&#x27;,
+                &quot;Liste des compromis de ventes&quot;: &#x27;/admin/resa/vente/&#x27;,
+            },
+            &quot;Administration&quot;: {
+                &quot;Analyse du portefeuille&quot;: {
+                    &quot;LCP (Immo d&#x27;entreprise)&quot;: &#x27;/admin/immo/lcp/&#x27;,
+                    &quot;Terrain&quot;: &#x27;/admin/immo/terrain/&#x27;,
+                    &quot;Lot&quot;: &#x27;/admin/immo/lot/&#x27;,
+                },
+                &quot;Analyse des activités des négociateur&quot;: &#x27;/?/&#x27;,
+                &quot;Synthèse des rémunérations&quot;: &#x27;/?/&#x27;,
+                &quot;Gestion des utilisateurs&quot;: &#x27;/admin/auth/user/&#x27;,
+                &quot;Documents agence&quot;: &#x27;/admin/immo/document/&#x27;,
+                &quot;Paramétrage du logiciel&quot;: &#x27;/admin/&#x27;,
+                &quot;Paramétrage site Agence&quot;: &#x27;/admin/flatpages/flatpage/&#x27;,
+            },
+        }
+        f = menus.MenuFactories(nav, menu)
+</pre>

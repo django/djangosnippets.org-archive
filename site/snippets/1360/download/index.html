@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1360</title>
+<pre># Put this code somewhere like util/__init__.py and add the
+# util app to your INSTALLED_APPS in settings.py. Then 
+# instead of using the send_mail function in django.core.mail,
+# use the wrapper we created in util.
+
+from django.core.mail import send_mail as send_real_mail
+from django.conf import settings
+ 
+def send_mail(subject, message, sender, to):
+    &quot;&quot;&quot;
+    Send email
+    &quot;&quot;&quot;
+    if settings.DEBUG:
+        send_debug_mail(subject, message, sender, to)
+ 
+    send_real_mail(subject, message, sender, to)
+ 
+def send_debug_mail(subject, message, sender, to):
+    &quot;&quot;&quot;
+    Save outgoing mail to a file for testing
+    &quot;&quot;&quot;
+    if not os.path.exists(settings.DEBUG_MAILDIR):
+        os.mkdir(settings.DEBUG_MAILDIR)
+    fp = open(&#x27;%s/%s&#x27; % (settings.DEBUG_MAILDIR, str(time.time())) , &quot;w&quot;)
+    fp.writelines([
+        &#x27;From: %s\n&#x27; % sender,
+        &#x27;To: %s\n&#x27; % &quot;, &quot;.join(to),
+        &#x27;Subject: %s\n\n&#x27; % subject,
+        message
+    ])
+    fp.close()
+
+
+# Put this in one of your apps under 
+# &lt;your app&gt;/management/commands/email_reg.py
+ 
+from glob import glob
+import webbrowser
+import re
+ 
+from django.core.management.base import NoArgsCommand
+from django.conf import settings
+ 
+class Command(NoArgsCommand):
+    help = &quot;Follow first link in the latest debug email&quot;
+ 
+    requires_model_validation = False
+ 
+    def handle_noargs(self, **options):
+ 
+        latest = &#x27;&#x27;
+        for x in glob(settings.DEBUG_MAILDIR + &#x27;/*&#x27;):
+            if x &gt; latest:
+                latest = x
+ 
+        f = open(latest).read()
+        link = re.search(&#x27;http:\/\/.*&#x27;, f).group()
+        webbrowser.open_new_tab(link)</pre>

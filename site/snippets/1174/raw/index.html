@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1174</title>
+<pre>import hmac
+import time
+import base64
+import urllib
+import hashlib
+
+
+class SecureS3(object):
+    def __init__(self, key, secret_key):
+        &#x27;&#x27;&#x27; key: S3 Access Key (login)
+            secret_key: S3 Secret Access Key (password)
+        &#x27;&#x27;&#x27;
+        self.key = key
+        self.secret_key = secret_key
+
+    def gen_signature(self, string_to_sign):
+        return base64.encodestring(
+            hmac.new(
+                self.secret_key,
+                string_to_sign,
+                hashlib.sha1
+            ).digest()
+        ).strip()
+
+    def get_auth_link(self, bucket, filename, expires=300, timestamp=None):
+        &#x27;&#x27;&#x27; Return a secure S3 link with an expiration on the download.
+
+            bucket: Bucket name
+            filename: file path
+            expires: Seconds from NOW the link expires
+            timestamp: Epoch timestamp. If present, &quot;expires&quot; will not be used.
+        &#x27;&#x27;&#x27;
+        filename = urllib.quote_plus(filename)
+        filename = filename.replace(&#x27;%2F&#x27;, &#x27;/&#x27;)
+        path = &#x27;/%s/%s&#x27; % (bucket, filename)
+
+        if timestamp is not None:
+            expire_time = float(timestamp)
+        else:
+            expire_time = time.time() + expires
+
+        expire_str = &#x27;%.0f&#x27; % (expire_time)
+        string_to_sign = u&#x27;GET\n\n\n%s\n%s&#x27; % (expire_str, path)
+        params = {
+            &#x27;AWSAccessKeyId&#x27;: self.key,
+            &#x27;Expires&#x27;: expire_str,
+            &#x27;Signature&#x27;: self.gen_signature(string_to_sign.encode(&#x27;utf-8&#x27;)),
+        }
+
+        return &#x27;http://%s.s3.amazonaws.com/%s?%s&#x27; % (
+                                    bucket, filename, urllib.urlencode(params))</pre>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1954</title>
+<pre># encoding: utf-8
+
+import os
+import shutil
+
+from django.core.management.base import NoArgsCommand
+
+# given that a management command belongs in an app, the base dir containing all 
+# apps is three levels down (/apps/some-app/management/commands/this-file)
+APP_DIR = os.path.realpath(os.path.join(os.path.abspath(os.path.dirname(__file__)), &#x27;../../../&#x27;))
+SHORTCUTS_DIR = &#x27;./shortcuts&#x27;
+TRACKED_FILENAMES = [&quot;views&quot;, &quot;models&quot;, &quot;admin&quot;, &quot;urls&quot;, &quot;util&quot;, &quot;ajax&quot;]
+TRACKED_DIRS = [&quot;templates&quot;, &quot;templatetags&quot;, &quot;management&quot;]
+
+def ascertain_type_of_file(filename):
+    if not filename.endswith(&#x27;.py&#x27;):
+        return None
+        
+    for type in TRACKED_FILENAMES:
+        if filename.startswith(type):
+            return type
+                   
+    return None
+
+class Command(NoArgsCommand):
+    help = &quot;&quot;&quot;creates a bunch of symlinks in ./shortcuts to make browsing of your
+    code by type (views, models, admin, ...) easier&quot;&quot;&quot;
+
+    def handle_noargs(self, **options):
+        # we recreate the directory every time this command is called
+        # that way we&#x27;re sure we&#x27;ll never have any symlinks to files
+        # that have since been deleted
+        if os.path.exists(SHORTCUTS_DIR):
+            shutil.rmtree(SHORTCUTS_DIR)
+        os.mkdir(SHORTCUTS_DIR)
+        for kind in TRACKED_FILENAMES + TRACKED_DIRS:
+            pad = SHORTCUTS_DIR + &#x27;/&#x27; + kind
+            os.mkdir(pad)
+    
+        # app code
+        counter = 0
+        for root, subdirs, files in os.walk(APP_DIR):
+            for file in files:
+                type = ascertain_type_of_file(file)
+                ancestor, parent = root.split(&#x27;/&#x27;)[-2:]
+                
+                if type:
+                    to = root + &#x27;/&#x27; + file
+                    frm = &#x27;%s/%s/%s_%s&#x27; % (SHORTCUTS_DIR, type, parent, file)
+                    os.symlink(to, frm)
+                    counter += 1
+    
+                if parent in TRACKED_DIRS:
+                    to = root
+                    frm = SHORTCUTS_DIR + &#x27;/&#x27; + parent + &#x27;/&#x27; + ancestor
+                    if not os.path.exists(frm):
+                        os.symlink(to, frm)
+                        counter += 1
+        
+        print &quot;Made %i shortcuts in %i directories under ./shortcuts&quot; % (counter, len(TRACKED_DIRS))</pre>

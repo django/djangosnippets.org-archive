@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 306</title>
+<pre>from django import template
+
+register = template.Library()
+
+class Info(object):
+    pass
+
+def fixup(text):
+    t = str(text)
+    if len(t) &gt; 30:
+        return str(t)[:27]+&quot;...&quot;
+    else:
+        return t
+    
+def fixuplist(l):
+    nl = []
+    for i in range(0,len(l)):
+        nl.append(fixup(l[i]))
+    return nl
+
+def inspect_model_instance(instance):
+    mm = instance.__class__._meta
+    model = instance.__class__.__name__
+    fields = []
+    for f in mm.fields + mm.many_to_many:
+        field = Info()
+        field.name = f.name
+        field.type = f.__class__.__name__
+        field.value = fixup(getattr(instance,f.name))
+        fields.append(field)
+    return {&#x27;model&#x27;: model, &#x27;fields&#x27;: fields }
+
+def inspect_form_instance(instance):
+    fields = []
+    bound = str(instance.is_bound)
+    for f in instance.fields.keys():
+        field = Info()
+        field.name = f
+        field.type = instance.fields[f].__class__.__name__
+        field.widget = instance.fields[f].widget.__class__.__name__
+        field.initial = fixup(instance.initial.get(f,&#x27;&#x27;))
+        field.bound = fixup(instance.data.get(f,&#x27;&#x27;))
+        field.errors = fixuplist(instance[f].errors)
+        fields.append(field)
+    return {&#x27;bound&#x27;: bound, &#x27;fields&#x27;: fields }
+
+def inspect_dict(instance):
+    keys = []
+    for k in instance.keys():
+        key = Info()
+        key.name = k
+        key.type = instance[k].__class__.__name__
+        key.value = fixup(instance[k])
+        keys.append(key)
+    return {&#x27;keys&#x27;: keys }
+
+def inspect_object(obj,name=&quot;&quot;):
+    dtype = &#x27;basic&#x27;
+    classname = obj.__class__.__name__
+    meta = fixup(obj) 
+    if getattr(obj,&#x27;__metaclass__&#x27;,None):
+        if obj.__metaclass__.__name__ == &#x27;DeclarativeFieldsMetaclass&#x27;: 
+            dtype = &#x27;form&#x27;
+            meta = inspect_form_instance(obj)
+        elif obj.__metaclass__.__name__ == &#x27;ModelBase&#x27;: 
+            dtype = &#x27;model&#x27;
+            meta = inspect_model_instance(obj)
+    elif classname == &#x27;dict&#x27;:
+        dtype = &#x27;dict&#x27;
+        meta = inspect_dict(obj)
+    elif classname == &#x27;list&#x27;:
+        dtype = &#x27;list&#x27;
+        meta = fixuplist(obj)
+        
+    return {&#x27;classname&#x27;: classname,&#x27;name&#x27;: name, &#x27;dtype&#x27;: dtype, &#x27;meta&#x27;: meta}
+
+register.inclusion_tag(&#x27;inspect_object.html&#x27;)(inspect_object)
+
+&quot;&quot;&quot;  Template goes in file: inspect_object.html
+
+&lt;table style=&quot;border: 1px solid;background-color: green&quot;&gt;
+ &lt;tr style=&quot;background-color:#e2b753&quot;&gt;&lt;th&gt;{{name}}({{classname}})&lt;/th&gt;&lt;/tr&gt;
+{% ifequal dtype &quot;basic&quot; %}
+ &lt;tr style=&quot;background-color:#F9FBCE&quot;&gt;&lt;td style=&quot;padding:4px;&quot;&gt;{{meta}}&lt;/td&gt;&lt;/tr&gt;
+{% endifequal %}
+{% ifequal dtype &quot;model&quot; %}
+ &lt;tr&gt;
+  &lt;td&gt;
+   &lt;table style=&quot;background-color: green&quot; cellpadding=&quot;4px&quot;&gt;
+    &lt;tr&gt;&lt;th&gt;Field&lt;/th&gt;&lt;th&gt;Type&lt;/th&gt;&lt;th&gt;Value&lt;/th&gt;&lt;/tr&gt;
+    {% for f in meta.fields %}
+    &lt;tr style=&quot;background-color:{% cycle #F9FBCE,#E1E2D5 %}&quot;&gt;
+        &lt;td&gt;{{ f.name }}&lt;/td&gt;
+        &lt;td&gt;{{ f.type }}&lt;/td&gt;
+        &lt;td&gt;{{ f.value }}&lt;/td&gt;
+    &lt;/tr&gt;
+    {% endfor %}
+   &lt;/table&gt;
+  &lt;/td&gt;
+ &lt;/tr&gt;
+{% endifequal %}
+{% ifequal dtype &quot;form&quot; %}
+ &lt;tr&gt;
+  &lt;td&gt;
+   &lt;table style=&quot;background-color: green;&quot; cellpadding=&quot;4px&quot;&gt;
+    &lt;tr&gt;
+        &lt;th&gt;Field&lt;/th&gt;
+        &lt;th&gt;Type&lt;/th&gt;
+        &lt;th&gt;Widget&lt;/th&gt;
+        &lt;th&gt;Initial&lt;/th&gt;
+        &lt;th&gt;Bound&lt;/th&gt;
+        &lt;th&gt;Errors&lt;/th&gt;
+    &lt;/tr&gt;
+    {% for f in meta.fields %}
+    &lt;tr style=&quot;background-color:{% cycle #F9FBCE,#E1E2D5 %}&quot;&gt;
+        &lt;td&gt;{{ f.name }}&lt;/td&gt;
+        &lt;td&gt;{{ f.type }}&lt;/td&gt;
+        &lt;td&gt;{{ f.widget }}&lt;/td&gt;
+        &lt;td&gt;{{ f.initial }}&lt;/td&gt;
+        &lt;td&gt;{{ f.bound }}&lt;/td&gt;
+	&lt;td&gt;
+ 	{% for e in f.errors %}
+	{{ e }}
+	{% endfor %}
+	&lt;/td&gt;
+    &lt;/tr&gt;
+    {% endfor %}
+   &lt;/table&gt;
+  &lt;/td&gt;
+ &lt;/tr&gt;
+{% endifequal %}
+{% ifequal dtype &quot;dict&quot; %}
+ &lt;tr&gt;
+  &lt;td&gt;
+   &lt;table style=&quot;background-color: green&quot; cellpadding=&quot;4px&quot;&gt;
+    &lt;tr&gt;&lt;th&gt;Key&lt;/th&gt;&lt;th&gt;Type&lt;/th&gt;&lt;th&gt;Value&lt;/th&gt;&lt;/tr&gt;
+    {% for k in meta.keys %}
+    &lt;tr style=&quot;background-color:{% cycle #F9FBCE,#E1E2D5 %}&quot;&gt;
+        &lt;td&gt;{{ k.name }}&lt;/td&gt;
+        &lt;td&gt;{{ k.type }}&lt;/td&gt;
+        &lt;td&gt;{{ k.value }}&lt;/td&gt;
+    &lt;/tr&gt;
+    {% endfor %}
+   &lt;/table&gt;
+  &lt;/td&gt;
+ &lt;/tr&gt;
+{% endifequal %}
+{% ifequal dtype &quot;list&quot; %}
+ &lt;tr&gt;
+  &lt;td&gt;
+   &lt;table style=&quot;background-color: green&quot; cellpadding=&quot;4px&quot;&gt;
+    {% for i in meta %}
+    &lt;tr style=&quot;background-color:{% cycle #F9FBCE,#E1E2D5 %}&quot;&gt;
+        &lt;td&gt;{{ i }}&lt;/td&gt;
+    &lt;/tr&gt;
+    {% endfor %}
+   &lt;/table&gt;
+  &lt;/td&gt;
+ &lt;/tr&gt;
+{% endifequal %}
+&lt;/table&gt;
+
+&quot;&quot;&quot;
+
+    </pre>

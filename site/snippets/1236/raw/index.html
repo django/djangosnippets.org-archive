@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1236</title>
+<pre>from django.shortcuts import render_to_response
+from django.core.urlresolvers import reverse
+from django.contrib.admin.views.decorators import staff_member_required
+from django.utils.translation import ugettext_lazy as _
+from django.db import connection
+
+CACHE_TABLE_OID = 69126
+
+@staff_member_required
+def admin_cache_management(request):
+    cursor = connection.cursor()
+    message = &quot;&quot;
+    if request.POST:
+    	cursor.execute(&quot;DELETE FROM django_cache&quot;)
+    	cursor.execute(&quot;COMMIT&quot;)
+    	cursor.execute(&quot;VACUUM FULL FREEZE ANALYZE django_cache&quot;)
+    	message = _(&quot;A manual cache flush has been requested by an administrator, and was executed with success&quot;)
+    	
+    cursor.execute(&quot;&quot;&quot;
+    SELECT 
+		pg_stat_get_numscans(%s),
+		pg_stat_get_tuples_updated(%s),
+		pg_stat_get_tuples_inserted(%s),
+		pg_stat_get_tuples_deleted(%s),
+		COUNT(*),
+		pg_size_pretty(pg_total_relation_size(&#x27;django_cache&#x27;))
+	FROM django_cache;
+    &quot;&quot;&quot;, (CACHE_TABLE_OID, CACHE_TABLE_OID, CACHE_TABLE_OID, CACHE_TABLE_OID));
+    data = cursor.fetchone()
+    cache_hits = int(data[0])
+    cache_updated = int(data[1])
+    cache_inserted = int(data[2])
+    cache_deleted = int(data[3])
+    cache_entry_amount = int(data[4])
+    cache_size = data[5]
+
+    cursor.execute(&quot;COMMIT&quot;)
+    return render_to_response(&quot;system/admin_cache_management.html&quot;, 
+    {
+    	&quot;cache_entry_amount&quot;: cache_entry_amount,
+    	&quot;cache_size&quot;: cache_size,
+    	&quot;cache_hits&quot;: cache_hits,
+    	&quot;cache_updated&quot;: cache_updated,
+    	&quot;cache_inserted&quot;: cache_inserted,
+    	&quot;cache_deleted&quot;: cache_deleted,
+    	&quot;message&quot;: message,
+    })</pre>

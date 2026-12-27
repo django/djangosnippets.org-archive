@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1181</title>
+<pre>#!/usr/bin/env python
+#Usage http://uswaretech.com/blog/2008/11/using-paypal-with-django/
+
+# PayPal python NVP API wrapper class.
+# This is a sample to help others get started on working
+# with the PayPal NVP API in Python. 
+# This is not a complete reference! Be sure to understand
+# what this class is doing before you try it on production servers!
+# ...use at your own peril.
+
+## see https://www.paypal.com/IntegrationCenter/ic_nvp.html
+## and
+## https://www.paypal.com/en_US/ebook/PP_NVPAPI_DeveloperGuide/index.html
+## for more information.
+
+# by Mike Atlas / LowSingle.com / MassWrestling.com, September 2007
+# No License Expressed. Feel free to distribute, modify, 
+#  and use in any open or closed source project without credit to the author
+
+# Example usage: ===============
+#   paypal = PayPal()
+#   pp_token = paypal.SetExpressCheckout(100)
+#   express_token = paypal.GetExpressCheckoutDetails(pp_token)
+#   url= paypal.PAYPAL_URL + express_token
+#   HttpResponseRedirect(url) ## django specific http redirect call for payment
+
+#Modified by Shabda
+
+
+import urllib, md5, datetime
+from cgi import parse_qs
+
+class PayPal:
+    &quot;&quot;&quot; #PayPal utility class&quot;&quot;&quot;
+    signature_values = {}
+    API_ENDPOINT = &quot;&quot;
+    PAYPAL_URL = &quot;&quot;
+    
+    def __init__(self):
+        ## Sandbox values
+        self.signature_values = {
+        &#x27;USER&#x27; : &#x27;&#x27;, # Edit this to your API user name
+        &#x27;PWD&#x27; : &#x27;&#x27;, # Edit this to your API password
+        &#x27;SIGNATURE&#x27; : &#x27;&#x27;, # edit this to your API signature
+        &#x27;VERSION&#x27; : &#x27;53.0&#x27;,
+        }
+        self.API_ENDPOINT = &#x27;https://api-3t.sandbox.paypal.com/nvp&#x27; # Sandbox URL, not production
+        self.PAYPAL_URL = &#x27;https://www.sandbox.paypal.com/webscr&amp;cmd=_express-checkout&amp;token=&#x27;
+        self.signature = urllib.urlencode(self.signature_values) + &quot;&amp;&quot;
+
+    # API METHODS
+    def SetExpressCheckout(self, amount, return_url, cancel_url, **kwargs):
+        params = {
+            &#x27;METHOD&#x27; : &quot;SetExpressCheckout&quot;,
+            &#x27;NOSHIPPING&#x27; : 1,
+            &#x27;PAYMENTACTION&#x27; : &#x27;Authorization&#x27;,
+            &#x27;RETURNURL&#x27; : return_url,
+            &#x27;CANCELURL&#x27; : cancel_url,
+            &#x27;AMT&#x27; : amount,
+        }
+        params.update(kwargs)
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_dict = parse_qs(response)
+        response_token = response_dict[&#x27;TOKEN&#x27;][0]
+        return response_token
+    
+    def GetExpressCheckoutDetails(self, token, return_all = False):
+        params = {
+            &#x27;METHOD&#x27; : &quot;GetExpressCheckoutDetails&quot;,
+            &#x27;RETURNURL&#x27; : &#x27;http://www.yoursite.com/returnurl&#x27;, #edit this 
+            &#x27;CANCELURL&#x27; : &#x27;http://www.yoursite.com/cancelurl&#x27;, #edit this 
+            &#x27;TOKEN&#x27; : token,
+        }
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_dict = parse_qs(response)
+        if return_all:
+            return response_dict
+        try:
+            response_token = response_dict[&#x27;TOKEN&#x27;][0]
+        except KeyError:
+            response_token = response_dict
+        return response_token
+    
+    def DoExpressCheckoutPayment(self, token, payer_id, amt):
+        params = {
+            &#x27;METHOD&#x27; : &quot;DoExpressCheckoutPayment&quot;,
+            &#x27;PAYMENTACTION&#x27; : &#x27;Sale&#x27;,
+            &#x27;RETURNURL&#x27; : &#x27;http://www.yoursite.com/returnurl&#x27;, #edit this 
+            &#x27;CANCELURL&#x27; : &#x27;http://www.yoursite.com/cancelurl&#x27;, #edit this 
+            &#x27;TOKEN&#x27; : token,
+            &#x27;AMT&#x27; : amt,
+            &#x27;PAYERID&#x27; : payer_id,
+        }
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_tokens = {}
+        for token in response.split(&#x27;&amp;&#x27;):
+            response_tokens[token.split(&quot;=&quot;)[0]] = token.split(&quot;=&quot;)[1]
+        for key in response_tokens.keys():
+                response_tokens[key] = urllib.unquote(response_tokens[key])
+        return response_tokens
+        
+    def GetTransactionDetails(self, tx_id):
+        params = {
+            &#x27;METHOD&#x27; : &quot;GetTransactionDetails&quot;, 
+            &#x27;TRANSACTIONID&#x27; : tx_id,
+        }
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_tokens = {}
+        for token in response.split(&#x27;&amp;&#x27;):
+            response_tokens[token.split(&quot;=&quot;)[0]] = token.split(&quot;=&quot;)[1]
+        for key in response_tokens.keys():
+                response_tokens[key] = urllib.unquote(response_tokens[key])
+        return response_tokens
+                
+    def MassPay(self, email, amt, note, email_subject):
+        unique_id = str(md5.new(str(datetime.datetime.now())).hexdigest())
+        params = {
+            &#x27;METHOD&#x27; : &quot;MassPay&quot;,
+            &#x27;RECEIVERTYPE&#x27; : &quot;EmailAddress&quot;,
+            &#x27;L_AMT0&#x27; : amt,
+            &#x27;CURRENCYCODE&#x27; : &#x27;USD&#x27;,
+            &#x27;L_EMAIL0&#x27; : email,
+            &#x27;L_UNIQUE0&#x27; : unique_id,
+            &#x27;L_NOTE0&#x27; : note,
+            &#x27;EMAILSUBJECT&#x27;: email_subject,
+        }
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_tokens = {}
+        for token in response.split(&#x27;&amp;&#x27;):
+            response_tokens[token.split(&quot;=&quot;)[0]] = token.split(&quot;=&quot;)[1]
+        for key in response_tokens.keys():
+                response_tokens[key] = urllib.unquote(response_tokens[key])
+        response_tokens[&#x27;unique_id&#x27;] = unique_id
+        return response_tokens
+                
+    def DoDirectPayment(self, amt, ipaddress, acct, expdate, cvv2, firstname, lastname, cctype, street, city, state, zipcode):
+        params = {
+            &#x27;METHOD&#x27; : &quot;DoDirectPayment&quot;,
+            &#x27;PAYMENTACTION&#x27; : &#x27;Sale&#x27;,
+            &#x27;AMT&#x27; : amt,
+            &#x27;IPADDRESS&#x27; : ipaddress,
+            &#x27;ACCT&#x27;: acct,
+            &#x27;EXPDATE&#x27; : expdate,
+            &#x27;CVV2&#x27; : cvv2,
+            &#x27;FIRSTNAME&#x27; : firstname,
+            &#x27;LASTNAME&#x27;: lastname,
+            &#x27;CREDITCARDTYPE&#x27;: cctype,
+            &#x27;STREET&#x27;: street,
+            &#x27;CITY&#x27;: city,
+            &#x27;STATE&#x27;: state,
+            &#x27;ZIP&#x27;:zipcode,
+            &#x27;COUNTRY&#x27; : &#x27;United States&#x27;,
+            &#x27;COUNTRYCODE&#x27;: &#x27;US&#x27;,
+            &#x27;RETURNURL&#x27; : &#x27;http://www.yoursite.com/returnurl&#x27;, #edit this 
+            &#x27;CANCELURL&#x27; : &#x27;http://www.yoursite.com/cancelurl&#x27;, #edit this 
+            &#x27;L_DESC0&#x27; : &quot;Desc: &quot;,
+            &#x27;L_NAME0&#x27; : &quot;Name: &quot;,
+        }
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_tokens = {}
+        for token in response.split(&#x27;&amp;&#x27;):
+            response_tokens[token.split(&quot;=&quot;)[0]] = token.split(&quot;=&quot;)[1]
+        for key in response_tokens.keys():
+            response_tokens[key] = urllib.unquote(response_tokens[key])
+        return response_tokens
+    
+    def CreateRecurringPaymentsProfile(self, token, startdate, desc, period, freq, amt):
+        params = {
+            &#x27;METHOD&#x27;: &#x27;CreateRecurringPaymentsProfile&#x27;,
+            &#x27;PROFILESTARTDATE&#x27;: startdate,
+            &#x27;DESC&#x27;:desc,
+            &#x27;BILLINGPERIOD&#x27;:period,
+            &#x27;BILLINGFREQUENCY&#x27;:freq,
+            &#x27;AMT&#x27;:amt,
+            &#x27;TOKEN&#x27;:token,
+            &#x27;CURRENCYCODE&#x27;:&#x27;USD&#x27;,
+        }
+        params_string = self.signature + urllib.urlencode(params)
+        response = urllib.urlopen(self.API_ENDPOINT, params_string).read()
+        response_dict = parse_qs(response)
+        return response_dict
+        
+        
+        </pre>

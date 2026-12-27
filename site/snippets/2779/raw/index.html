@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2779</title>
+<pre>from django.utils.translation import ugettext_lazy as _
+from django.contrib.admin import FieldListFilter
+
+def makeRangeFieldListFilter(lookups, nullable=False):
+    class RangeFieldListFilter(FieldListFilter):
+        def __init__(self, field, request, params, model, model_admin, field_path):
+            self.field_generic = &#x27;%s__&#x27; % field_path
+            self.range_params = dict([(k, v) for k, v in params.items()
+                                     if k.startswith(self.field_generic)])
+
+            self.lookup_kwarg_start = &#x27;%s__gte&#x27; % field_path
+            self.lookup_kwarg_stop = &#x27;%s__lt&#x27; % field_path
+            self.lookup_kwarg_null = &#x27;%s__isnull&#x27; % field_path
+
+            self.links = [ (_(&#x27;Any value&#x27;), {}), ]
+            for name, start, stop in lookups:
+                query_params = {}
+                if start is not None:
+                    query_params[self.lookup_kwarg_start] = str(start)
+                if stop is not None:
+                    query_params[self.lookup_kwarg_stop] = str(stop)
+
+                self.links.append((name, query_params))
+
+            if nullable:
+                self.links.append((_(&#x27;Unknown&#x27;), {
+                    self.lookup_kwarg_null: &#x27;True&#x27;
+                }))
+
+            super(RangeFieldListFilter, self).__init__(
+                field, request, params, model, model_admin, field_path)
+
+        def expected_parameters(self):
+            return [
+                self.lookup_kwarg_start,
+                self.lookup_kwarg_stop,
+                self.lookup_kwarg_null
+            ]
+
+        def choices(self, cl):
+            for title, param_dict in self.links:
+                yield {
+                    &#x27;selected&#x27;: self.range_params == param_dict,
+                    &#x27;query_string&#x27;: cl.get_query_string(
+                                        param_dict, [self.field_generic]),
+                    &#x27;display&#x27;: title,
+                }
+
+    return RangeFieldListFilter</pre>

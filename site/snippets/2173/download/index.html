@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2173</title>
+<pre>###
+# Implementation
+###
+
+import tempfile
+import os
+import errno                                     
+
+from django.core.files import locks
+from django.core.files.move import file_move_safe
+from django.utils.text import get_valid_filename
+from django.core.files.storage import FileSystemStorage, Storage
+
+class OverwritingStorage(FileSystemStorage):
+    &quot;&quot;&quot; 
+    File storage that allows overwriting of stored files.
+    &quot;&quot;&quot; 
+        
+    def get_available_name(self, name):
+        return name
+            
+    def _save(self, name, content):
+        &quot;&quot;&quot;
+        Lifted partially from django/core/files/storage.py
+        &quot;&quot;&quot; 
+        full_path = self.path(name)
+            
+        directory = os.path.dirname(full_path)
+        if not os.path.exists(directory):        
+            os.makedirs(directory)
+        elif not os.path.isdir(directory):
+            raise IOError(&quot;%s exists and is not a directory.&quot; % directory)
+                
+        # This file has a file path that we can move.
+        if hasattr(content, &#x27;temporary_file_path&#x27;):
+            temp_data_location = content.temporary_file_path()
+        else:   
+            tmp_prefix = &quot;tmp_%s&quot; %(get_valid_filename(name), )
+            temp_data_location = tempfile.mktemp(prefix=tmp_prefix,
+                                                 dir=self.location)
+            try:
+                # This is a normal uploadedfile that we can stream.
+                # This fun binary flag incantation makes os.open throw an
+                # OSError if the file already exists before we open it.
+                fd = os.open(temp_data_location,
+                             os.O_WRONLY | os.O_CREAT |
+                             os.O_EXCL | getattr(os, &#x27;O_BINARY&#x27;, 0))
+                locks.lock(fd, locks.LOCK_EX)
+                for chunk in content.chunks():
+                    os.write(fd, chunk)
+                locks.unlock(fd)
+                os.close(fd)
+            except Exception, e:
+                if os.path.exists(temp_data_location):
+                    os.remove(temp_data_location)
+                raise
+
+        file_move_safe(temp_data_location, full_path)
+        content.close()
+                
+        if settings.FILE_UPLOAD_PERMISSIONS is not None:
+            os.chmod(full_path, settings.FILE_UPLOAD_PERMISSIONS)
+                
+        return name
+
+###
+# Tests (to be run with django-nose, although they could easily be adapted to work with unittest)
+###
+
+import os
+import shutil
+import tempfile
+
+from django.core.files.base import ContentFile as C
+from django.core.files import File
+from django.conf import settings
+from nose.tools import assert_equal
+
+from .storage import OverwritingStorage
+
+class TestOverwritingDefaultStorage(object):
+    def setup(self):
+        self.location = tempfile.mktemp(prefix=&quot;overwriting_storage_test&quot;)
+        self.storage = OverwritingDefaultStorage(location=self.location)
+
+    def teardown(self):
+        shutil.rmtree(self.location)
+
+    def test_new_file(self):
+        s = self.storage
+        assert not s.exists(&quot;foo&quot;)
+        s.save(&quot;foo&quot;, C(&quot;new&quot;))
+        assert_equal(s.open(&quot;foo&quot;).read(), &quot;new&quot;)
+
+    def test_overwriting_existing_file_with_string(self):
+        s = self.storage
+    
+        s.save(&quot;foo&quot;, C(&quot;old&quot;))
+        name = s.save(&quot;foo&quot;, C(&quot;new&quot;))           
+        assert_equal(s.open(&quot;foo&quot;).read(), &quot;new&quot;)
+        assert_equal(name, &quot;foo&quot;)
+
+    def test_overwrite_with_file(self):
+        s = self.storage
+
+        input_file = s.location + &quot;/input_file&quot;
+        with open(input_file, &quot;w&quot;) as input:
+            input.write(&quot;new&quot;)
+        
+        s.save(&quot;foo&quot;, C(&quot;old&quot;))
+        name = s.save(&quot;foo&quot;, File(open(input_file)))
+
+        assert_equal(s.open(&quot;foo&quot;).read(), &quot;new&quot;)
+        assert_equal(name, &quot;foo&quot;)
+        
+    def test_upload_fails(self):
+        s = self.storage
+            
+        class Explosion(Exception):
+            pass
+            
+        class ExplodingContentFile(C):
+            def __init__(self):
+                super(ExplodingContentFile, self).__init__(&quot;&quot;)
+        
+            def chunks(self):
+                yield &quot;bad chunk&quot;
+                raise Explosion(&quot;explode!&quot;)      
+            
+        s.save(&quot;foo&quot;, C(&quot;old&quot;))
+                
+        try:    
+            s.save(&quot;foo&quot;, ExplodingContentFile())
+            raise Exception(&quot;Oh no! ExplodingContentFile didn&#x27;t explode.&quot;)
+        except Explosion:    
+            pass
+                
+        assert_equal(s.open(&quot;foo&quot;).read(), &quot;old&quot;)
+</pre>

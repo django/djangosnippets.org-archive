@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 633</title>
+<pre>&quot;&quot;&quot;
+CSV Import 0.1
+==============
+
+Import a Comma Separated Values file and map it to a Django model.
+
+I apologise for the rather clumsy format, but there does not really seem to
+be an intuitive way to do this. I hope the documentation will suffice.
+
+Sparse documentation
+====================
+
+CSV Import is run from the commandline. It has a few options: --csv, --help,
+--mappings, --model, --modelspy, --name-indexes and --test.
+
+--csv
+-----
+
+The path reference to the CSV file from which the script will import. Can be
+either relative or absolute, as a regular UNIX file reference.
+
+--help
+------
+
+Self-explanatory, shows documentation of these options.
+
+--mappings
+----------
+
+Definition of the column-to-field mapping. Written in the format 
+column=field(ForeignKeyName|field). The foreign key part is optional, and
+may be omitted completely, leaving column=field.
+
+--model
+-------
+
+The model in which the contents of the CSV file will be inserted.
+
+--modelspy
+----------
+
+The path of the models.py file in which the model is located.
+
+--name-indexes
+--------------
+
+Whether or not to use the first line of the CSV file as an index, giving the
+possibility to refer to a column by its name. If omitted, column references 
+are written as [column number]=field, e.g. 1=field.
+
+Example runs
+============
+
+An example could look like the following. Please note that all occurences of
+-&gt; on the end of a line indicate a hard break, where none should be present.
+
+We have an import.csv file with these contents:
+&quot;Contents of first column, first row&quot;,&quot;Contents of second column, first -&gt;
+row&quot;,&quot;Contents of third column, first row&quot;
+&quot;Contents of first column, second row&quot;,&quot;Contents of second column, second -&gt; 
+row&quot;,&quot;Contents of third column, second row&quot;
+&quot;Contents of first column, third row&quot;,&quot;Contents of second column, third -&gt; 
+row&quot;,&quot;Contents of third column, third row&quot;
+
+We have a models.py with a TestModel looking like this:
+
+class TestModel(models.Model):
+    field1 = models.CharField(max_length=255)
+    field2 = models.CharField(max_length=255)
+    field3 = models.CharField(max_length=255)
+
+Then we run it:
+
+$ python csvimport.py --csv import.csv --mappings 1=field1,2=field2, -&gt;
+3=field3 --model TestModel --modelspy .
+TestModel.field1 = &quot;Contents of first column, first row&quot;
+TestModel.field2 = &quot;Contents of second column, first row&quot;
+TestModel.field3 = &quot;Contents of third column, first row&quot;
+--------------------
+TestModel.field1 = &quot;Contents of first column, second row&quot;
+TestModel.field2 = &quot;Contents of second column, second row&quot;
+TestModel.field3 = &quot;Contents of third column, second row&quot;
+--------------------
+TestModel.field1 = &quot;Contents of first column, third row&quot;
+TestModel.field2 = &quot;Contents of second column, third row&quot;
+TestModel.field3 = &quot;Contents of third column, third row&quot;
+
+Using named indexes
+-------------------
+
+It is custom to have the first line of a CSV file serve as a sort of index, 
+naming the columns. CSV Import supports this through the --name-indexes 
+option. Using this, we can alter the command a bit, the --mappings option 
+specifically:
+
+$ python csvimport.py --csv import.csv --mappings column1=field1, -&gt; 
+column2=field2,column3=field3 --model TestModel --modelspy .
+
+This asserts that the first line of import.csv looks like this:
+&quot;column1&quot;,&quot;column2&quot;,&quot;column3&quot;
+
+Version history
+===============
+
+*   0.1, 9 March 2008: Initial Release.
+
+Credits
+=======
+
+Jonathan Holst &lt;jonathan.holst [at] gmta.info&gt;
+
+Founded in 2003, GMTA ApS is the partnership between three
+Danish computer enthusiasts with a strong interest in the
+web-phenomenon.
+
+Visit our website: http://www.gmta.info
+
+License
+=======
+
+Creative Commons Attribution-Share Alike 3.0 License
+http://creativecommons.org/licenses/by-sa/3.0/
+
+When attributing this work, you must maintain the Credits
+paragraph above.
+&quot;&quot;&quot;
+
+__version__ = &#x27;0.1&#x27;
+
+import sys, os, csv, re
+
+class CSVImport:
+    &quot;&quot;&quot;
+    Parse and map a CSV resource to a Django model.
+    
+    Notice that the doc tests are merely illustrational, and will not run 
+    as is.
+    &quot;&quot;&quot;
+    def __init__(self, csvfile, mappings, model, modelspy, nameindexes=False):
+        # This setting can be overriden at any time through an 
+        # instance.debug = True, but this is for the hardcore crowd, and
+        # should not polute the API
+        self.debug = False
+        self.errors = []
+    
+        self.csvfile = self.__csvfile(csvfile)
+        self.mappings = self.__mappings(mappings)
+        self.modelspy = self.__modelspy(modelspy)
+        self.model = self.__model(model)
+        self.nameindexes = bool(nameindexes)
+    
+    def run(self):
+        if self.nameindexes:
+            indexes = self.csvfile.pop(0)
+            
+        for row in self.csvfile:
+            model_instance = getattr(self.models, self.model)()
+            
+            for (column, field, foreignkey) in self.mappings:
+                if self.nameindexes:
+                    column = indexes.index(column)
+                else:
+                    column = int(column)-1
+                
+                if foreignkey:
+                    fk_key, fk_field = foreignkey
+                try:
+                    fk = getattr(self.models, fk_key)
+                except AttributeError:
+                    self.error(&#x27;Referenced foreign keys must be in specified models.py&#x27;, 0)
+                
+                # If there is corresponding data in the model already,
+                # we do not need to add more, since we are dealing with
+                # foreign keys, therefore foreign data
+                matches = fk.objects.filter(**{fk_field+&#x27;__exact&#x27;: 
+                row[column]})
+                
+                if not matches:
+                    key = fk()
+                    key.__setattr__(fk_field, row[column])
+                    key.save()
+                
+                row[column] = fk.objects.filter(**{fk_field+&#x27;__exact&#x27;: 
+                row[column]})[0]
+            
+                print &#x27;%s.%s = &quot;%s&quot;&#x27; % (self.model, field, row[column])
+                model_instance.__setattr__(field, row[column])
+        
+        model_instance.save()
+        
+        print &#x27;-&#x27; * 20
+        
+    def error(self, message, type=1):
+        &quot;&quot;&quot;
+        Types:
+            0. A fatal error. The most drastic one. Will quit the program.
+            1. A notice. Some minor thing is in disorder.
+        &quot;&quot;&quot;
+        
+        types = (
+            (&#x27;Fatal error&#x27;, FatalError),
+            (&#x27;Notice&#x27;, None),
+        )
+        
+        self.errors.append((message, type))
+        
+        if type == 0:
+            # There is nothing to do. We have to quite at this point
+            raise types[0][1], message
+        elif self.debug == True:
+            print &quot;%s: %s&quot; % (types[type][0], message)
+    
+    def __csvfile(self, datafile):
+        try:
+            csvfile = file(datafile, &#x27;r&#x27;)
+        except IOError:
+            self.error(&#x27;Could not open specified csv file, %s, or it does not exist&#x27; % datafile, 0)
+        else:
+            # CSV Reader returns an iterable, but as we possibly need to
+            # perform list commands and since list is an acceptable iterable, 
+            # we&#x27;ll just transform it.
+            return list(csv.reader(csvfile))
+    
+    def __modelspy(self, modelspy):
+        # We need the path containing the models.py, so if it&#x27;s in the
+        # specified path, we&#x27;ll just remove it.
+        if modelspy.endswith(&#x27;models.py&#x27;):
+            self.error(&#x27;Specified models.py path has &quot;models.py&quot; in it.&#x27;, 1)
+            modelspy = modelspy[:-9]
+        
+        if not os.path.exists(modelspy):
+            self.error(&#x27;Specified directory does not contain a models.py&#x27;, 0)
+        
+        return modelspy
+    
+    def __model(self, model):
+        # In order to properly import the models, and figure out what settings 
+        # to use, we need to figure out the application and project names.
+        a_dir = os.path.abspath(self.modelspy)
+        a_name = os.path.basename(a_dir)
+        p_dir = os.path.dirname(a_dir)
+        p_name = os.path.basename(p_dir)
+        
+        # To import the models.py, it needs to be in sys.path
+        sys.path.append(os.path.abspath(self.modelspy))
+        # The project path should too
+        sys.path.append(os.path.dirname(p_dir))
+        
+        os.environ[&#x27;DJANGO_SETTINGS_MODULE&#x27;] = &#x27;%s.settings&#x27; % p_name
+        
+        try:
+            self.models = __import__(&#x27;%s.%s.models&#x27; % (p_name, a_name),
+            globals(), locals(), &#x27;%s.%s&#x27; % (p_name, p_name))
+        except ImportError:
+            self.error(&#x27;Specified directory does not exist&#x27;)
+        else:
+            return model
+    
+        def __mappings(mappings):
+            &quot;&quot;&quot;
+            Parse the mappings, and return a list of them.
+            &quot;&quot;&quot;
+            
+            def parse_mapping(args):
+                &quot;&quot;&quot;
+                Parse the custom mapping syntax (column1=field1(ForeignKey|field),
+                etc.)
+                
+                &gt;&gt;&gt; parse_mapping(&#x27;a=b(c|d)&#x27;)
+                [(&#x27;a&#x27;, &#x27;b&#x27;, &#x27;(c|d)&#x27;)]
+                &quot;&quot;&quot;
+                
+                pattern = re.compile(r&#x27;(\w+)=(\w+)(\(\w+\|\w+\))?&#x27;)
+                mappings = pattern.findall(args)
+                
+                mappings = list(mappings)
+                for mapping in mappings:
+                    m = mappings.index(mapping)
+                    mappings[m] = list(mappings[m])
+                    mappings[m][2] = parse_foreignkey(mapping[2])
+                    mappings[m] = tuple(mappings[m])
+                mappings = list(mappings)
+                
+                return mappings
+                
+            def parse_foreignkey(key):
+                &quot;&quot;&quot;
+                Parse the foreignkey syntax (Key|field)
+                
+                &gt;&gt;&gt; parse_foreignkey(&#x27;(a|b)&#x27;)
+                (&#x27;a&#x27;, &#x27;b&#x27;)
+                &quot;&quot;&quot;
+                
+                pattern = re.compile(r&#x27;(\w+)\|(\w+)&#x27;, re.U)
+                if key.startswith(&#x27;(&#x27;) and key.endswith(&#x27;)&#x27;):
+                    key = key[1:-1]
+                    
+                found = pattern.search(key)
+                
+                return (found.group(1), found.group(2))
+                
+            mappings = mappings.replace(&#x27;,&#x27;, &#x27; &#x27;)
+            return parse_mapping(mappings)
+
+class FatalError(Exception):
+    &quot;&quot;&quot;
+    Something really bad happened.
+    &quot;&quot;&quot;
+    def __init__(self, value):
+        self.value = value
+        
+    def __str__(self):
+        return repr(self.value)
+
+if __name__ == &#x27;__main__&#x27;:
+    import optparse
+    parser = optparse.OptionParser(usage=&#x27;csvimport.py [args]&#x27;, version=&#x27;CSV Import %s&#x27; % __version__)
+    
+    try:
+        sys.argv[1]
+    except IndexError:
+        parser.error(&#x27;No arguments specified&#x27;)
+        
+    parser.add_option(&#x27;-n&#x27;, &#x27;--name-indexes&#x27;,
+    action=&#x27;store_true&#x27;, dest=&#x27;nameindexes&#x27;,
+    help=&#x27;If this flag is on, the first line of the CSV file will be used as an index reference, meaning the mapping will appear as columnname=modelname. If it is not on, columns should instead be referred to by their position (first column is 1, second is 2, etc.)&#x27;)
+    
+    parser.add_option(&#x27;-c&#x27;, &#x27;--csv&#x27;, 
+    action=&#x27;store&#x27;, type=&#x27;string&#x27;, dest=&#x27;csvfile&#x27;,
+    help=&#x27;The desired CSV file to import from&#x27;)
+    
+    parser.add_option(&#x27;-p&#x27;, &#x27;--modelspy&#x27;,
+    action=&#x27;store&#x27;, type=&#x27;string&#x27;, dest=&#x27;modelspy&#x27;, 
+    help=&#x27;The mapping, to specify which columns from the CSV file that go with which models.&#x27;)
+    
+    parser.add_option(&#x27;-m&#x27;, &#x27;--model&#x27;,
+    action=&#x27;store&#x27;, type=&#x27;string&#x27;, dest=&#x27;model&#x27;,
+    help=&#x27;The model to perform the mapping on. Must be in the specified models.py&#x27;)
+    
+    parser.add_option(&#x27;-a&#x27;, &#x27;--mappings&#x27;, 
+    action=&#x27;store&#x27;, type=&#x27;string&#x27;, dest=&#x27;mappings&#x27;, 
+    help=&#x27;The mapping, to specify which columns from the CSV file that go with which models. Written as a list of column=field, eg. column1=field1,column2=field2. No spaces. Foreign keys are specified by appending (key|field), where key is the name of the foreign key, and field is the attribute in the foreign key, that holds the data specified in the CSV column.&#x27;)
+    
+    opts, args = parser.parse_args()
+    
+    if not opts.csvfile or not opts.modelspy or not opts.model or not\
+    opts.mappings:
+        parser.error(&#x27;Not enough arguments specified.&#x27;)
+    
+    try:
+        c = CSVImport(opts.csvfile, opts.mappings, opts.model, opts.modelspy,
+        opts.nameindexes)
+        c.run()
+    except FatalError, e:
+        parser.error(e)</pre>

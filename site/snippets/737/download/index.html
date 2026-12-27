@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 737</title>
+<pre>from django.db import models
+from django.utils.functional import curry
+
+class MachineError(Exception):
+    def __init__(self, value):
+        self.value = value
+
+    def __str__(self):
+        return repr(self.value)
+
+class Machine():
+    def __init__(self, model, states, **kwargs):
+        self.model = model
+        try:
+            initial_state = kwargs.pop(&#x27;initial&#x27;)
+        except:
+            raise MachineError(&quot;Must give an initial state&quot;)
+        self._set_initial_or_retrieve_state(initial_state)
+        self.states = []
+        self.state_triggers = {}
+        for state in states:
+            if isinstance(state, str):
+                self.states.append(state)
+            elif isinstance(state, dict):
+                state_name = state.keys()[0]
+                self.states.append(state_name)
+                self.state_triggers[state_name] = state[state_name]
+        self.states = tuple(self.states)
+
+    def _extract_from_state(self, kwargs):
+        try:
+            coming_from = kwargs.pop(&#x27;from&#x27;)
+        except KeyError:
+            raise MachineError(&quot;Missing &#x27;from&#x27;; must transtion from a state&quot;)
+
+        if isinstance(coming_from, str):
+            if coming_from not in self.states and coming_from != &#x27;*&#x27;:
+                raise MachineError(&quot;from: &#x27;%s&#x27; is not a registered state&quot; % coming_from)
+        elif isinstance(coming_from, list):
+            for state in coming_from:
+                if state not in self.states:
+                    raise MachineError(&quot;from: &#x27;%s&#x27; is not a registered state&quot; % coming_from)
+        return coming_from
+
+    def _extract_to_state(self, kwargs):
+        try:
+            going_to = kwargs.pop(&#x27;to&#x27;)
+        except KeyError:
+            raise MachineError(&quot;Missing &#x27;to&#x27;; must transtion to a state&quot;)
+
+        if going_to not in self.states:
+            raise MachineError(&quot;to: &#x27;%s&#x27; is not a registered state&quot; % coming_from)
+        return going_to
+
+    def _set_initial_or_retrieve_state(self, initial):
+        try:
+            self.state = self._update_state_from_model()
+        except AttributeError:
+            raise MachineError(&quot;The model for this state machine needs a state field in the database&quot;)
+        if not self.model.state:
+            self.state = self._update_model(initial, False)
+
+    def _update_state_from_model(self):
+        self.state = self.model.state
+
+    def _update_model(self, state, save=True):
+        self.model.state = state
+        if save:
+            self.model.save()
+        self.state = self.model.state
+
+    def end_state(self, **kwargs):
+        self._update_state_from_model()
+        state = kwargs.get(&#x27;state&#x27;)
+        from_states = kwargs.get(&#x27;from_states&#x27;)
+        from_states = from_states if from_states != &quot;*&quot; else [self.state]
+        if self.state in from_states:
+            if state in self.state_triggers and &#x27;enter&#x27; in self.state_triggers[state]:
+                self.state_triggers[state][&#x27;enter&#x27;]()
+            self._update_model(state)
+            return self.state
+        else:
+            raise MachineError(&quot;Cannot transition to %s from %s&quot; % (state, self.state))
+
+    def is_state(self, state, *args):
+        self._update_state_from_model()
+        return self.state == state
+
+    def event(self, end_state, transition):
+        coming_from = self._extract_from_state(transition)
+        going_to = self._extract_to_state(transition)
+        is_state = &quot;is_%s&quot; % going_to
+        setattr(self.model, end_state, curry(self.end_state, state=going_to, from_states=coming_from))
+        setattr(self.model, is_state, curry(self.is_state, going_to))
+
+
+class Entry(models.Model):
+    state = models.CharField(max_length=200)
+
+    def __init__(self, *args, **kwargs):
+        super(Entry, self).__init__(*args, **kwargs)
+
+        states = (
+            &#x27;draft&#x27;,
+            &#x27;hidden&#x27;,
+            {&#x27;published&#x27;: {&#x27;enter&#x27;: self.dothing}},
+        )
+
+        self.machine = Machine(self, states, initial=&#x27;draft&#x27;)
+
+        self.machine.event(&#x27;draft&#x27;, {&#x27;from&#x27;: &#x27;*&#x27;, &#x27;to&#x27;: &#x27;draft&#x27;})
+        self.machine.event(&#x27;publish&#x27;, {&#x27;from&#x27;: [&#x27;draft&#x27;, &#x27;hidden&#x27;], &#x27;to&#x27;: &#x27;published&#x27;})
+        self.machine.event(&#x27;hide&#x27;, {&#x27;from&#x27;: &#x27;*&#x27;, &#x27;to&#x27;: &#x27;hidden&#x27;})
+
+    def dothing(self):
+        print &quot;Someone called me&quot;
+
+# &gt;&gt;&gt; e=Entry()
+# &gt;&gt;&gt; e.is_published()
+# False
+# &gt;&gt;&gt; e.is_draft()
+# True
+# &gt;&gt;&gt; e.publish()
+# Someone called me
+# &#x27;published&#x27;
+# &gt;&gt;&gt; e.is_published()
+# True
+# &gt;&gt;&gt;
+</pre>

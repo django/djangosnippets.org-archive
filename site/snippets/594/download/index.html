@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 594</title>
+<pre>from django import newforms as forms
+
+
+XFN_FAMILY_RELS = (&#x27;child&#x27;, &#x27;kin&#x27;, &#x27;parent&#x27;, &#x27;sibling&#x27;, &#x27;spouse&#x27;)
+XFN_FRIENDSHIP_RELS = (&#x27;acquaintance&#x27;, &#x27;contact&#x27;, &#x27;friend&#x27;)
+XFN_GEOGRAPHICAL_RELS = (&#x27;co-resident&#x27;, &#x27;neighbor&#x27;)
+XFN_IDENTITY_RELS = (&#x27;me&#x27;,)
+XFN_PHYSICAL_RELS = (&#x27;met&#x27;,)
+XFN_PROFESSIONAL_RELS = (&#x27;colleague&#x27;, &#x27;co-worker&#x27;)
+XFN_ROMANTIC_RELS = (&#x27;crush&#x27;, &#x27;date&#x27;, &#x27;muse&#x27;, &#x27;sweetheart&#x27;)
+XFN_RELS = (
+    XFN_FAMILY_RELS + XFN_FRIENDSHIP_RELS + XFN_GEOGRAPHICAL_RELS
+    + XFN_IDENTITY_RELS + XFN_PHYSICAL_RELS + XFN_PROFESSIONAL_RELS
+    + XFN_ROMANTIC_RELS
+)
+
+
+xfn_family_rels = set(XFN_FAMILY_RELS)
+xfn_friendship_rels = set(XFN_FRIENDSHIP_RELS)
+xfn_geographical_rels = set(XFN_GEOGRAPHICAL_RELS)
+xfn_rels = set(XFN_RELS)
+
+
+class XFNField(forms.Field):
+    &quot;&quot;&quot;Field to normalize and validate an XFN relationship.
+
+    Strips extra whitespace, converts to lowercase and removes duplicates.
+
+    Enforces exclusivity for the ``me`` value and allows at most one value from
+    each of the family, friendship and geographical categories.
+
+    Sorts values alphabetically -- not required, but *feels* right.
+
+    http://gmpg.org/xfn/11
+
+    &quot;&quot;&quot;
+    default_error_messages = {
+        &#x27;family&#x27;: u&#x27;XFN allows only one family value.&#x27;,
+        &#x27;friendship&#x27;: u&#x27;XFN allows only one friendship value.&#x27;,
+        &#x27;invalid&#x27;: u&#x27;Enter a valid XFN relationship.&#x27;,
+        &#x27;geographical&#x27;: u&#x27;XFN allows only one geographical value.&#x27;,
+        &#x27;me&#x27;: u&#x27;The &quot;me&quot; relationship can\&#x27;t be used with other values.&#x27;,
+        &#x27;required&#x27;: u&#x27;Enter an XFN relationship.&#x27;
+    }
+
+    def clean(self, value):
+        value = super(XFNField, self).clean(value)
+
+        if value in forms.fields.EMPTY_VALUES:
+            return u&#x27;&#x27;
+
+        rels = set(value.strip().lower().split())
+        if len(rels - xfn_rels):
+            raise forms.ValidationError(self.error_messages[&#x27;invalid&#x27;])
+        if len(rels &amp; xfn_family_rels) &gt; 1:
+            raise forms.ValidationError(self.error_messages[&#x27;family&#x27;])
+        if len(rels &amp; xfn_friendship_rels) &gt; 1:
+            raise forms.ValidationError(self.error_messages[&#x27;friendship&#x27;])
+        if len(rels &amp; xfn_geographical_rels) &gt; 1:
+            raise forms.ValidationError(self.error_messages[&#x27;geographical&#x27;])
+        if &#x27;me&#x27; in rels and len(rels) &gt; 1:
+            raise forms.ValidationError(self.error_messages[&#x27;me&#x27;])
+
+        return u&#x27; &#x27;.join(sorted(rels))
+
+    def widget_attrs(self, widget):
+        return {&#x27;class&#x27;: &#x27;xfn&#x27;}
+</pre>

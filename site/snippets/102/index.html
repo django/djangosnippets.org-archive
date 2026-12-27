@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>djangosnippets: Convert LaTeX templates to various output formats</title>
+  <script src="/assets/static/js/modernizr.js"></script>
+  <link rel="shortcut icon" type="image/x-icon" href="/assets/static/img/favicon.ico" />
+  <link rel="stylesheet" href="//netdna.bootstrapcdn.com/font-awesome/4.2.0/css/font-awesome.css">
+  <link rel="stylesheet" href="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/themes/smoothness/jquery-ui.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Libertinus+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,200..1000;1,200..1000&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Raleway:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+  <link rel="alternate" href="/feeds/latest.xml" type="application/atom+xml" title="Feed of latest snippets" />
+  <link rel="stylesheet" href="/assets/static/css/main.css" type="text/css" />
+  
+  
+
+<link rel="stylesheet" type="text/css" href="/assets/static/css/dist/styles.css">
+
+
+
+
+</head>
+<body class="snippet-details">
+  
+  <header><div class="inner">
+    <a title="Go back to the frontpage" href="/" id="logo">django<b>snippets</b></a>
+    <nav>
+      <ul>
+        
+        <li><a href="/snippets/">All snippets</a></li>
+        <li><form method="GET" action="/search/">
+        <input type="search" name="q" value="" placeholder="Search a snippet...">
+      </form></li>
+      </ul>
+    </nav>
+  </div></header>
+  <div id="main" class="container mb-auto mx-auto w-7/8">
+    
+    <nav id="subnav">
+      <ul>
+        <li><a href="/users/">By author</a></li>
+        <li><a href="/languages/">By language</a></li>
+        <li><a href="/tags/">By tag</a></li>
+      </ul>
+    </nav>
+    
+
+  
+
+  
+    <div class="alert-box info">This is a read-only archive of djangosnippets.org. New snippets, comments and ratings are closed.</div>
+  
+
+  <div id="base-container">
+  <h1>Convert LaTeX templates to various output formats</h1>
+  
+  
+  <div id="content" class="w-full">
+      
+<div class="columns large-12" data-pagefind-body>
+  <p class="sr-only" data-pagefind-meta="title">Convert LaTeX templates to various output formats</p>
+  <dl id="meta">
+    <dt>Author:</dt>
+    <dd><a href="/users/blizz/">blizz</a></dd>
+    <dt>Posted:</dt>
+    <dd>March 11, 2007</dd>
+    <dt>Language:</dt>
+    <dd><a href="/languages/python/">Python</a></dd>
+    <dt>Version:</dt>
+    <dd>Pre .96</dd>
+    
+      <dt>Tags:</dt>
+      <dd><a href="/tags/template/">template</a> <a href="/tags/django/">django</a> <a href="/tags/pdf/">pdf</a> <a href="/tags/dvi/">dvi</a> <a href="/tags/png/">png</a> <a href="/tags/latex/">latex</a> <a href="/tags/pdflatex/">pdflatex</a> </dd>
+    
+    <dt>Score:</dt>
+    <dd>2 (after 2 ratings)</dd>
+  </dl>
+  <ul id="actions">
+    
+    
+    
+    
+    <li><a href="/snippets/102/download.txt" download="102.py" title="Download"><i class="fa fa-fw fa-arrow-circle-o-down"></i><span>Download</span></a></li>
+    <li><a href="/snippets/102/raw.txt" title="Raw"><i class="fa fa-fw fa-align-left"></i><span>Raw</span></a></li>
+    
+  </ul>
+  <div id="description"><p><strong>The code is a bit messy and may include bugs ;-) Anyway, I want to clean it up and add features (see below).</strong>
+</p>
+<p>The <code>process_latex()</code> function will read the given template, render it with a custom context and convert it into the desired output format by running it through pdflatex.
+</p>
+<p>Depending on the <code>outfile</code> parameter, the output will either be returned (for a response object) or written to the path specified in <code>outfile</code> (useful for <code>save()</code> in models which generate static, unique files).
+</p>
+<p><strong>TODO</strong>
+</p>
+<ul>
+ <li>
+     Error handling in case pdflatex breaks (non-zero return value)
+ </li>
+
+ <li>
+     Optionally returning a HttpResponse with the correct mimetype and Content-Disposition set to attachement and an appropriate filename
+ </li>
+
+ <li>
+     RequestContext instead of Context (passing the Context object instead of a dict)
+ </li>
+</ul>
+<p><strong>CREDITS</strong>
+</p>
+<p>Credits also go to ronny for the names dict :-P
+</p></div>
+  <table class="highlighttable"><tr><td class="linenos"><pre> 1
+ 2
+ 3
+ 4
+ 5
+ 6
+ 7
+ 8
+ 9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47</pre></td><td class="code"><div class="highlight"><pre><span class="k">from</span> <span class="nn">subprocess</span> <span class="k">import</span> <span class="n">call</span><span class="p">,</span> <span class="n">PIPE</span>
+<span class="k">from</span> <span class="nn">os</span> <span class="k">import</span> <span class="n">remove</span><span class="p">,</span> <span class="n">rename</span>
+<span class="k">from</span> <span class="nn">os.path</span> <span class="k">import</span> <span class="n">dirname</span>
+<span class="k">from</span> <span class="nn">tempfile</span> <span class="k">import</span> <span class="n">NamedTemporaryFile</span>
+<span class="k">from</span> <span class="nn">django.template</span> <span class="k">import</span> <span class="n">loader</span><span class="p">,</span> <span class="n">Context</span>
+
+<span class="k">def</span> <span class="nf">process_latex</span><span class="p">(</span><span class="n">template</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="p">{},</span> <span class="nb">type</span><span class="o">=</span><span class="s">&#39;pdf&#39;</span><span class="p">,</span> <span class="n">outfile</span><span class="o">=</span><span class="bp">None</span><span class="p">):</span>
+    <span class="sd">&quot;&quot;&quot;</span>
+<span class="sd">    Processes a template as a LaTeX source file.</span>
+<span class="sd">    Output is either being returned or stored in outfile.</span>
+<span class="sd">    At the moment only pdf output is supported.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
+    <span class="n">t</span> <span class="o">=</span> <span class="n">loader</span><span class="o">.</span><span class="n">get_template</span><span class="p">(</span><span class="n">template</span><span class="p">)</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="n">Context</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+
+    <span class="n">tex</span> <span class="o">=</span> <span class="n">NamedTemporaryFile</span><span class="p">()</span>
+    <span class="n">tex</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+    <span class="n">tex</span><span class="o">.</span><span class="n">flush</span><span class="p">()</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">tex</span><span class="o">.</span><span class="n">name</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="s">&quot;log aux pdf dvi png&quot;</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">((</span><span class="n">x</span><span class="p">,</span> <span class="s">&#39;</span><span class="si">%s</span><span class="s">.</span><span class="si">%s</span><span class="s">&#39;</span> <span class="o">%</span> <span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">x</span><span class="p">))</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">items</span><span class="p">)</span>
+    <span class="n">output</span> <span class="o">=</span> <span class="n">names</span><span class="p">[</span><span class="nb">type</span><span class="p">]</span>
+
+    <span class="k">if</span> <span class="nb">type</span> <span class="o">==</span> <span class="s">&#39;pdf&#39;</span> <span class="ow">or</span> <span class="nb">type</span> <span class="o">==</span> <span class="s">&#39;dvi&#39;</span><span class="p">:</span>
+        <span class="n">pdflatex</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="nb">type</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="nb">type</span> <span class="o">==</span> <span class="s">&#39;png&#39;</span><span class="p">:</span>
+        <span class="n">pdflatex</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="s">&#39;dvi&#39;</span><span class="p">)</span>
+        <span class="n">call</span><span class="p">([</span><span class="s">&#39;dvipng&#39;</span><span class="p">,</span> <span class="s">&#39;-bg&#39;</span><span class="p">,</span> <span class="s">&#39;-transparent&#39;</span><span class="p">,</span>
+              <span class="n">names</span><span class="p">[</span><span class="s">&#39;dvi&#39;</span><span class="p">],</span> <span class="s">&#39;-o&#39;</span><span class="p">,</span> <span class="n">names</span><span class="p">[</span><span class="s">&#39;png&#39;</span><span class="p">]],</span>
+              <span class="n">cwd</span><span class="o">=</span><span class="n">dirname</span><span class="p">(</span><span class="n">base</span><span class="p">),</span> <span class="n">stdout</span><span class="o">=</span><span class="n">PIPE</span><span class="p">,</span> <span class="n">stderr</span><span class="o">=</span><span class="n">PIPE</span><span class="p">)</span>
+
+    <span class="n">remove</span><span class="p">(</span><span class="n">names</span><span class="p">[</span><span class="s">&#39;log&#39;</span><span class="p">])</span>
+    <span class="n">remove</span><span class="p">(</span><span class="n">names</span><span class="p">[</span><span class="s">&#39;aux&#39;</span><span class="p">])</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">outfile</span><span class="p">:</span>
+        <span class="n">o</span> <span class="o">=</span> <span class="nb">file</span><span class="p">(</span><span class="n">output</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+        <span class="n">remove</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">o</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">rename</span><span class="p">(</span><span class="n">output</span><span class="p">,</span> <span class="n">outfile</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">pdflatex</span><span class="p">(</span><span class="nb">file</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s">&#39;pdf&#39;</span><span class="p">):</span>
+    <span class="n">call</span><span class="p">([</span><span class="s">&#39;pdflatex&#39;</span><span class="p">,</span> <span class="s">&#39;-interaction=nonstopmode&#39;</span><span class="p">,</span>
+                      <span class="s">&#39;-output-format&#39;</span><span class="p">,</span> <span class="nb">type</span><span class="p">,</span> <span class="nb">file</span><span class="p">],</span>
+         <span class="n">cwd</span><span class="o">=</span><span class="n">dirname</span><span class="p">(</span><span class="nb">file</span><span class="p">),</span> <span class="n">stdout</span><span class="o">=</span><span class="n">PIPE</span><span class="p">,</span> <span class="n">stderr</span><span class="o">=</span><span class="n">PIPE</span><span class="p">)</span>
+</pre></div>
+</td></tr></table>
+  <section id="more" data-pagefind-ignore>
+    <h2>More like this</h2>
+    
+      <ol>
+      
+      <li><a href="/snippets/10992/">csrf test</a> by <a href="/users/zukosdead/">zukosdead</a>
+        3 months, 3 weeks ago
+      </li>
+      
+      <li><a href="/snippets/10991/">find even number</a> by <a href="/users/Rajeev529/">Rajeev529</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10990/">Form field with fixed value</a> by <a href="/users/roam/">roam</a>
+        1 year ago
+      </li>
+      
+      <li><a href="/snippets/10988/">Add Toggle Switch Widget to Django Forms</a> by <a href="/users/OgliariNatan/">OgliariNatan</a>
+        1 year, 3 months ago
+      </li>
+      
+      <li><a href="/snippets/10955/">get_object_or_none</a> by <a href="/users/azwdevops/">azwdevops</a>
+        1 year, 7 months ago
+      </li>
+      
+      </ol>
+    
+  </section>
+  <section id="comments">
+    <h2>Comments</h2>
+    
+    
+    <dl>
+    
+    </dl>
+    
+  </section>
+
+  </div>
+  <div id="sidebar" class="hidden md:block md:w-1/4">
+    
+  </div>
+  
+  
+  
+  </div>
+</div>
+  <footer>
+    <p id="copyright">Written by <a href="https://github.com/django-de/djangosnippets.org/graphs/contributors">various people</a>. Hosted by <a href="https://pages.github.com">GitHub Pages</a>, built with <a href="http://www.djangoproject.com/">Django</a></p>
+    <p class="legal"><a href="/about/">About</a> | <a href="/about/faq/">FAQ</a> | <a href="/about/tos/">Terms of service</a> | <a href="/about/legal/">Legal notices</a></p>
+  </footer>
+  
+
+
+</div>
+
+  <script src="//ajax.googleapis.com/ajax/libs/jquery/2.1.1/jquery.min.js"></script>
+  <script src="/assets/static/js/fastclick.js"></script>
+  <script src="//ajax.googleapis.com/ajax/libs/jqueryui/1.11.1/jquery-ui.min.js"></script>
+  <script src="/assets/static/js/foundation.min.js"></script>
+  
+  <script>
+    $(document).foundation();
+  </script>
+  
+</body>
+</html>

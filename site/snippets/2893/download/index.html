@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2893</title>
+<pre># -*- coding: utf-8 -*-
+# http://www.djangosnippets.org/snippets/383/
+# Source: http://djangosnippets.org/snippets/1495/
+
+from django.db import models
+from django.utils.text import compress_string
+from django.db.models.signals import post_init
+
+def uncompress_string(s):
+    &quot;&quot;&quot;helper function to reverse django.utils.text.compress_string&quot;&quot;&quot;
+    import cStringIO, gzip
+    try:
+        val = s.encode(&#x27;utf&#x27;).decode(&#x27;base64&#x27;)
+        zbuf = cStringIO.StringIO(val)
+        zfile = gzip.GzipFile(fileobj=zbuf)
+        ret = zfile.read()
+        zfile.close()
+    except:
+        ret = s
+    return ret
+
+
+class CompressedTextField(models.TextField):
+    &quot;&quot;&quot;transparently compress data before hitting the db and uncompress after fetching&quot;&quot;&quot;
+
+    def get_db_prep_save(self, value, connection):
+        if value is not None:
+            if isinstance(value, unicode):
+                value = value.encode(&#x27;utf8&#x27;)
+            value = compress_string(value)
+            value = value.encode(&#x27;base64&#x27;).decode(&#x27;utf8&#x27;)
+        return models.TextField.get_db_prep_save(self, value, connection=connection)
+
+    def _get_val_from_obj(self, obj):
+        if obj:
+            value = uncompress_string(getattr(obj, self.attname))
+            if value is not None:
+                try:
+                    value = value.decode(&#x27;utf8&#x27;)
+                except UnicodeDecodeError:
+                    pass
+                return value
+            else:
+                return self.get_default()
+        else:
+            return self.get_default()
+
+    def post_init(self, instance=None, **kwargs):
+        value = self._get_val_from_obj(instance)
+        if value:
+            setattr(instance, self.attname, value)
+
+    def contribute_to_class(self, cls, name):
+        super(CompressedTextField, self).contribute_to_class(cls, name)
+        post_init.connect(self.post_init, sender=cls)
+
+    def get_internal_type(self):
+        return &quot;TextField&quot;
+
+    def db_type(self):
+        from django.conf import settings
+        db_types = {&#x27;django.db.backends.mysql&#x27;:&#x27;longblob&#x27;, &#x27;django.db.backends.sqlite3&#x27;:&#x27;blob&#x27;}
+        try:
+            return db_types[settings.DATABASES[&#x27;default&#x27;][&#x27;ENGINE&#x27;]]
+        except KeyError:
+            raise Exception, &#x27;%s currently works only with: %s&#x27;%(self.__class__.__name__,&#x27;,&#x27;.join(db_types.keys()))
+
+    def south_field_triple(self):
+        &quot;&quot;&quot;Returns a suitable description of this field for South.&quot;&quot;&quot;
+        # We&#x27;ll just introspect the _actual_ field.
+        from south.modelsinspector import introspector
+        field_class = &quot;django.db.models.fields.TextField&quot;
+        args, kwargs = introspector(self)
+        # That&#x27;s our definition!
+        return (field_class, args, kwargs)
+</pre>

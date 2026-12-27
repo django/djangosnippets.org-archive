@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1889</title>
+<pre>import sys
+from decorator import decorator
+from monkeypatch import monkeypatch
+from pyaws import ecs
+
+# ins and outs
+# these can be modified fairly extensively,
+# to control exactly what the Amazon API pukes out
+rs_fetch = &quot;&quot;&quot;Request,ItemIds,Images,Tracks,Accessories,Small,Medium,Large,Variations,VariationImages,VariationMinimum,VariationSummary,TagsSummary,Tags,VariationMatrix,VariationOffers,ItemAttributes,SalesRank,Subjects,Reviews,EditorialReview,Collections,ShippingCharges,BrowseNodes&quot;&quot;&quot;  ## holy shit
+rs_search = &quot;&quot;&quot;Request, ItemIds, Small, Medium, Large, ItemAttributes, Tracks, EditorialReview, SalesRank, Images&quot;&quot;&quot;
+
+class Amazon:
+	
+	auth_init = False
+	
+	def __init__(self, ecsref=None):
+		self.ecs = ecsref
+	
+	@decorator
+	def ecsauth(f, *args, **kwargs):
+		self = args[0]
+		if not self.auth_init:
+			self.ecs.setLicenseKey(&quot;YOUR_AWS_KEY&quot;)
+			self.ecs.setSecretAccessKey(&quot;YOUR_SUPER_SECRET_AWS_PRIVATE_KEY&quot;)
+			self.auth_init = True
+		return f(self, *args, **kwargs)
+	
+	@ecsauth
+	def search(*args, **kwargs):
+		self = args[0] # ugh
+		search = kwargs.get(&#x27;q&#x27;, None)
+		searchidx = kwargs.get(&#x27;idx&#x27;, &#x27;Books&#x27;)
+		rsgroup = kwargs.get(&#x27;rs&#x27;, rs_search)
+		aq = self.ecs.ItemSearch(search, SearchIndex=searchidx, ResponseGroup=rsgroup)
+		aqout = []
+		i = e = 0
+		while i &lt; 25:
+			try:
+				a = aq.next()
+				i += 1
+			except IndexError:
+				e += 1
+			except StopIteration:
+				break
+			else:
+				aqout += [a]
+		return aqout
+
+	@ecsauth
+	def fetch(self, *args, **kwargs):
+		qid = &#x27;%s&#x27; % kwargs.get(&#x27;qid&#x27;, &quot;-1&quot;)
+		idtype = kwargs.get(&#x27;idtype&#x27;, &#x27;ASIN&#x27;)
+		rsgroup = kwargs.get(&#x27;rg&#x27;, rs_fetch)
+		idx = kwargs.get(&#x27;idx&#x27;, &#x27;Books&#x27;)
+		aqout = []
+
+		if idtype == &quot;ASIN&quot;:
+			idx = None
+		qid = qid.replace(&#x27;-&#x27;, &#x27;&#x27;)
+
+		aq = self.ecs.ItemLookup(&quot;%s&quot; % qid, IdType=idtype, SearchIndex=idx, ResponseGroup=rsgroup)
+
+		i = e = 0
+		while True:
+			try:
+				a = aq.next()
+				i += 1
+			except IndexError:
+				e += 1
+			except StopIteration:
+				break
+			else:
+				aqout += [a]
+		return aqout
+
+aws = Amazon(ecs)
+
+
+</pre>

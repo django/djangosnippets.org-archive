@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10468</title>
+<pre>import random
+from django.db import connection
+
+
+class RandomQuerysetMixin(object):
+    &quot;&quot;&quot;
+        Filter/Sort by &quot;random&quot; without breaking pagination.
+        Requirements:
+            Postgres
+            Django Sessions
+
+        Todo:
+            - Support for MySQL (replace setseed, w/ order by random(seed))
+            - Support for larger datasets (get rid of &#x27;?&#x27;)
+    &quot;&quot;&quot;
+    randomize = True
+    page_param = &#x27;page&#x27;  # page slug to determine first page
+    paginate_by = 16    # will be used to properly handle larger datasets
+    large_dataset = False   # will be used to properly handle larger datasets
+
+    seed = &#x27;&#x27;
+
+    def get_queryset(self):
+        if self.randomize:
+            self.postgres_setseed()
+            qs = super(RandomQuerysetMixin, self).get_queryset().order_by(&#x27;?&#x27;)
+        else:
+            qs = super(RandomQuerysetMixin, self).get_queryset()
+
+        return qs
+
+    def get(self, *args, **kwargs):
+        page = self.request.GET.get(self.page_param)
+        if not page or page == &#x27;1&#x27;:
+            self.generate_seed()
+
+        self.seed = self.get_seed()
+
+        return super(RandomQuerysetMixin, self).get(*args, **kwargs)
+
+    def get_seed(self):
+        if not self.request.session.get(&#x27;seed&#x27;):
+            return self.generate_seed()
+        else:
+            return self.request.session.get(&#x27;seed&#x27;)
+
+    def generate_seed(self):
+        # self.request.session[&#x27;seed&#x27;] = random()
+        self.request.session[&#x27;seed&#x27;] = random.random()
+        return self.request.session[&#x27;seed&#x27;]
+
+    def postgres_setseed(self):
+        cursor = connection.cursor()
+        cursor.execute(&quot;SELECT setseed(%s);&quot; % (self.seed,))
+        cursor.close()
+</pre>

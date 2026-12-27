@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2419</title>
+<pre>from django.contrib.admin.widgets import AdminFileWidget
+from django.utils.translation import ugettext as _
+from django.utils.safestring import mark_safe
+import os
+import Image
+
+class AdminImageWidget(AdminFileWidget):
+	def render(self, name, value, attrs=None):
+		output = []
+		if value and getattr(value, &quot;url&quot;, None):
+			
+			image_url = value.url
+			file_name=str(value)
+			
+			# defining the size
+			size=&#x27;100x100&#x27;
+			x, y = [int(x) for x in size.split(&#x27;x&#x27;)]
+			
+			# defining the filename and the miniature filename
+			filehead, filetail 	= os.path.split(value.path)
+			basename, format 	= os.path.splitext(filetail)
+			miniature 		= basename + &#x27;_&#x27; + size + format
+			filename 		= value.path
+			miniature_filename 	= os.path.join(filehead, miniature)
+			filehead, filetail 	= os.path.split(value.url)
+			miniature_url 		= filehead + &#x27;/&#x27; + miniature
+			
+			# make sure that the thumbnail is a version of the current original sized image
+			if os.path.exists(miniature_filename) and os.path.getmtime(filename) &gt; os.path.getmtime(miniature_filename):
+				os.unlink(miniature_filename)
+				
+			# if the image wasn&#x27;t already resized, resize it
+			if not os.path.exists(miniature_filename):
+				image = Image.open(filename)
+				image.thumbnail([x, y], Image.ANTIALIAS)
+				try:
+					image.save(miniature_filename, image.format, quality=100, optimize=1)
+				except:
+					image.save(miniature_filename, image.format, quality=100)
+			
+			output.append(u&#x27; &lt;div&gt;&lt;a href=&quot;%s&quot; target=&quot;_blank&quot;&gt;&lt;img src=&quot;%s&quot; alt=&quot;%s&quot; /&gt;&lt;/a&gt;&lt;/div&gt; %s &#x27; % \
+			(miniature_url, miniature_url, miniature_filename, _(&#x27;Change:&#x27;)))
+			
+		output.append(super(AdminFileWidget, self).render(name, value, attrs))
+		return mark_safe(u&#x27;&#x27;.join(output))</pre>

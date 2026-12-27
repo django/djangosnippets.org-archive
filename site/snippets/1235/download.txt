@@ -1,0 +1,56 @@
+class CookielessSessionPreMiddleware(object):
+    def process_request(self, request):
+        if not request.COOKIES.has_key('sessionid'):
+            value = None
+            if hasattr(request, 'POST') and request.POST.has_key('sessionid'):
+                value = request.POST['sessionid']
+            elif hasattr(request, 'GET') and request.GET.has_key('sessionid'):
+                value = request.GET['sessionid']
+            if value:
+                request.COOKIES['sessionid'] = value
+
+class CookielessSessionPosMiddleware(object):
+    def __init__(self):
+        self._re_links = re.compile('<a([^>]*)href="(/[^"]*)"([^>]*)>', re.I)
+        self._re_forms = re.compile('</form>', re.I)
+        self._re_endbody = re.compile('<body', re.I)
+
+    def _prepare_url(self, url):
+        patt = None
+        if url.find('?') == -1:
+            if url.endswith('/'):
+                patt = '%s?'
+            else:
+                patt = '%s/?'
+        else:
+            patt = '%s&'
+        return patt % (url,)
+
+    def process_response(self, request, response):
+        if request.COOKIES.has_key('sessionid') and request.user.is_authenticated():
+            response.delete_cookie('sessionid')
+            sessionid = request.COOKIES['sessionid']
+            if type(response) is HttpResponseRedirect:
+                return HttpResponseRedirect('/?sessionid=%s' % (sessionid,))
+
+            # Fix the links
+            new_url = lambda m: '<a%shref="%ssessionid=%s"%s>' % \
+                (m.group(1), self._prepare_url(m.group(2)), sessionid,
+                 m.group(3))
+            response.content = self._re_links.sub(new_url, response.content)
+
+            # Add a hidden input to every form with the sessionid
+            repl_form = '<input type="hidden" name="sessionid" value="%s" />' + \
+                '</form>'
+            repl_form = repl_form % (sessionid,)
+            response.content = self._re_forms.sub(repl_form, response.content)
+
+            # Add the sessionid as a javascript variable to the end of the
+            # document
+            repl_endbody = '<script type="text/javascript">' + \
+                'var sessionid = \'%s\';</script><body'
+            repl_endbody = repl_endbody % (sessionid,)
+            response.content = self._re_endbody.sub(repl_endbody, response.content)
+            return response
+        else:
+            return response

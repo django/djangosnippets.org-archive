@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1336</title>
+<pre>from django import template
+from django.conf import settings
+
+
+register = template.Library()
+
+
+
+class GoogleMapNode(template.Node):
+    
+    def __init__(self,postcode=&#x27;&#x27;,xandy=&#x27;&#x27;,zoom=14):
+        self.postcode = template.Variable(postcode.strip(&quot;\&quot;&quot;))
+        self.x, self.y = xandy.strip(&#x27;&quot;&#x27;).split(&#x27;x&#x27;)
+        self.zoom = template.Variable(zoom)
+        
+    def render(self,context):
+        error = []
+        if not hasattr(settings, &#x27;GOOGLE_MAPS_API_KEY&#x27;):
+            error.append(&#x27;Google maps api not found&#x27;)
+        if not hasattr(settings, &#x27;GOOGLE_AJAX_API_KEY&#x27;):
+            error.append(&#x27;Google ajax key not found&#x27;)
+            
+        postcode = self.postcode.resolve(context)
+        try:
+            zoom = int(self.zoom.resolve(context))
+        except:
+            error.append(&#x27;Zoom must be an integer&#x27;)
+        answer = &#x27;&lt;script src=&quot;http://maps.google.com/maps?file=api&amp;v=2&amp;key=%s&quot;type=&quot;text/javascript&quot;&gt;&lt;/script&gt;&#x27; % settings.GOOGLE_MAPS_API_KEY
+        answer += &#x27;&lt;script src=&quot;http://www.google.com/uds/api?file=uds.js&amp;v=1.0&amp;key=%s&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt;&#x27; % settings.GOOGLE_AJAX_API_KEY
+        answer += &#x27;&lt;script&gt;function get_postcode() { return &quot;%s&quot;; }&lt;/script&gt;&#x27; % postcode
+        answer += &#x27;&lt;script&gt;function get_zoom() { return %d; }&lt;/script&gt;&#x27; % zoom
+        answer += &#x27;&lt;script src=&quot;%sjs/google_map_ukpostcodes.js&quot; type=&quot;text/javascript&quot;&gt;&lt;/script&gt;&#x27; % settings.MEDIA_URL
+        answer += &#x27;&lt;div id=&quot;map&quot; style=&quot;width: %spx; height: %spx; position: relative;&quot;&gt;&lt;/div&gt;&#x27; % (self.x,self.y)
+        if error:
+            return &#x27;, &#x27;.join(error)
+        return answer
+        
+    
+    
+@register.tag
+def googlemap_from_ukpostcode(parser,token):
+    bits = token.contents.split()
+    if len(bits) == 3:
+        return GoogleMapNode(postcode=bits[1],xandy=bits[2])
+    elif len(bits) == 4:
+        return GoogleMapNode(postcode=bits[1],xandy=bits[2],zoom=bits[3])
+    else:
+        raise template.TemplateSyntaxError(&quot;&#x27;%s&#x27; tag takes two or three arguments, postcode, x/y size of map (e.g. \&quot;100x200\&quot;) and zoom level&quot; % bits[0])
+    
+    
+=============
+
+google_map_ukpostcodes.js
+
+
+var map;
+var localSearch = new GlocalSearch();
+
+var icon = new GIcon();
+icon.image = &quot;http://www.google.com/mapfiles/marker.png&quot;;
+icon.shadow = &quot;http://www.google.com/mapfiles/shadow50.png&quot;;
+icon.iconSize = new GSize(20, 34);
+icon.shadowSize = new GSize(37, 34);
+icon.iconAnchor = new GPoint(10, 34);
+
+
+function usePointFromPostcode(postcode, callbacks) {
+	localSearch.setSearchCompleteCallback(null, 
+		function() {
+			if (localSearch.results[0])
+			{		
+				var resultLat = localSearch.results[0].lat;
+				var resultLng = localSearch.results[0].lng;
+				var point = new GLatLng(resultLat,resultLng);
+				for (var i=0;i&lt;callbacks.length;i++) {
+					callbacks[i](point)
+					
+				}
+				return point;
+			}else{
+				alert(&quot;Postcode not found!&quot;);
+			}
+		});	
+		
+	localSearch.execute(postcode + &quot;, UK&quot;);
+}
+
+function placeMarkerAtPoint(point)
+{
+	var marker = new GMarker(point,icon);
+	map.addOverlay(marker);
+}
+
+function setCenterToPoint(point)
+{
+	map.setCenter(point, get_zoom());
+}
+
+function showPointLatLng(point)
+{
+	alert(&quot;Latitude: &quot; + point.lat() + &quot;\nLongitude: &quot; + point.lng());
+}
+
+function mapLoad() {
+	if (GBrowserIsCompatible()) {
+		map = new GMap2(document.getElementById(&quot;map&quot;));
+		
+		pc = get_postcode();
+		
+		//map.addControl(new GLargeMapControl());
+		//map.addControl(new GMapTypeControl());
+		map.setCenter(new GLatLng(54.622978,-2.592773), get_zoom(), G_HYBRID_MAP);
+		usePointFromPostcode(pc,Array(placeMarkerAtPoint,setCenterToPoint));
+	}
+}
+
+
+function addLoadEvent(func) {
+  var oldonload = window.onload;
+  if (typeof window.onload != &#x27;function&#x27;) {
+    window.onload = func;
+  } else {
+    window.onload = function() {
+      oldonload();
+    }
+  }
+}
+
+function addUnLoadEvent(func) {
+	var oldonunload = window.onunload;
+	if (typeof window.onunload != &#x27;function&#x27;) {
+	  window.onunload = func;
+	} else {
+	  window.onunload = function() {
+	    oldonunload();
+	    func();
+	  }
+	}
+}
+
+addLoadEvent(mapLoad);
+addUnLoadEvent(GUnload);
+
+
+</pre>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 351</title>
+<pre>&quot;&quot;&quot;
+XHTML Degrader Middleware.
+
+When sending contents with the XHTML media type, application/xhtml+xml, this
+module checks to ensure that the user agent (web browser) is capable of
+rendering it.  If not, it changes the media type to text/html and makes the
+contents more &quot;HTML-friendly&quot; (as per the XHTML 1.0 HTML Compatibility
+Guidelines).
+
+To use this middleware you need to add a reference to it in your settings.py
+file, e.g.:
+
+    MIDDLEWARE_CLASSES = (
+        ...
+        &#x27;YOURPATH.xhtmldegrader.middleware.XhtmlDegraderMiddleware&#x27;,
+    )
+
+(If you use GZipMiddleware, you should ensure that it appears in the list
+before XhtmlDegraderMiddleware, to allow the XHTML Degrader to act first.)
+&quot;&quot;&quot;
+
+import re
+
+_MEDIA_TYPE_RE =  re.compile(r&#x27;application\/xhtml\+xml&#x27;)
+
+_EMPTY_TAG_END_RE =  re.compile(r&#x27;(?&lt;=\S)\/\&gt;&#x27;)
+
+_PROCESSING_INSTRUCTION_RE = re.compile(r&#x27;\&lt;\?.*\?\&gt;&#x27;)
+
+def _supports_xhtml(request):
+    &quot;&quot;&quot;Examines an HTTP request header to determine whether the user agent
+    supports the XHTML media type (application/xhtml+xml).  Returns True or
+    False.&quot;&quot;&quot;
+    if &#x27;/xhtml+xml&#x27; in request.META.get(&#x27;HTTP_ACCEPT&#x27;, &#x27;&#x27;).lower():
+        # User agent claims to support the XHTML media type.
+        return True
+    else:
+        # No reference to XHTML support.
+        return False
+
+class XhtmlDegraderMiddleware(object):
+    &quot;&quot;&quot;Django middleware that &quot;degrades&quot; any contents sent as XHTML if the
+    requesting browser doesn&#x27;t support the XHTML media type.  Degrading involves
+    switching the content type to text/html, removing XML processing
+    instructions, etc.
+
+    If the HTTP response is already set to text/html, or set to any media type
+    other than application/xhtml+xml, this middleware will have no effect.
+    &quot;&quot;&quot;
+
+    def process_response(self, request, response):
+        # Check if this is XHTML, and check if the user agent supports XHTML.
+        if response[&#x27;Content-Type&#x27;].split(&#x27;;&#x27;)[0] != &#x27;application/xhtml+xml&#x27; \
+                or _supports_xhtml(request):
+            # The content is fine, simply return it.
+            return response
+        # If the response has already been compressed we can&#x27;t modify it
+        # further, so just return it.  (N.B. if you use GZipMiddleware, you
+        # should ensure that it&#x27;s listed in MIDDLEWARE_CLASSES before
+        # XhtmlDegraderMiddleware, to allow the XHTML Degrader to act first.)
+        if response.has_header(&#x27;Content-Encoding&#x27;):
+            # Already compressed, so we can&#x27;t do anything useful with it.
+            return response
+        # The content is XHTML, and the user agent doesn&#x27;t support it.
+        # Fix the media type:
+        response[&#x27;Content-Type&#x27;] = _MEDIA_TYPE_RE.sub(&#x27;text/html&#x27;,
+                response[&#x27;Content-Type&#x27;], 1)
+        if &#x27;charset&#x27; not in response[&#x27;Content-Type&#x27;]:
+            response[&#x27;Content-Type&#x27;] += &#x27;; charset=utf-8&#x27;
+        # Modify the response contents as required:
+        # Remove any XML processing instructions:
+        response.content = _PROCESSING_INSTRUCTION_RE.sub(&#x27;&#x27;,
+                response.content)
+        # Ensure there&#x27;s a space before the trailing &#x27;/&gt;&#x27; of empty elements:
+        response.content = _EMPTY_TAG_END_RE.sub(&#x27; /&gt;&#x27;,
+                response.content)
+        # Lose any excess whitespace:
+        response.content = response.content.strip()
+        if not response.content.startswith(&#x27;&lt;!DOCTYPE&#x27;):
+            # Add a DOCTYPE, so that the user agent isn&#x27;t in &quot;quirks&quot; mode.
+            response.content = &#x27;&lt;!DOCTYPE html&gt;\n&#x27; + response.content
+        return response
+</pre>

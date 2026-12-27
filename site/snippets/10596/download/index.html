@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 10596</title>
+<pre>import csv
+
+from django import forms
+from django.core.exceptions import ValidationError
+
+
+class CSVField(forms.FileField):
+    &quot;&quot;&quot;
+    FileField that checks that the file is a valid CSV and if specified
+    in `expected_fieldnames` checks that the fields match exactly.
+
+    The widget&#x27;s `accept` parameter is set to accept csv, text and excel files.
+
+    TODO: Validate the entirety of the CSV file, not just the headers.
+          But this should be enough for most use cases, as checking the 
+          whole file could be computationally expensive for huge files.
+
+    Example usage:
+        people = CSVField(expected_fieldnames=[&#x27;First Name&#x27;, &#x27;Last Name&#x27;])
+    &quot;&quot;&quot;
+
+    def __init__(self, *args, **kwargs):
+        self.expected_fieldnames = kwargs.pop(&#x27;expected_fieldnames&#x27;, None)
+        super(CSVField, self).__init__(*args, **kwargs)
+        self.error_messages[&#x27;required&#x27;] = &#x27;You must select a file&#x27;
+        self.widget.attrs.update(
+            {&#x27;accept&#x27;: &#x27;.csv,&#x27;
+                       &#x27;text/plain,&#x27;
+                       &#x27;application/vnd.ms-excel,&#x27;
+                       &#x27;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet&#x27;})
+
+    def clean(self, data, initial=None):
+        value = super(CSVField, self).clean(data)
+        reader = csv.reader(data)
+        # Check it&#x27;s a valid CSV file
+        try:
+            fieldnames = reader.next()
+        except csv.Error:
+            raise ValidationError(&#x27;You must upload a valid CSV file&#x27;)
+
+        # Check the fieldnames are as specified, if requested
+        if self.expected_fieldnames and fieldnames != self.expected_fieldnames:
+            raise ValidationError(
+                u&#x27;The CSV fields are expected to be &quot;{0}&quot;&#x27;.format(
+                    u&#x27;,&#x27;.join(self.expected_fieldnames)))
+
+        return value
+</pre>

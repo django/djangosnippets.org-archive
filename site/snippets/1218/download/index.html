@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1218</title>
+<pre>####### file: newpatern/defaults.py #######
+
+from django.conf.urls.defaults import url
+
+class AddNewUrl(object):
+    def __init__(self,prefix,view,*t):
+        self.prefix = prefix
+        self.view = view
+        self.t = t
+    def __call__(self,*t,**k):
+        if &#x27;before&#x27; in self.prefix :
+            ret = self.prefix[&#x27;before&#x27;](*t,**k)
+            if ret:
+                return ret
+        ret =  self.view(*t,**k)
+        if &#x27;after&#x27; in self.prefix:
+            self.prefix[&#x27;after&#x27;](*t,**k)
+        return ret
+
+def newpatterns(prefix, *args):
+    pattern_list = []
+    for t in args:
+        pattern_list.append(newurl(prefix, *t))
+    return pattern_list
+
+def newurl(prefix,regex,view,*t):
+    return url(regex,AddNewUrl(prefix,view,*t),*t)
+
+
+def classpatterns(cp):
+    o_cp = cp()
+    cp_prefix = {}
+    if hasattr(o_cp,&#x27;before_cp&#x27;):
+        before_cp = getattr(o_cp,&#x27;before_cp&#x27;)
+        if callable(before_cp):
+            cp_prefix[&#x27;before&#x27;] = before_cp
+    func_list = ()
+    for item in dir(o_cp):
+        if item.startswith(&#x27;cp__&#x27;):
+            item_func = getattr(o_cp,item)
+            if callable(item_func):
+                func_list = func_list + ((r&#x27;^&#x27;+item[4:]+&#x27;/$&#x27;,item_func),)
+    #raise str(func_list)
+    return newpatterns(cp_prefix,*func_list)
+
+
+##### in your project ####################
+
+##### file: ajax/vurls.py ################
+from newpatern.defaults import newpatterns, classpatterns
+from django.http import HttpResponse
+class Views(object):
+    def before__cp(self,request):
+        pass #any code running before /test1 or /test2
+
+    def cp__test1(self,request):
+    	return HttpResponse(&#x27;This is URL of TEST1!&#x27;);
+    
+    def cp__test2(self,request):
+    	return HttpResponse(&#x27;This is URL of TEST2!&#x27;);
+    
+    
+
+urlpatterns = classpatterns(Views)
+
+
+##### file: urls.py #####################
+# just Add in you patterns list 
+(r&#x27;^ajax/&#x27;,include(&#x27;ajax.vurls&#x27;))
+
+#### Respons #####
+# GET ajax/test1/
+# Respons:This is URL of TEST1!
+
+# GET ajax/test2/
+# Respons:This is URL of TEST2!</pre>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1779</title>
+<pre>from itertools import chain
+from django import forms
+from django.conf import settings
+from django.contrib.admin import widgets
+from django.utils.encoding import smart_unicode, force_unicode
+from django.utils.safestring import mark_safe
+from django.utils.html import escape, conditional_escape
+
+
+class MPTTModelChoiceIterator(forms.models.ModelChoiceIterator):
+    def choice(self, obj):
+        tree_id = getattr(obj, getattr(self.queryset.model._meta, &#x27;tree_id_atrr&#x27;, &#x27;tree_id&#x27;), 0)
+        left = getattr(obj, getattr(self.queryset.model._meta, &#x27;left_atrr&#x27;, &#x27;lft&#x27;), 0)
+        return super(MPTTModelChoiceIterator, self).choice(obj) + ((tree_id, left),)
+
+
+class MPTTModelMultipleChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        level = getattr(obj, getattr(self.queryset.model._meta, &#x27;level_attr&#x27;, &#x27;level&#x27;), 0)
+        return u&#x27;%s %s&#x27; % (&#x27;-&#x27;*level, smart_unicode(obj))
+    
+    def _get_choices(self):
+        if hasattr(self, &#x27;_choices&#x27;):
+            return self._choices
+        return MPTTModelChoiceIterator(self)
+    
+    choices = property(_get_choices, forms.ChoiceField._set_choices)
+
+
+class MPTTFilteredSelectMultiple(widgets.FilteredSelectMultiple):
+    def __init__(self, verbose_name, is_stacked, attrs=None, choices=()):
+        super(MPTTFilteredSelectMultiple, self).__init__(verbose_name, is_stacked, attrs, choices)
+    
+    def render_options(self, choices, selected_choices):
+        &quot;&quot;&quot;
+        this is copy&#x27;n&#x27;pasted from django.forms.widgets Select(Widget)
+        change to the for loop and render_option so they will unpack and use our extra tuple of mptt sort fields
+        (if you pass in some default choices for this field, make sure they have the extra tuple too!)
+        &quot;&quot;&quot;
+        def render_option(option_value, option_label, sort_fields):
+            option_value = force_unicode(option_value)
+            selected_html = (option_value in selected_choices) and u&#x27; selected=&quot;selected&quot;&#x27; or &#x27;&#x27;
+            return u&#x27;&lt;option value=&quot;%s&quot; data-tree-id=&quot;%s&quot; data-left-value=&quot;%s&quot;%s&gt;%s&lt;/option&gt;&#x27; % (
+                escape(option_value),
+                sort_fields[0],
+                sort_fields[1],
+                selected_html,
+                conditional_escape(force_unicode(option_label)),
+            )
+        # Normalize to strings.
+        selected_choices = set([force_unicode(v) for v in selected_choices])
+        output = []
+        for option_value, option_label, sort_fields in chain(self.choices, choices):
+            if isinstance(option_label, (list, tuple)):
+                output.append(u&#x27;&lt;optgroup label=&quot;%s&quot;&gt;&#x27; % escape(force_unicode(option_value)))
+                for option in option_label:
+                    output.append(render_option(*option))
+                output.append(u&#x27;&lt;/optgroup&gt;&#x27;)
+            else:
+                output.append(render_option(option_value, option_label, sort_fields))
+        return u&#x27;\n&#x27;.join(output)
+    
+    class Media:
+        extend = False
+        js = (settings.ADMIN_MEDIA_PREFIX + &quot;js/core.js&quot;,
+              settings.MEDIA_URL + &quot;js/mptt_m2m_selectbox.js&quot;,
+              settings.ADMIN_MEDIA_PREFIX + &quot;js/SelectFilter2.js&quot;,
+              )
+</pre>

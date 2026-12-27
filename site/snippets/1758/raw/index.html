@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1758</title>
+<pre># put this in a templatetag library:
+from django.template import Library
+
+register = Library()
+
+
+
+def admin_list_filter_select(cl, spec):
+    choices = list(spec.choices(cl))
+    # query_string of a non-all option will contain the name of our param (skipping &#x27;?&#x27;):
+    # ?param1=x&amp;fieldname_param=y
+    key = (k.split(&#x27;=&#x27;)[0] for k in choices[-1][&#x27;query_string&#x27;][1:].split(&#x27;&amp;&#x27;)
+           if k.startswith(spec.field.name)).next()
+    for c in choices:
+        # find the option&#x27;s value by looking after our key and skipping &#x27;=&#x27;
+        if key in c[&#x27;query_string&#x27;]:
+            c[&#x27;val&#x27;] = c[&#x27;query_string&#x27;].split(key)[1].split(&#x27;&amp;&#x27;)[-1][1:]
+        else:
+            c[&#x27;val&#x27;] = &#x27;&#x27;    
+    return {&#x27;field_name&#x27;: key,
+            &#x27;title&#x27;: spec.title(), 
+            &#x27;choices&#x27; : choices}
+            
+admin_list_filter_select = register.inclusion_tag(&#x27;admin/filter_select.html&#x27;)(admin_list_filter_select)
+
+
+
+# template: 
+{% load i18n %}
+&lt;label&gt;{% blocktrans with title|escape as filter_title %} By {{ filter_title }} {% endblocktrans %}&lt;/label&gt;
+&lt;select name=&quot;{{ field_name }}&quot;&gt;
+{% for choice in choices %}
+    &lt;option {% if choice.selected %} selected=&quot;selected&quot;{% endif %} value=&quot;{{ choice.val }}&quot;&gt;{{ choice.display|escape }}&lt;/option&gt;
+{% endfor %}
+&lt;/select&gt;
+
+
+
+# modify your admin/change_list.hml to include the templatetag lib and this code: (for example
+# in the search block:
+...
+{% block search %}{% search_form cl %}
+{% if cl.has_filters %}
+&lt;form action=&quot;.&quot; method=&quot;get&quot;&gt;
+{% for spec in cl.filter_specs %}
+   {% admin_list_filter_select cl spec %}
+{% endfor %}
+&lt;input type=&quot;submit&quot;/&gt;
+&lt;/form&gt;
+{% endif %}
+{% endblock %}
+
+
+</pre>

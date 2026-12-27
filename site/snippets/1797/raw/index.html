@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1797</title>
+<pre>    from django.template import Variable
+
+    def patch_resolver():
+        Variable._resolve_lookup = our_resolver
+
+    def our_resolver(self, context):
+        current = context
+        how_resolved_steps = []
+        for bit in self.lookups:
+            how_resolved, current = resolve_bit(current, bit)
+            how_resolved_steps.append((how_resolved, current))
+        debug(self.lookups, how_resolved_steps)
+        return current
+        
+    def resolve_bit(current, bit):
+        # Strict, does not allow list lookups, for example
+        try:
+            return &#x27;dictionary&#x27;, current[bit]
+        except (TypeError, AttributeError, KeyError):
+            pass
+
+        current = getattr(current, bit)
+        if not callable(current):
+            return &#x27;attribute&#x27;, current
+        if getattr(current, &#x27;alters_data&#x27;, False):
+            raise Exception(&#x27;trying to alter data&#x27;)
+        return &#x27;called attribute&#x27;, current()
+
+    def debug(lookups, how_resolved_steps):
+        name = &#x27;context&#x27;
+        for i, (how_resolved, value) in enumerate(how_resolved_steps):
+            bit = lookups[i]
+            if how_resolved == &#x27;dictionary&#x27;:
+                name += &quot;[&#x27;%s&#x27;]&quot; % bit
+            elif how_resolved == &#x27;attribute&#x27;:
+                name += &#x27;.%s&#x27; % bit
+            else:
+                name += &#x27;.%s()&#x27; % bit
+        print &#x27;%.40s&#x27; % name, value
+</pre>

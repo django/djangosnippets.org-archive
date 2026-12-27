@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 1016</title>
+<pre>class ButtonableModelAdmin(admin.ModelAdmin):
+   &quot;&quot;&quot;
+   A subclass of this admin will let you add buttons (like history) in the
+   change view of an entry.
+
+   ex.
+   class FooAdmin(ButtonableModelAdmin):
+      ...
+
+      def bar(self, obj):
+         obj.bar()
+      bar.short_description=&#x27;Example button&#x27;
+
+      buttons = [ bar ]
+
+   you can then put the following in your admin/change_form.html template:
+
+      {% block object-tools %}
+      {% if change %}{% if not is_popup %}
+      &lt;ul class=&quot;object-tools&quot;&gt;
+      {% for button in buttons %}
+         &lt;li&gt;&lt;a href=&quot;{{ button.func_name }}/&quot;&gt;{{ button.short_description }}&lt;/a&gt;&lt;/li&gt;
+      {% endfor %}
+      &lt;li&gt;&lt;a href=&quot;history/&quot; class=&quot;historylink&quot;&gt;History&lt;/a&gt;&lt;/li&gt;
+      {% if has_absolute_url %}&lt;li&gt;&lt;a href=&quot;../../../r/{{ content_type_id }}/{{ object_id }}/&quot; class=&quot;viewsitelink&quot;&gt;View on site&lt;/a&gt;&lt;/li&gt;{% endif%}
+      &lt;/ul&gt;
+      {% endif %}{% endif %}
+      {% endblock %}
+
+   &quot;&quot;&quot;
+   buttons=[]
+
+   def change_view(self, request, object_id, extra_context={}):
+      extra_context[&#x27;buttons&#x27;]=self.buttons
+      return super(ButtonableModelAdmin, self).change_view(request, object_id, extra_context)
+
+   def __call__(self, request, url):
+      if url is not None:
+         import re
+         res=re.match(&#x27;(.*/)?(?P&lt;id&gt;\d+)/(?P&lt;command&gt;.*)&#x27;, url)
+         if res:
+            if res.group(&#x27;command&#x27;) in [b.func_name for b in self.buttons]:
+               obj = self.model._default_manager.get(pk=res.group(&#x27;id&#x27;))
+               getattr(self, res.group(&#x27;command&#x27;))(obj)
+               return HttpResponseRedirect(request.META[&#x27;HTTP_REFERER&#x27;])
+
+      return super(ButtonableModelAdmin, self).__call__(request, url)
+
+</pre>

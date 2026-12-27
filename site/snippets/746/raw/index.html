@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 746</title>
+<pre>class HierarchicalModel(models.Model):
+    &quot;A generic hierarchical database model.&quot;
+
+    left_visit = models.IntegerField(primary_key=True)
+    right_visit = models.IntegerField(db_index=True)
+
+    class Meta:
+        abstract = True
+
+    @classmethod
+    def getRoot(cls):
+        &quot;Get the unique root node for this table.&quot;
+        return cls.objects.get(left_visit=1)
+
+    @classmethod
+    def initRoot(cls, **kwargs):
+        &quot;Set the unique root object. Call only once.&quot;
+        kwargs[&#x27;left_visit&#x27;] = 1
+        kwargs[&#x27;right_visit&#x27;] = 2
+        rootObj = cls(**kwargs)
+        rootObj.save()
+        return rootObj
+
+    def getAncestors(self):
+        &quot;Returns all ancesters of this node.&quot;
+        return self.objects.filter(
+                left_visit__lte=self.left_visit,
+                right_visit__gte=self.right_visit,
+            ).order_by(&#x27;left_visit&#x27;)
+
+    def getSubtree(self):
+        &quot;Returns the subtree under (and including) this node.&quot;
+        return self.objects.filter(
+                left_visit__gte=self.left_visit,
+                right_visit__lte=self.right_visit,
+            ).order_by(&#x27;left_visit&#x27;)
+
+    def addChild(self, **kwargs):
+        &quot;Adds a child node under this node.&quot;
+        cls = self.__class__
+        nodeCount = cls.getRoot().right_visit
+        parent_left_visit = self.left_visit
+        parent_right_visit = self.right_visit
+
+        cursor = connection.cursor()
+        cursor.execute(&quot;&quot;&quot;
+                UPDATE %s SET right_visit = right_visit + 2
+                WHERE right_visit &gt;= %s
+            &quot;&quot;&quot;, (cls._meta.db_table, parent_right_visit))
+        cursor.execute(&quot;&quot;&quot;
+                UPDATE %s SET left_visit = left_visit + 2
+                WHERE left_visit &gt; %s
+            &quot;&quot;&quot;, (cls._meta.db_table, parent_right_visit))
+
+        kwargs[&#x27;left_visit&#x27;] = parent_right_visit
+        kwargs[&#x27;right_visit&#x27;] = parent_right_visit + 1
+        newNode = cls(**kwargs)
+        newNode.save()
+
+        self.right_visit += 2
+        return newNode
+
+    def __cmp__(self, rhs):
+        return cmp(self.left_visit, self.right_visit)
+
+    def leaves(self):
+        &quot;Returns all leaf nodes under this node.&quot;
+        return self.getSubtree().extra(where=[&#x27;left_visit + 1 = right_visit&#x27;])</pre>

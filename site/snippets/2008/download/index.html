@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2008</title>
+<pre>from copy import deepcopy
+
+from django.db import models
+from django.db.models.sql.expressions import SQLEvaluator
+from django.utils import tree
+
+class FExpression(object):
+    &#x27;&#x27;&#x27;
+    FExpression is the simplest way to reach the code path we need
+    and should not inherit from tree.Node or any subclass thereof.
+
+    FExpression currently only supports the integer comparison.
+    Partial string comparison and such do not work because of the
+    way these are defined in connection.operators. For those you
+    should use the regular filter methods django provides.
+    &#x27;&#x27;&#x27;
+    def __init__(self, left_expression, lookup_type, right_expression):
+        self.left_expression, self.lookup_type, self.right_expression = \
+                left_expression, lookup_type, right_expression
+
+    def as_sql(self, qn, connection):
+        cast_sql = connection.ops.lookup_cast(self.lookup_type)
+        field = models.Field()
+        # expression is either a smart expression or a user parameter
+        if hasattr(self.left_expression, &#x27;as_sql&#x27;):
+            left_sql, left_params = self.left_expression.as_sql(qn, connection)
+            left_sql = cast_sql % left_sql
+        else:
+            left_sql, left_params = cast_sql, field.get_db_prep_lookup(self.lookup_type, self.left_expression, connection=connection)
+        # right hand side is cast by the operator sql
+        if hasattr(self.right_expression, &#x27;as_sql&#x27;):
+            right_sql, right_params = self.right_expression.as_sql(qn, connection)
+        else:
+            right_sql, right_params = &#x27;%s&#x27;, field.get_db_prep_lookup(self.lookup_type, self.right_expression, connection=connection)
+
+        format = &#x27;%%s %s&#x27; % connection.operators[self.lookup_type]
+        return format % (left_sql, right_sql), list(left_params) + list(right_params)
+
+
+class FNode(tree.Node):
+    &#x27;&#x27;&#x27;
+    FNode inherits tree.Node to pass tests for the code path we need
+    This allows FNode to work without using complex_filter
+    &#x27;&#x27;&#x27;
+    def __init__(self, left_expression, lookup_type, right_expression):
+        if not lookup_type in (&#x27;exact&#x27;, &#x27;gt&#x27;, &#x27;gte&#x27;, &#x27;lt&#x27;, &#x27;lte&#x27;):
+            raise ValueError(&#x27;Invalid operator, operator %r is not supported.&#x27; % lookup_type)
+        super(FNode, self).__init__()
+        self.left_expression, self.lookup_type, self.right_expression = \
+                left_expression, lookup_type, right_expression
+
+    def __deepcopy__(self, memodict):
+        obj = super(FNode, self).__deepcopy__(memodict)
+        obj.left_expression = deepcopy(self.left_expression, memodict)
+        obj.right_expression = deepcopy(self.right_expression, memodict)
+        obj.lookup_type = self.lookup_type
+        return obj
+
+    def add_to_query(self, query, aliases):
+        # evaluate if it is a query expression
+        if hasattr(self.left_expression, &#x27;evaluate&#x27;):
+            self.left_expression = SQLEvaluator(self.left_expression, query)
+        if hasattr(self.right_expression, &#x27;evaluate&#x27;):
+            self.right_expression = SQLEvaluator(self.right_expression, query)
+        query.where.add(FExpression(self.left_expression, self.lookup_type, self.right_expression), self.connector)
+
+
+def FQ(*args, **kwargs):
+    &#x27;&#x27;&#x27;
+    Wrap FNode in a Q object for it&#x27;s logical operators
+    &#x27;&#x27;&#x27;
+    return models.Q(FNode(*args, **kwargs))</pre>

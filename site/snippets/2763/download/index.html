@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2763</title>
+<pre># -*- coding: utf-8 -*-
+
+&#x27;&#x27;&#x27;
+Based on http://blog.localkinegrinds.com/2007/09/06/digg-style-pagination-in-django/
+         and http://djangosnippets.org/snippets/2680/
+
+Recreated by Haisheng HU &lt;hanson2010@gmail.com&gt; on Jun 3, 2012
+&#x27;&#x27;&#x27;
+
+from django import template
+
+register = template.Library()
+
+LEADING_PAGE_RANGE_DISPLAYED = TRAILING_PAGE_RANGE_DISPLAYED = 10
+LEADING_PAGE_RANGE = TRAILING_PAGE_RANGE = 8
+NUM_PAGES_OUTSIDE_RANGE = 2 
+ADJACENT_PAGES = 4
+
+def digg_paginator(context):
+    &#x27;&#x27;&#x27;
+    To be used in conjunction with the object_list generic view.
+
+    Adds pagination context variables for use in displaying leading, adjacent and
+    trailing page links in addition to those created by the object_list generic
+    view.
+    &#x27;&#x27;&#x27;
+
+    paginator = context[&#x27;paginator&#x27;]
+    page_obj = context[&#x27;page_obj&#x27;]
+    pages = paginator.num_pages
+    page = page_obj.number
+    in_leading_range = in_trailing_range = False
+    pages_outside_leading_range = pages_outside_trailing_range = range(0)
+    if pages &lt;= LEADING_PAGE_RANGE_DISPLAYED + NUM_PAGES_OUTSIDE_RANGE + 1:
+        in_leading_range = in_trailing_range = True
+        page_range = [n for n in range(1, pages + 1)]
+    elif page &lt;= LEADING_PAGE_RANGE:
+        in_leading_range = True
+        page_range = [n for n in range(1, LEADING_PAGE_RANGE_DISPLAYED + 1)]
+        pages_outside_leading_range = [n + pages for n in range(0, -NUM_PAGES_OUTSIDE_RANGE, -1)]
+    elif page &gt; pages - TRAILING_PAGE_RANGE:
+        in_trailing_range = True
+        page_range = [n for n in range(pages - TRAILING_PAGE_RANGE_DISPLAYED + 1, pages + 1) if n &gt; 0 and n &lt;= pages]
+        pages_outside_trailing_range = [n + 1 for n in range(0, NUM_PAGES_OUTSIDE_RANGE)]
+    else: 
+        page_range = [n for n in range(page - ADJACENT_PAGES, page + ADJACENT_PAGES + 1) if n &gt; 0 and n &lt;= pages]
+        pages_outside_leading_range = [n + pages for n in range(0, -NUM_PAGES_OUTSIDE_RANGE, -1)]
+        pages_outside_trailing_range = [n + 1 for n in range(0, NUM_PAGES_OUTSIDE_RANGE)]
+
+    # Now try to retain GET params, except for &#x27;page&#x27;
+    # Add &#x27;django.core.context_processors.request&#x27; to settings.TEMPLATE_CONTEXT_PROCESSORS beforehand
+    request = context[&#x27;request&#x27;]
+    params = request.GET.copy()        
+    if &#x27;page&#x27; in params:
+        del(params[&#x27;page&#x27;])
+    get_params = params.urlencode()
+
+    return {
+        &#x27;pages&#x27;: pages,
+        &#x27;page&#x27;: page,
+        &#x27;previous&#x27;: page_obj.previous_page_number(),
+        &#x27;next&#x27;: page_obj.next_page_number(),
+        &#x27;has_previous&#x27;: page_obj.has_previous(),
+        &#x27;has_next&#x27;: page_obj.has_next(),
+        &#x27;page_range&#x27;: page_range,
+        &#x27;in_leading_range&#x27;: in_leading_range,
+        &#x27;in_trailing_range&#x27;: in_trailing_range,
+        &#x27;pages_outside_leading_range&#x27;: pages_outside_leading_range,
+        &#x27;pages_outside_trailing_range&#x27;: pages_outside_trailing_range,
+        &#x27;get_params&#x27;: get_params,
+    }
+ 
+register.inclusion_tag(&quot;digg_paginator.html&quot;, takes_context=True)(digg_paginator)
+
+&#x27;&#x27;&#x27;
+Create digg_paginator.html in template folder as below. Then you can remix it and shine it by CSS.
+
+{% spaceless %}
+  {% if has_previous %}
+    &lt;li&gt;&lt;a href=&quot;{% if get_params %}?{{ get_params }}&amp;{% else %}?{% endif %}page={{ previous }}&quot;&gt;&amp;laquo; Prev&lt;/a&gt;&lt;/li&gt;
+  {% endif %}
+  {% if not in_leading_range %}
+    {% for p in pages_outside_trailing_range %}
+      &lt;li&gt;&lt;a href=&quot;{% if get_params %}?{{ get_params }}&amp;{% else %}?{% endif %}page={{ p }}&quot;&gt;{{ p }}&lt;/a&gt;&lt;/li&gt;
+    {% endfor %}
+    &lt;li&gt;&lt;span class=&quot;ellipsis&quot;&gt;...&lt;/span&gt;&lt;/li&gt;
+  {% endif %}
+  {% for p in page_range %}
+    {% if p == page %}
+      &lt;li&gt;&lt;span class=&quot;active&quot;&gt;{{ p }}&lt;/span&gt;&lt;/li&gt;
+    {% else %}
+      &lt;li&gt;&lt;a href=&quot;{% if get_params %}?{{ get_params }}&amp;{% else %}?{% endif %}page={{ p }}&quot;&gt;{{ p }}&lt;/a&gt;&lt;/li&gt;
+    {% endif %}
+  {% endfor %}
+  {% if not in_trailing_range %}
+    &lt;li&gt;&lt;span class=&quot;ellipsis&quot;&gt;...&lt;/span&gt;&lt;/li&gt;
+    {% for p in pages_outside_leading_range reversed %}
+      &lt;li&gt;&lt;a href=&quot;{% if get_params %}?{{ get_params }}&amp;{% else %}?{% endif %}page={{ p }}&quot;&gt;{{ p }}&lt;/a&gt;&lt;/li&gt;
+    {% endfor %}
+  {% endif %}
+  {% if has_next %}
+    &lt;li&gt;&lt;a href=&quot;{% if get_params %}?{{ get_params }}&amp;{% else %}?{% endif %}page={{ next }}&quot;&gt;Next &amp;raquo;&lt;/a&gt;&lt;/li&gt;
+  {% endif %}
+{% endspaceless %}
+&#x27;&#x27;&#x27;</pre>

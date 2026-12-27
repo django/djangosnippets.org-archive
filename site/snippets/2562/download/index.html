@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2562</title>
+<pre>from django.conf import settings
+from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
+from django.core.urlresolvers import reverse
+from django.template.loader import render_to_string
+from django.utils.safestring import mark_safe
+from django.utils.translation import ugettext_lazy as _
+
+class RelatedFieldWidgetWrapper(RelatedFieldWidgetWrapper):
+    
+    class Media:
+        js = (&quot;%swidgets/admin/js/related-widget-wrapper.js&quot; % settings.STATIC_URL,)
+    
+    def __init__(self, *args, **kwargs):
+        self.can_change_related = kwargs.pop(&#x27;can_change_related&#x27;, None)
+        self.can_delete_related = kwargs.pop(&#x27;can_delete_related&#x27;, None)
+        super(RelatedFieldWidgetWrapper, self).__init__(*args, **kwargs)
+    
+    @classmethod
+    def from_contrib_wrapper(cls, wrapper, can_change_related, can_delete_related):
+        return cls(wrapper.widget, wrapper.rel, wrapper.admin_site,
+                   can_add_related=wrapper.can_add_related,
+                   can_change_related=can_change_related,
+                   can_delete_related=can_delete_related)
+    
+    def get_related_url(self, rel_to, info, action, args=[]):
+        return reverse(&quot;admin:%s_%s_%s&quot; % (info + (action,)), current_app=self.admin_site.name, args=args)
+    
+    def render(self, name, value, attrs={}, *args, **kwargs):
+        rel_to = self.rel.to
+        info = (rel_to._meta.app_label, rel_to._meta.object_name.lower())
+        self.widget.choices = self.choices
+        attrs[&#x27;class&#x27;] = &#x27; &#x27;.join((attrs.get(&#x27;class&#x27;, &#x27;&#x27;), &#x27;related-widget-wrapper&#x27;))
+        context = {&#x27;widget&#x27;: self.widget.render(name, value, attrs, *args, **kwargs),
+                   &#x27;name&#x27;: name,
+                   &#x27;media_prefix&#x27;: settings.ADMIN_MEDIA_PREFIX,
+                   &#x27;can_change_related&#x27;: self.can_change_related,
+                   &#x27;can_add_related&#x27;: self.can_add_related,
+                   &#x27;can_delete_related&#x27;: self.can_delete_related}
+        if self.can_change_related:
+            if value:
+                context[&#x27;change_url&#x27;] = self.get_related_url(rel_to, info, &#x27;change&#x27;, [value])
+            template = self.get_related_url(rel_to, info, &#x27;change&#x27;, [&#x27;%s&#x27;])
+            context.update({
+                            &#x27;change_url_template&#x27;: template,
+                            &#x27;change_help_text&#x27;: _(&#x27;Change related model&#x27;)
+                            })
+        if self.can_add_related:
+            context.update({
+                            &#x27;add_url&#x27;: self.get_related_url(rel_to, info, &#x27;add&#x27;),
+                            &#x27;add_help_text&#x27;: _(&#x27;Add Another&#x27;)
+                            })
+        if self.can_delete_related:
+            if value:
+                context[&#x27;delete_url&#x27;] = self.get_related_url(rel_to, info, &#x27;delete&#x27;, [value])
+            template = self.get_related_url(rel_to, info, &#x27;delete&#x27;, [&#x27;%s&#x27;])
+            context.update({
+                            &#x27;delete_url_template&#x27;: template,
+                            &#x27;delete_help_text&#x27;: _(&#x27;Delete related model&#x27;)
+                            })
+        
+        return mark_safe(render_to_string(&#x27;widgets/admin/related-widget-wrapper.html&#x27;, context))
+</pre>

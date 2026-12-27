@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 282</title>
+<pre>from django import template
+from django.template import resolve_variable
+from django.contrib.auth.models import Group
+
+register = template.Library()
+
+@register.tag()
+def ifusergroup(parser, token):
+    &quot;&quot;&quot; Check to see if the currently logged in user belongs to a specific
+    group. Requires the Django authentication contrib app and middleware.
+
+    Usage: {% ifusergroup Admins %} ... {% endifusergroup %}
+
+    &quot;&quot;&quot;
+    try:
+        tag, group = token.split_contents()
+    except ValueError:
+        raise template.TemplateSyntaxError(&quot;Tag &#x27;ifusergroup&#x27; requires 1 argument.&quot;)
+    nodelist = parser.parse((&#x27;endifusergroup&#x27;,))
+    parser.delete_first_token()
+    return GroupCheckNode(group, nodelist)
+
+
+class GroupCheckNode(template.Node):
+    def __init__(self, group, nodelist):
+        self.group = group
+        self.nodelist = nodelist
+    def render(self, context):
+        user = resolve_variable(&#x27;user&#x27;, context)
+        if not user.is_authenticated:
+            return &#x27;&#x27;
+        try:
+            group = Group.objects.get(name=self.group)
+        except Group.DoesNotExist:
+            return &#x27;&#x27;
+        if group in user.groups.all():
+            return self.nodelist.render(context)
+        return &#x27;&#x27;</pre>

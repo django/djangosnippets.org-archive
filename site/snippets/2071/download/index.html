@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Snippet 2071</title>
+<pre>--- Django-1.1.1_orig/django/core/management/commands/testserver.py	2008-10-02 14:57:13.000000000 +0200
++++ Django-1.1.1/django/core/management/commands/testserver.py	2010-06-17 19:31:39.000000000 +0200
+@@ -1,12 +1,17 @@
+ from django.core.management.base import BaseCommand
++from django.dispatch import Signal
+ 
+ from optparse import make_option
+ 
++testserver_setup = Signal(providing_args=(&#x27;db_name&#x27;,))
++
+ class Command(BaseCommand):
+     option_list = BaseCommand.option_list + (
+         make_option(&#x27;--addrport&#x27;, action=&#x27;store&#x27;, dest=&#x27;addrport&#x27;,
+             type=&#x27;string&#x27;, default=&#x27;&#x27;,
+             help=&#x27;port number or ipaddr:port to run the server on&#x27;),
++        make_option(&#x27;--noinput&#x27;, action=&#x27;store_false&#x27;, dest=&#x27;interactive&#x27;, default=True,
++            help=&#x27;Tells Django to NOT prompt the user for input of any kind.&#x27;),
+     )
+     help = &#x27;Runs a development server with data from the given fixture(s).&#x27;
+     args = &#x27;[fixture ...]&#x27;
+@@ -21,11 +26,14 @@
+         addrport = options.get(&#x27;addrport&#x27;)
+ 
+         # Create a test database.
+-        db_name = connection.creation.create_test_db(verbosity=verbosity)
++        db_name = connection.creation.create_test_db(
++            verbosity=verbosity, autoclobber=not options.get(&#x27;interactive&#x27;))
+ 
+         # Import the fixture data into the test database.
+         call_command(&#x27;loaddata&#x27;, *fixture_labels, **{&#x27;verbosity&#x27;: verbosity})
+ 
++        testserver_setup.send(self, db_name=db_name)
++
+         # Run the development server. Turn off auto-reloading because it causes
+         # a strange error -- it causes this handle() method to be called
+         # multiple times.
+</pre>
